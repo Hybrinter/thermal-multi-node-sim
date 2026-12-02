@@ -32,8 +32,10 @@ Non-obvious behaviour:
     - The settle tolerance is read with the whole configuration copy
       (``load_configs``); it is None when ``transient.json`` is absent.
     - Case folders are drawn in case-file order, then any other folder by name.
-    - A chart with no node to draw (no node with a limit, without ``all_nodes``) is not
-      written.
+    - ``all_nodes`` (``plot --all-nodes``) gives the history and peaks charts a panel for
+      every node; the margins chart always has a row for every node. A chart with no
+      node to draw (a history or peaks chart with no node with a limit, without
+      ``all_nodes``) is not written.
     - Each figure is built, saved and dropped before the next one, so memory stays flat.
 
 Functions: run_names, load_run_view, case_folders, draw_run.
@@ -180,7 +182,7 @@ def load_run_view(run_dir: Path, all_nodes: bool) -> RunView:
     """Read what the charts need besides the case tables.
 
     Inputs: run_dir (Path): ``runs/<graph>/<cases>``; all_nodes (bool): every node a
-        panel. Outputs: RunView.
+        panel of the history and peaks charts. Outputs: RunView.
     Notes: raises ValueError when ``summary.csv`` or ``margins.csv`` is absent, or when
     an input copy is present but does not load.
     """
@@ -237,7 +239,8 @@ def draw_run(run_dir: Path, all_nodes: bool) -> list[Path]:
     """Redraw every chart of a run folder (the ``plot`` command).
 
     Inputs: run_dir (Path): ``runs/<graph>/<cases>``; all_nodes (bool): every node a
-        panel. Outputs: list[Path] of the files written, in drawing order.
+        panel of the history and peaks charts.
+    Outputs: list[Path] of the files written, in drawing order.
     Notes: raises ValueError as ``load_run_view`` does.
     """
     view = load_run_view(run_dir, all_nodes)

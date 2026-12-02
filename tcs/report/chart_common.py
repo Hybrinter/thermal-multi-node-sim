@@ -1,4 +1,4 @@
-"""What every chart kind shares: the run view, panel choice, labels, limit lines, legend.
+"""What every chart kind shares: the run view, panel choice, labels, guideline, legend.
 
 Non-obvious behaviour:
     - ``RunView`` holds what the charts read besides the per-case tables: the names of
@@ -7,17 +7,20 @@ Non-obvious behaviour:
     - Panels (``panel_nodes``): the nodes of the data that have a limit, graph nodes in
       graph-file order first, then the others in data order. A node has a limit when its
       graph node has one (``limits.has_limit``) or when a summary row of the node holds a
-      limit cell, so the rule also works without the graph copy. With ``all_nodes`` every
-      node of the data. A node with no data is left out either way.
+      limit cell, so the rule also works without the graph copy. With ``every`` (the
+      margins chart) or ``all_nodes`` (``plot --all-nodes``, the history and peaks
+      charts) every node of the data. A node with no data is left out either way.
     - Labels: the graph label, else the label of an environment node of that id (the
       tray), else the id.
-    - ``add_limit_lines`` draws the two limits that apply in the regime of a case
-      (``limit_cold_c``, ``limit_hot_c`` of its summary row), not every limit the node has.
-      The provider guideline (both its ends) is drawn only in the survival regime.
-    - gids: ``limit:cold``, ``limit:hot``, ``guideline:min``, ``guideline:max``.
+    - ``regime_sentence`` names the regime and the limits that apply in it; the margins
+      chart uses it as a panel title, the history chart as a subtitle line.
+    - The provider guideline (both its ends) is drawn only in the survival regime.
+    - The legend is under the panels, frameless, in secondary ink; a tuple handle draws
+      its parts side by side in one entry.
+    - gids: ``guideline:min``, ``guideline:max``.
 
 Classes: RunView, PanelNode. Functions: node_label, case_line, has_limit_cells,
-panel_nodes, case_rows, add_limit_lines, add_guideline, line_proxy, patch_proxy,
+panel_nodes, case_rows, regime_sentence, add_guideline, line_proxy, patch_proxy,
 add_legend.
 
 Satisfies: spec 3.4, 6 charts (thermal tool redesign).
@@ -25,11 +28,12 @@ Satisfies: spec 3.4, 6 charts (thermal tool redesign).
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.legend_handler import HandlerTuple
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
@@ -37,7 +41,7 @@ from ..inputs.graph_schema import Graph
 from ..inputs.study_schema import Study
 from ..types import k_to_c
 from .limits import Regime, has_limit
-from .style import LABEL_SIZE, LIMIT_WIDTH, LineStyle, guideline_style, limit_color
+from .style import GUIDE_WIDTH, INK_2, LABEL_SIZE, LineStyle, guideline_style
 from .table_rows import SummaryRow
 
 
@@ -53,7 +57,7 @@ class RunView:
         case_order (tuple[str, ...]): case ids in case-file order (empty without it);
         settle_tol_k (float | None): ``transient.settle_tol_k``, None without the copy;
         summary (tuple[SummaryRow, ...]): rows of ``summary.csv``;
-        all_nodes (bool): every node a panel.
+        all_nodes (bool): every node a panel of the history and peaks charts.
     """
 
     graph_name: str
@@ -105,10 +109,11 @@ def has_limit_cells(view: RunView, node_id: str) -> bool:
     )
 
 
-def panel_nodes(view: RunView, data_nodes: Sequence[str]) -> list[PanelNode]:
+def panel_nodes(view: RunView, data_nodes: Sequence[str], every: bool = False) -> list[PanelNode]:
     """Nodes that get a panel or a position, in drawing order.
 
-    Inputs: view (RunView); data_nodes (Sequence[str]): node ids the data holds.
+    Inputs: view (RunView); data_nodes (Sequence[str]): node ids the data holds;
+        every (bool): every node of the data, whatever ``view.all_nodes`` says.
     Outputs: list[PanelNode]; see the module docstring.
     """
     present = list(dict.fromkeys(data_nodes))
@@ -117,9 +122,10 @@ def panel_nodes(view: RunView, data_nodes: Sequence[str]) -> list[PanelNode]:
         graph_limited = {node.id: has_limit(node.limits) for node in view.graph.nodes}
     ordered = [node for node in graph_limited if node in present]
     ordered += [node for node in present if node not in graph_limited]
+    keep = every or view.all_nodes
     out: list[PanelNode] = []
     for node_id in ordered:
-        if view.all_nodes or graph_limited.get(node_id, False) or has_limit_cells(view, node_id):
+        if keep or graph_limited.get(node_id, False) or has_limit_cells(view, node_id):
             out.append(PanelNode(node_id, node_label(view, node_id)))
     return out
 
@@ -137,20 +143,17 @@ def case_rows(view: RunView, case_id: str) -> dict[str, SummaryRow]:
     return out
 
 
-def add_limit_lines(ax: Axes, cold_c: float | None, hot_c: float | None) -> list[Line2D]:
-    """Draw the cold and the hot limit that apply as horizontal lines.
+def regime_sentence(regime: Regime) -> str:
+    """The regime and the limits that apply in it, as one sentence.
 
-    Inputs: ax (Axes); cold_c, hot_c (float | None): deg C; None draws nothing.
-    Outputs: list[Line2D]: the lines drawn.
+    Inputs: regime (Regime). Outputs: str.
     """
-    lines: list[Line2D] = []
-    for name, value, hot in (("cold", cold_c, False), ("hot", hot_c, True)):
-        if value is None:
-            continue
-        line = ax.axhline(value, color=limit_color(hot), linestyle="-", linewidth=LIMIT_WIDTH)
-        line.set_gid(f"limit:{name}")
-        lines.append(line)
-    return lines
+    if regime is Regime.SURVIVAL:
+        return "Survival regime: survival limits apply"
+    return (
+        "Operating regime: operating limits apply "
+        "(survival limit where a part has no operating limit)"
+    )
 
 
 def add_guideline(ax: Axes, study: Study | None, regime: Regime, vertical: bool) -> bool:
@@ -167,9 +170,9 @@ def add_guideline(ax: Axes, study: Study | None, regime: Regime, vertical: bool)
     for name, value_k in (("min", guide.min_k), ("max", guide.max_k)):
         value = k_to_c(value_k)
         if vertical:
-            line = ax.axvline(value, color=color, linestyle=style, linewidth=LIMIT_WIDTH)
+            line = ax.axvline(value, color=color, linestyle=style, linewidth=GUIDE_WIDTH)
         else:
-            line = ax.axhline(value, color=color, linestyle=style, linewidth=LIMIT_WIDTH)
+            line = ax.axhline(value, color=color, linestyle=style, linewidth=GUIDE_WIDTH)
         line.set_gid(f"guideline:{name}")
     return True
 
@@ -195,17 +198,30 @@ def patch_proxy(color: str, alpha: float = 1.0) -> Patch:
     return Patch(facecolor=color, edgecolor="none", alpha=alpha)
 
 
-def add_legend(fig: Figure, handles: Sequence[Artist], labels: Sequence[str]) -> None:
-    """Figure legend under the panels.
+def add_legend(
+    fig: Figure,
+    handles: Sequence[Artist | tuple[Artist, ...]],
+    labels: Sequence[str],
+    columns: int,
+) -> None:
+    """Figure legend under the panels: frameless, compact, secondary-ink text.
 
-    Inputs: fig (Figure); handles (Sequence[Artist]); labels (Sequence[str]).
-    Outputs: None. Notes: at most four entries per legend row.
+    Inputs: fig (Figure); handles (Sequence[Artist | tuple[Artist, ...]]): a tuple is
+        drawn as one entry; labels (Sequence[str]); columns (int): from
+        ``style.legend_layout``. Outputs: None.
     """
     fig.legend(
-        list(handles),
+        cast(list[Artist], list(handles)),  # a tuple is drawn by HandlerTuple
         list(labels),
         loc="lower center",
-        ncol=max(1, min(len(labels), 4)),
+        ncol=columns,
         fontsize=LABEL_SIZE,
+        labelcolor=INK_2,
         frameon=False,
+        handlelength=1.8,
+        handletextpad=0.5,
+        columnspacing=1.2,
+        labelspacing=0.3,
+        borderaxespad=0.3,
+        handler_map={tuple: HandlerTuple(ndivide=None, pad=0.3)},
     )

@@ -113,7 +113,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p = sub.add_parser("plot", help="redraw the charts of a run from its tables")
     p.add_argument("run_dir", help="runs/<graph>/<cases>")
-    p.add_argument("--all-nodes", action="store_true", help="a panel for every node")
+    p.add_argument(
+        "--all-nodes",
+        action="store_true",
+        help="history and peaks charts: a panel for every node, not only the nodes with a "
+        "limit (the margins chart always has a row for every node)",
+    )
     p = sub.add_parser("heatflow", help="solve one case and write its heat-flow page")
     p.add_argument("graph")
     p.add_argument("cases", help="case file")

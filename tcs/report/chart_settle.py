@@ -4,8 +4,11 @@
 ``PEAKS_CHART`` (``peaks.png``).
 
 Non-obvious behaviour:
+    - Title: headline ``Per-orbit temperature peaks``, then the environment; subtitle
+      lines: the run identity and the case line. No limit lines.
     - One panel per node (``chart_common.panel_nodes``): the largest (solid) and the
-      smallest (dashed) temperature of each orbit, with a mark per orbit.
+      smallest (dashed) temperature of each orbit, with a mark per orbit. The panel
+      title is the node label, wrapped to the panel width.
     - A node of an ``until_settled`` run (``d_max_k``, ``d_min_k`` filled) also gets:
       the two reference peaks as horizontal lines, each ``t_*_c - d_*_k`` of the last
       orbit (the reference is the same for every orbit); a band of plus and minus the
@@ -37,8 +40,10 @@ from .chart_common import (
     patch_proxy,
 )
 from .style import (
+    GUIDE_WIDTH,
+    INK_2,
     LABEL_SIZE,
-    LIMIT_WIDTH,
+    PANEL_TITLE_SIZE,
     PANEL_W_IN,
     REFERENCE_COLOR,
     TEMP_COLOR,
@@ -46,16 +51,23 @@ from .style import (
     VALUE_WIDTH,
     LineStyle,
     Stat,
+    axes_width_in,
     chart_title,
+    draw_title,
+    legend_layout,
     new_figure,
     panel_axes,
     panel_grid,
-    set_title,
+    panel_title,
+    run_line,
     stat_linestyle,
+    title_height_in,
+    wrap_text,
 )
 from .table_rows import PeakRow
 
 PEAKS_CHART = "peaks.png"
+HEADLINE = "Per-orbit temperature peaks"
 SETTLE_STYLE: LineStyle = "-."
 
 
@@ -110,7 +122,20 @@ def settle_figure(view: RunView, case_id: str, peaks: Sequence[PeakRow]) -> Figu
     if not panels:
         return None
     n_rows, n_cols = panel_grid(len(panels))
-    fig = new_figure(n_rows, n_cols)
+    width = PANEL_W_IN * n_cols
+    axes_w_in = axes_width_in(width, n_cols)
+    first = next(iter(case_rows(view, case_id).values()), None)
+    environment = "" if first is None else first.environment
+    lines = [run_line(view.graph_name, view.cases_name), case_line(view, case_id)]
+    title = chart_title(HEADLINE, environment, lines, width)
+    first_row = max(len(wrap_text(p.label, axes_w_in, PANEL_TITLE_SIZE)) for p in panels[:n_cols])
+    tolerance = f"settle tolerance +-{view.settle_tol_k:g} K" if view.settle_tol_k else ""
+    columns, legend_h_in = legend_layout(
+        ["largest per orbit", "smallest per orbit", "reference peak", tolerance,
+         "settling orbit"], width,
+    )  # fmt: skip
+    fig = new_figure(n_rows, n_cols, width_in=width, title_h_in=title_height_in(title, first_row),
+                     legend_h_in=legend_h_in)  # fmt: skip
     referenced = False
     settled = False
     for index, (ax, panel) in enumerate(
@@ -135,22 +160,18 @@ def settle_figure(view: RunView, case_id: str, peaks: Sequence[PeakRow]) -> Figu
                 ax.axvline(entry, color=REFERENCE_COLOR, linestyle=SETTLE_STYLE,
                            linewidth=VALUE_WIDTH, zorder=2, gid="settle")  # fmt: skip
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-        ax.set_title(panel.label, fontsize=LABEL_SIZE + 1)
+        panel_title(ax, panel.label, axes_w_in)
         if index % n_cols == 0:
-            ax.set_ylabel("deg C", fontsize=LABEL_SIZE)
-        ax.set_xlabel("orbit", fontsize=LABEL_SIZE)
-    first = next(iter(case_rows(view, case_id).values()), None)
-    environment = "" if first is None else first.environment
-    title = chart_title(view.graph_name, view.cases_name, environment, case_line(view, case_id),
-                        PANEL_W_IN * n_cols)  # fmt: skip
-    set_title(fig, title)
-    handles: list[Artist] = [
+            ax.set_ylabel("deg C", fontsize=LABEL_SIZE, color=INK_2)
+        ax.set_xlabel("orbit", fontsize=LABEL_SIZE, color=INK_2)
+    draw_title(fig, title)
+    handles: list[Artist | tuple[Artist, ...]] = [
         line_proxy(TEMP_COLOR, stat_linestyle(Stat.MAX), VALUE_WIDTH, "o", 2.5),
         line_proxy(TEMP_COLOR, stat_linestyle(Stat.MIN), VALUE_WIDTH, "o", 2.5),
     ]
     labels = ["largest per orbit", "smallest per orbit"]
     if referenced:
-        handles.append(line_proxy(REFERENCE_COLOR, "-", LIMIT_WIDTH))
+        handles.append(line_proxy(REFERENCE_COLOR, "-", GUIDE_WIDTH))
         labels.append("reference peak")
         if view.settle_tol_k is not None:
             handles.append(patch_proxy(TOLERANCE_COLOR))
@@ -158,5 +179,5 @@ def settle_figure(view: RunView, case_id: str, peaks: Sequence[PeakRow]) -> Figu
     if settled:
         handles.append(line_proxy(REFERENCE_COLOR, SETTLE_STYLE, VALUE_WIDTH))
         labels.append("settling orbit")
-    add_legend(fig, handles, labels)
+    add_legend(fig, handles, labels, columns)
     return fig

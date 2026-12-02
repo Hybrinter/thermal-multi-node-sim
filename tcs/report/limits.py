@@ -12,10 +12,14 @@ Non-obvious behaviour:
       operating limit applies, and the survival limit on a side where the node has no
       operating limit (the lenses).
     - Works in any one temperature unit: the margins are differences.
+    - ``applied_kinds`` states the same rule as kinds (which limit applies on each side),
+      so a chart can tell an applied limit from one that is not applied without
+      comparing values.
     - ``has_limit`` counts the four temperature limits and the maximum rate.
 
 Classes: Regime, LimitKind, ApplicableLimits, LimitValue. Functions: regime_of,
-regime_word, parse_regime, applicable_limits, margins, all_limits, has_limit.
+regime_word, parse_regime, applicable_limits, margins, all_limits, is_hot, is_survival,
+kind_word, applied_kinds, regime_kinds, has_limit.
 
 Satisfies: spec 2 "Regime", 3.4, 5.9 (thermal tool redesign).
 """
@@ -140,6 +144,61 @@ def all_limits(limits: Limits | None) -> tuple[LimitValue, ...]:
         (LimitKind.HOT_SURVIVAL, limits.hot_survival_k),
     )
     return tuple(LimitValue(kind, value) for kind, value in pairs if value is not None)
+
+
+def is_hot(kind: LimitKind) -> bool:
+    """True for a hot limit. Inputs: kind (LimitKind). Outputs: bool."""
+    return kind in (LimitKind.HOT_OPERATING, LimitKind.HOT_SURVIVAL)
+
+
+def is_survival(kind: LimitKind) -> bool:
+    """True for a survival limit. Inputs: kind (LimitKind). Outputs: bool."""
+    return kind in (LimitKind.COLD_SURVIVAL, LimitKind.HOT_SURVIVAL)
+
+
+def kind_word(kind: LimitKind) -> str:
+    """Word of the set a limit belongs to. Inputs: kind (LimitKind).
+
+    Outputs: str: ``survival`` or ``operating``.
+    """
+    return "survival" if is_survival(kind) else "operating"
+
+
+def applied_kinds(
+    limits: Limits | None, regime: Regime
+) -> tuple[LimitKind | None, LimitKind | None]:
+    """Which of a node's limits apply in a regime, as kinds (the rule of ``applicable_limits``).
+
+    Inputs: limits (Limits | None); regime (Regime).
+    Outputs: tuple (cold kind, hot kind): the kind that applies on each side, None where
+        the node has no limit that applies on that side.
+    """
+    if limits is None:
+        return (None, None)
+    if regime is Regime.SURVIVAL:
+        cold = LimitKind.COLD_SURVIVAL if limits.cold_survival_k is not None else None
+        hot = LimitKind.HOT_SURVIVAL if limits.hot_survival_k is not None else None
+        return (cold, hot)
+    cold = LimitKind.COLD_OPERATING
+    if limits.cold_operating_k is None:
+        cold = LimitKind.COLD_SURVIVAL if limits.cold_survival_k is not None else None
+    hot = LimitKind.HOT_OPERATING
+    if limits.hot_operating_k is None:
+        hot = LimitKind.HOT_SURVIVAL if limits.hot_survival_k is not None else None
+    return (cold, hot)
+
+
+def regime_kinds(regime: Regime) -> tuple[LimitKind, LimitKind]:
+    """Kinds of the applied limits when only the regime is known (no limit record).
+
+    Inputs: regime (Regime). Outputs: (cold kind, hot kind): the survival kinds in the
+        survival regime, the operating kinds in the operating regime.
+    Notes: used when a limit cell is known but not the node's limits; in the operating
+    regime a cell can then hold a survival limit (fallback) that this names operating.
+    """
+    if regime is Regime.SURVIVAL:
+        return (LimitKind.COLD_SURVIVAL, LimitKind.HOT_SURVIVAL)
+    return (LimitKind.COLD_OPERATING, LimitKind.HOT_OPERATING)
 
 
 def has_limit(limits: Limits | None) -> bool:

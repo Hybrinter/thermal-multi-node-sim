@@ -94,7 +94,7 @@ Options:
 | `--cases FILE` | `check` | load only the environments the cases name and trace only the (environment, pose) pairs they use |
 | `--env a,b` | `check` | only these environments (with `--cases`: only these of the traced pairs) |
 | `--flux SET` | `heatflow` | one flux set of a bound case (default: each of the three) |
-| `--all-nodes` | `plot` | a chart panel for every node, not only the nodes with a limit |
+| `--all-nodes` | `plot` | the history and peaks charts get a panel for every node, not only the nodes with a limit (the margins chart always has a row for every node) |
 | `--check` | `fmt` | report only; exit code 1 when a file is not canonical |
 
 Without `--cases`, `check` traces, per environment of `environments/` (or of `--env`),
@@ -320,11 +320,25 @@ hot bound and flux set: the sum of the envelope loads and the largest total load
 single instant); `charts_drawn` (false for `run --no-charts`).
 
 Charts: `charts/margins_<environment>.png` (per node the bounds and the repeating-orbit
-range against the limits, one panel per regime); in each case folder with a
-`history.csv`, `charts/history.png` (temperature against time; for an `orbit` case over
-the repeating orbit); in each case folder with a `peaks.csv`, `charts/peaks.png` (peaks
-against orbit number, with the reference peaks and the tolerance band of an
-`until_settled` run).
+range against the limits, one panel per regime; a row for every node, with or without
+limits); in each case folder with a `history.csv`, `charts/history.png` (temperature
+against time, one panel per node with a limit; for an `orbit` case over the repeating
+orbit); in each case folder with a `peaks.csv`, `charts/peaks.png` (peaks against orbit
+number, with the reference peaks and the tolerance band of an `until_settled` run).
+
+Each chart has a headline (what it shows and the environment) and a subtitle: the graph
+and case-file names (one name when they are equal), then for a case chart the case id and
+title, and for the history chart the regime and the limits that apply in it. The margins
+and history charts draw every limit of a node (from the graph copy in `input/`). A limit
+that applies in the regime of the panel (survival limits in the survival regime;
+operating limits in the operating regime, the survival limit where a part has no
+operating limit) is solid in full colour; a limit that does not apply is dashed and
+faded. Hot limits are red, cold limits blue. In the margins chart a survival limit is a
+tall tick and an operating limit a short one (the same length in every row); in the
+history chart a small label (`survival` / `operating`) just outside the right edge of the
+panel, beside each line, names it. Without the graph copy
+only the limits of the summary cells are drawn, as applied. Temperature data is drawn in
+neutral ink. Long labels are wrapped; nothing is clipped at the figure edge.
 
 `findings.md`: the findings of the cases (rules I1, E1 to E8, B1), ERROR first. The
 input and geometry findings are in `validation.md` of `runs/<graph>/`. An I1 ERROR stops

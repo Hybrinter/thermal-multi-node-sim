@@ -12,9 +12,14 @@ from tcs.report.limits import (
     Regime,
     all_limits,
     applicable_limits,
+    applied_kinds,
     has_limit,
+    is_hot,
+    is_survival,
+    kind_word,
     margins,
     parse_regime,
+    regime_kinds,
     regime_of,
     regime_word,
 )
@@ -85,6 +90,36 @@ def test_all_limits_and_has_limit(limits: dict[str, Limits | None]) -> None:
     assert kinds == list(LimitKind)
     assert [v.kind for v in all_limits(limits["kick_port_jetson"])] == [LimitKind.HOT_OPERATING]
     assert has_limit(limits["kick_port_jetson"])
+
+
+def test_applied_kinds_agree_with_applicable_limits(limits: dict[str, Limits | None]) -> None:
+    """The kinds that apply hold exactly the values of applicable_limits, every node, regime."""
+    extra = {
+        "mixed": Limits(250.0, None, 320.0, 340.0, None, NO_PROVENANCE),
+        "cold_only": Limits(250.0, 260.0, None, None, None, NO_PROVENANCE),
+    }
+    for node_limits in [*limits.values(), *extra.values()]:
+        values = {v.kind: v.value_k for v in all_limits(node_limits)}
+        for regime in Regime:
+            cold, hot = applied_kinds(node_limits, regime)
+            applied = applicable_limits(node_limits, regime)
+            assert (None if cold is None else values[cold]) == applied.cold
+            assert (None if hot is None else values[hot]) == applied.hot
+            assert cold is None or not is_hot(cold)
+            assert hot is None or is_hot(hot)
+    lens = limits["swir_lens"]
+    assert applied_kinds(lens, OPERATING) == (LimitKind.COLD_SURVIVAL, LimitKind.HOT_SURVIVAL)
+    assert applied_kinds(limits["jetson"], SURVIVAL) == (None, None)
+    assert applied_kinds(limits["motor_stator"], SURVIVAL) == (LimitKind.COLD_SURVIVAL, None)
+
+
+def test_kind_words() -> None:
+    """Kind words, sides and the kinds named by a regime alone."""
+    assert [kind_word(k) for k in LimitKind] == ["survival", "operating", "operating", "survival"]
+    assert [is_hot(k) for k in LimitKind] == [False, False, True, True]
+    assert [is_survival(k) for k in LimitKind] == [True, False, False, True]
+    assert regime_kinds(SURVIVAL) == (LimitKind.COLD_SURVIVAL, LimitKind.HOT_SURVIVAL)
+    assert regime_kinds(OPERATING) == (LimitKind.COLD_OPERATING, LimitKind.HOT_OPERATING)
 
 
 def test_regime_of() -> None:
