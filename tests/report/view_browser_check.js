@@ -1,9 +1,10 @@
 // Browser check of view.html (run by test_html_view.py; needs Node and Playwright).
-// Usage: node view_browser_check.js <view.html> <heatflow page.html> <screenshot folder>
+// Usage: node view_browser_check.js <view.html> <heatflow page.html> [screenshot folder]
 // Loads each page from file://, records console errors, page errors and every request that
 // is not file://, switches every selector (environment, pose, life) and tab, checks that no
 // finish or coating selector exists, clicks a node, a conductor, a radiation link and a
-// surface, checks the side panel, and writes screenshots (deviceScaleFactor 1).
+// surface, checks the side panel, and writes screenshots (deviceScaleFactor 1) when a
+// screenshot folder is given (none for an absent or empty argument).
 // Prints one JSON summary line; exit code 1 on any problem.
 'use strict';
 const fs = require('fs');
@@ -51,7 +52,10 @@ async function choose(page, id, value) {
   await page.selectOption('#' + id, value);
 }
 async function options(page, id) { return page.$$eval('#' + id + ' option', (os) => os.map((o) => o.value)); }
-async function shot(page, name) { await page.screenshot({ path: path.join(shotDir, name + '.png'), fullPage: true }); }
+async function shot(page, name) {
+  if (!shotDir) return;
+  await page.screenshot({ path: path.join(shotDir, name + '.png'), fullPage: true });
+}
 
 async function mainPage(browser) {
   const page = await open(browser, pagePath);
@@ -139,7 +143,7 @@ async function flowPage(browser) {
 }
 
 (async () => {
-  fs.mkdirSync(shotDir, { recursive: true });
+  if (shotDir) fs.mkdirSync(shotDir, { recursive: true });
   const browser = await chromium.launch();
   try {
     await mainPage(browser);

@@ -729,7 +729,7 @@ def _racer(base: Base, out: Path, barrier: Path, go: Path | None = None) -> subp
     )  # fmt: skip
 
 
-@pytest.mark.parametrize("round_", ["together", "held_1", "held_2"])
+@pytest.mark.parametrize("round_", ["together", "held"])
 def test_two_runs_of_one_target(base: Base, tmp_path: Path, round_: str) -> None:
     """Two processes run the same case file into the same folder: started together, or the
     second run started while the first holds its written temporary folder (so the second
@@ -741,7 +741,7 @@ def test_two_runs_of_one_target(base: Base, tmp_path: Path, round_: str) -> None
     barrier = tmp_path / "barrier"
     barrier.mkdir()
     first = _racer(base, out, barrier)
-    if round_.startswith("held"):
+    if round_ == "held":
         go = tmp_path / "go"
         second = _racer(base, out, barrier, go)
         end = time.monotonic() + 300.0

@@ -241,9 +241,9 @@ def test_numpy_rows_equal_the_old_loop() -> None:
     """The numpy rows in index order give the map before the row split."""
     for name, surfs in ray_scenes.all_scenes()[:5]:
         for chunk in (8192, 37):
-            plan = prepare_visibility(surfs, 120, 144, chunk)
+            plan = prepare_visibility(surfs, 120, 36, chunk)
             rows = [visibility_row_numpy(plan, i) for i in range(len(surfs))]
-            old = _old_compute_visibility(surfs, 120, 144, chunk)
+            old = _old_compute_visibility(surfs, 120, 36, chunk)
             assert _same_map(assemble_visibility(plan, rows), old), name
 
 

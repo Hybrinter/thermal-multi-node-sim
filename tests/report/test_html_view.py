@@ -5,8 +5,8 @@ reduced trace (2000 rays per surface, 200 map directions, 36 sample points), wri
 full page and a heat-flow variant with synthetic flows, and drives both in Chromium
 through ``view_browser_check.js``. It is skipped when Node or its Playwright package is
 not available. The traced geometry is cached in the test's temporary folder, not in the
-repository's ``.cache``. Screenshots go to the folder named by ``TCS_VIEW_SHOTS`` or to the
-test's temporary folder.
+repository's ``.cache``. Screenshots are written only when ``TCS_VIEW_SHOTS`` names a
+folder (into it).
 """
 
 import json
@@ -462,10 +462,10 @@ def test_browser_real_example(
     for path in (page, flows):
         assert_no_coating(path.read_text(encoding="utf-8"))
     assert page.stat().st_size < 2_000_000
-    shots = Path(os.environ.get("TCS_VIEW_SHOTS", str(tmp_path / "shots")))
+    shots = os.environ.get("TCS_VIEW_SHOTS", "")
     node = node_with_playwright
     run = subprocess.run(
-        [node, str(SCRIPT), str(page), str(flows), str(shots)],
+        [node, str(SCRIPT), str(page), str(flows), shots],
         capture_output=True, text=True, timeout=300, cwd=str(tmp_path),
     )  # fmt: skip
     assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-4000:]
