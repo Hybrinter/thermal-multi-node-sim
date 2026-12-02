@@ -3,7 +3,7 @@ the retried replace and the removal of files of an older trace version."""
 
 import os
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +40,18 @@ def _geom(dz: float = 0.0, receive_only: bool = True) -> tuple[Surface, ...]:
     )
 
 
+@pytest.fixture(scope="module")
+def result() -> GeometryResult:
+    """``geometry_of(_geom(), SET)``, computed once for the module; its arrays are read-only."""
+    res = geometry_of(_geom(), SET)
+    for part in (res.trace, res.visibility):
+        for f in fields(part):
+            value = getattr(part, f.name)
+            if isinstance(value, np.ndarray):
+                value.setflags(write=False)
+    return res
+
+
 def test_key_changes_with_what_matters() -> None:
     """Geometry, flags, rays, seed, directions and version change the key; chunk does not."""
     k0 = geometry_key(_geom(), SET)
@@ -74,10 +86,10 @@ def _load(tmp_path: Path) -> GeometryResult | None:
     return load_geometry(geometry_key(surfaces, SET), tuple(s.id for s in surfaces), tmp_path)
 
 
-def test_round_trip(tmp_path: Path) -> None:
+def test_round_trip(tmp_path: Path, result: GeometryResult) -> None:
     """A saved result loads back with identical arrays."""
     assert _load(tmp_path) is None
-    res = geometry_of(_geom(), SET)
+    res = result
     save_geometry(res, tmp_path)
     again = _load(tmp_path)
     assert again is not None
@@ -91,9 +103,11 @@ def test_round_trip(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == [cache_path(tmp_path, res.key)]
 
 
-def test_corrupted_or_mismatching_file_is_recomputed(tmp_path: Path) -> None:
+def test_corrupted_or_mismatching_file_is_recomputed(
+    tmp_path: Path, result: GeometryResult
+) -> None:
     """Garbage, a truncated file and a wrong key are not trusted."""
-    res = geometry_of(_geom(), SET)
+    res = result
     save_geometry(res, tmp_path)
     path = cache_path(tmp_path, res.key)
     good = path.read_bytes()
@@ -132,9 +146,11 @@ def _flaky_replace(monkeypatch: pytest.MonkeyPatch, failures: int | None) -> lis
 
 
 @pytest.mark.parametrize("failures", [1, 2])
-def test_replace_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failures: int) -> None:
+def test_replace_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failures: int, result: GeometryResult
+) -> None:
     """A replace that fails once or twice is retried; the file loads; no temporary stays."""
-    res = geometry_of(_geom(), SET)
+    res = result
     calls = _flaky_replace(monkeypatch, failures)
     path = save_geometry(res, tmp_path)
     assert len(calls) == failures + 1 and len({src for src, _ in calls}) == 1
@@ -143,10 +159,10 @@ def test_replace_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failur
 
 
 def test_replace_failing_with_a_loadable_file_is_success(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: GeometryResult
 ) -> None:
     """A replace that always fails while another writer's final file loads is success."""
-    res = geometry_of(_geom(), SET)
+    res = result
     path = save_geometry(res, tmp_path)
     calls = _flaky_replace(monkeypatch, None)
     assert save_geometry(res, tmp_path) == path
@@ -155,19 +171,21 @@ def test_replace_failing_with_a_loadable_file_is_success(
 
 
 def test_replace_failing_without_a_final_file_raises(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: GeometryResult
 ) -> None:
     """A replace that always fails with no final file raises; no temporary stays."""
-    res = geometry_of(_geom(), SET)
+    res = result
     _flaky_replace(monkeypatch, None)
     with pytest.raises(PermissionError):
         save_geometry(res, tmp_path)
     assert list(tmp_path.iterdir()) == []
 
 
-def test_temporary_names_are_unique(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_temporary_names_are_unique(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: GeometryResult
+) -> None:
     """Two saves of one key use different temporary names that carry the pid."""
-    res = geometry_of(_geom(), SET)
+    res = result
     calls = _flaky_replace(monkeypatch, 0)
     save_geometry(res, tmp_path)
     save_geometry(res, tmp_path)
@@ -176,9 +194,9 @@ def test_temporary_names_are_unique(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert all(f".tmp-{os.getpid()}-" in name for name in sources)
 
 
-def test_saved_file_holds_the_trace_version(tmp_path: Path) -> None:
+def test_saved_file_holds_the_trace_version(tmp_path: Path, result: GeometryResult) -> None:
     """save_geometry stores TRACE_VERSION as an integer entry."""
-    path = save_geometry(geometry_of(_geom(), SET), tmp_path)
+    path = save_geometry(result, tmp_path)
     with np.load(path) as z:
         assert int(z["version"]) == TRACE_VERSION and z["version"].dtype.kind == "i"
 
@@ -193,9 +211,11 @@ def _old_file(res: GeometryResult, key: str, cache_dir: Path, mp: pytest.MonkeyP
     return path
 
 
-def test_old_versions_are_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_old_versions_are_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: GeometryResult
+) -> None:
     """Files of an older version or without the entry go; every other file stays."""
-    res = geometry_of(_geom(), SET)
+    res = result
     current = save_geometry(res, tmp_path)
     old = _old_file(res, "1" * 64, tmp_path, monkeypatch)
     old_bytes = old.read_bytes()
@@ -223,10 +243,10 @@ def test_old_versions_are_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
 
 def test_a_file_that_cannot_be_deleted_stays(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: GeometryResult
 ) -> None:
     """An OSError of the delete leaves the file and is not raised."""
-    res = geometry_of(_geom(), SET)
+    res = result
     locked = _old_file(res, "1" * 64, tmp_path, monkeypatch)
     old = _old_file(res, "2" * 64, tmp_path, monkeypatch)
     real = Path.unlink

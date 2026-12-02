@@ -7,13 +7,20 @@ visibility points per surface, ``--no-cache`` (nothing is written to ``.cache/``
 temporary ``--out`` folder. One ``run`` of the whole case file is shared by the tests of
 the run folder. Only results that do not depend on Monte Carlo noise are compared with
 fixed values.
+
+To save wall-clock time the independent processes run at the same time: ``run``, ``check``
+and ``heatflow`` start together (``Launches``); ``plot`` (on a copy of the run folder, so the
+shared folder keeps the charts ``run`` drew) and ``diff`` start as soon as ``run`` is done.
+``fmt --check`` is launched once with every installed file.
 """
 
 import csv
 import json
+import shutil
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -42,21 +49,63 @@ CHECK_PAIRS = {
     ("worksite", "stowed"),
 }
 OLD_LAYOUT = ("bol", "eol", "tables", "states")
+FMT_PATHS = (GRAPH, STUDY, CASES, *ENVIRONMENTS, *CONFIG_FILES)
 REMOVED_OPTIONS = (["--quick"], ["--steady"], ["--only", "x"], ["--life", "bol"])
 
 Row = dict[str, str]
 
 
-def _thermal(args: list[str]) -> subprocess.CompletedProcess[str]:
-    """Run thermal.py from the repository root and return the finished process."""
-    return subprocess.run(
+def _start(args: list[str]) -> subprocess.Popen[str]:
+    """Start thermal.py from the repository root; the output is captured."""
+    return subprocess.Popen(
         [sys.executable, str(THERMAL.relative_to(REPO)), *args],
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         cwd=REPO,
-        check=False,
-        timeout=900,
     )
+
+
+def _finish(proc: subprocess.Popen[str]) -> subprocess.CompletedProcess[str]:
+    """Wait for a started process (killed after 900 s) and return it finished."""
+    try:
+        stdout, stderr = proc.communicate(timeout=900)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        raise
+    return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
+
+
+def _thermal(args: list[str]) -> subprocess.CompletedProcess[str]:
+    """Run thermal.py from the repository root and return the finished process."""
+    return _finish(_start(args))
+
+
+class Launches:
+    """thermal.py processes started ahead of the tests that read them, by name."""
+
+    def __init__(self) -> None:
+        """No process yet."""
+        self.procs: dict[str, subprocess.Popen[str]] = {}
+        self.done: dict[str, subprocess.CompletedProcess[str]] = {}
+        self.paths: dict[str, Path] = {}
+        self.charts: list[Path] = []
+
+    def start(self, name: str, args: list[str]) -> None:
+        """Start a process under a name."""
+        self.procs[name] = _start(args)
+
+    def result(self, name: str) -> subprocess.CompletedProcess[str]:
+        """The finished process of a name (waits for it once)."""
+        if name not in self.done:
+            self.done[name] = _finish(self.procs[name])
+        return self.done[name]
+
+    def close(self) -> None:
+        """Wait for every process no test has read."""
+        for name in self.procs:
+            self.result(name)
 
 
 def _rel(path: Path) -> str:
@@ -130,12 +179,57 @@ def cheap_configs(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def run_out(cheap_configs: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The --out folder of one run of the whole installed case file."""
-    out = tmp_path_factory.mktemp("runs")
-    args = ["run", _rel(GRAPH), _rel(CASES), *_common(cheap_configs, out), "--workers", "2"]
-    done = _thermal(args)
+def launches(cheap_configs: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Launches]:
+    """``run``, ``check`` and ``heatflow`` started together, each with its own --out."""
+    procs = Launches()
+    for name in ("runs", "check", "heatflow"):
+        procs.paths[name] = tmp_path_factory.mktemp(name)
+    runs = _common(cheap_configs, procs.paths["runs"])
+    procs.start("run", ["run", _rel(GRAPH), _rel(CASES), *runs, "--workers", "2"])
+    procs.start("check", ["check", _rel(GRAPH), *_common(cheap_configs, procs.paths["check"])])
+    args = ["heatflow", _rel(GRAPH), _rel(CASES), "--case", "of_cold_bound_off"]
+    procs.start(
+        "heatflow", [*args, "--flux", "low_olr", *_common(cheap_configs, procs.paths["heatflow"])]
+    )
+    yield procs
+    procs.close()
+
+
+def _edited_graph(folder: Path) -> Path:
+    """A copy of the graph with one edited mass and the name ``edited``."""
+    text = GRAPH.read_text(encoding="utf-8")
+    old = '{"what": "camera", "material": "electronics", "mass_kg": 0.065,'
+    assert text.count(old) == 1 and text.count('"name": "baseline",') == 1
+    text = text.replace(old, old.replace("0.065", "0.08"))
+    edited = folder / "edited.json"
+    edited.write_text(text.replace('"name": "baseline",', '"name": "edited",'), "utf-8")
+    return edited
+
+
+@pytest.fixture(scope="module")
+def run_out(
+    cheap_configs: Path, launches: Launches, tmp_path_factory: pytest.TempPathFactory
+) -> Path:
+    """The --out folder of one run of the whole installed case file.
+
+    Once ``run`` is done, starts ``plot`` on a copy of the run folder whose charts are
+    deleted first, and ``diff`` of an edited graph into this folder.
+    """
+    out = launches.paths["runs"]
+    done = launches.result("run")
     assert done.returncode == 0, done.stdout + done.stderr
+    plot_dir = tmp_path_factory.mktemp("plot") / "baseline" / "baseline"
+    shutil.copytree(out / "baseline" / "baseline", plot_dir)
+    charts = sorted(plot_dir.rglob("*.png"))
+    for path in charts:
+        path.unlink()
+    launches.paths["plot"] = plot_dir
+    launches.charts = charts
+    launches.start("plot", ["plot", str(plot_dir)])
+    edited = _edited_graph(tmp_path_factory.mktemp("edited"))
+    launches.start(
+        "diff", ["diff", _rel(GRAPH), str(edited), _rel(CASES), *_common(cheap_configs, out)]
+    )
     return out
 
 
@@ -168,21 +262,26 @@ def test_installed_files_load_without_error() -> None:
     assert len(CONFIG_FILES) == 7
 
 
-@pytest.mark.parametrize(
-    "path", [GRAPH, STUDY, CASES, *ENVIRONMENTS, *CONFIG_FILES], ids=lambda p: p.name
-)
-def test_fmt_check_passes(path: Path) -> None:
+@pytest.fixture(scope="module")
+def fmt_check() -> subprocess.CompletedProcess[str]:
+    """One ``fmt --check`` of every installed file (it reports each file on its own line)."""
+    return _thermal(["fmt", *(_rel(p) for p in FMT_PATHS), "--check"])
+
+
+@pytest.mark.parametrize("path", FMT_PATHS, ids=lambda p: p.name)
+def test_fmt_check_passes(path: Path, fmt_check: subprocess.CompletedProcess[str]) -> None:
     """fmt --check finds every installed file canonical."""
-    done = _thermal(["fmt", _rel(path), "--check"])
+    done = fmt_check
+    assert f"{_rel(path)}: canonical" in done.stdout.splitlines(), done.stdout + done.stderr
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-def test_check_pairs_counts_and_totals(cheap_configs: Path, tmp_path: Path) -> None:
+def test_check_pairs_counts_and_totals(launches: Launches) -> None:
     """check gives no ERROR, the four (environment, pose) pairs and the example totals."""
-    done = _thermal(["check", _rel(GRAPH), *_common(cheap_configs, tmp_path)])
+    done = launches.result("check")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "0 ERROR" in done.stdout.splitlines()[0]
-    graph_dir = tmp_path / "baseline"
+    graph_dir = launches.paths["check"] / "baseline"
     assert (graph_dir / "validation.md").is_file() and (graph_dir / "view.html").is_file()
     pairs = {(p.parts[-3], p.stem) for p in graph_dir.glob("*/resolved/*.json")}
     assert pairs == CHECK_PAIRS
@@ -320,21 +419,19 @@ def test_settled_transients_and_energy(summary: list[Row], run_dir: Path) -> Non
     assert max(abs(float(r["energy_imbalance"])) for r in summary) <= limit
 
 
-def test_plot_redraws_the_charts(run_dir: Path) -> None:
-    """plot draws the same set of charts again from the tables."""
-    charts = sorted(run_dir.rglob("*.png"))
-    for path in charts:
-        path.unlink()
-    done = _thermal(["plot", str(run_dir)])
+def test_plot_redraws_the_charts(run_out: Path, launches: Launches) -> None:
+    """plot draws the same set of charts again from the tables (copy of the run folder)."""
+    charts = launches.charts
+    assert charts and not any(p.exists() for p in charts)
+    done = launches.result("plot")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert sorted(run_dir.rglob("*.png")) == charts
+    assert sorted(launches.paths["plot"].rglob("*.png")) == charts
 
 
-def test_heatflow_bound_balance(cheap_configs: Path, tmp_path: Path) -> None:
+def test_heatflow_bound_balance(launches: Launches) -> None:
     """heatflow of a cold bound writes its page; every payload node balances."""
-    args = ["heatflow", _rel(GRAPH), _rel(CASES), "--case", "of_cold_bound_off"]
-    args += ["--flux", "low_olr", *_common(cheap_configs, tmp_path)]
-    done = _thermal(args)
+    done = launches.result("heatflow")
+    tmp_path = launches.paths["heatflow"]
     assert done.returncode == 0, done.stdout + done.stderr
     folder = tmp_path / "baseline" / "baseline" / "cases" / "of_cold_bound_off"
     assert _files(folder) == {"flows_low_olr.csv", "heatflow_low_olr.html"}
@@ -353,16 +450,9 @@ def test_heatflow_bound_balance(cheap_configs: Path, tmp_path: Path) -> None:
         assert abs(sum(terms)) <= 1e-3 * gross, (node, sum(terms), gross)
 
 
-def test_diff_names_the_edited_record(cheap_configs: Path, run_out: Path, tmp_path: Path) -> None:
+def test_diff_names_the_edited_record(run_out: Path, launches: Launches) -> None:
     """diff against a copy with one edited mass names that record."""
-    text = GRAPH.read_text(encoding="utf-8")
-    old = '{"what": "camera", "material": "electronics", "mass_kg": 0.065,'
-    assert text.count(old) == 1 and text.count('"name": "baseline",') == 1
-    text = text.replace(old, old.replace("0.065", "0.08"))
-    edited = tmp_path / "edited.json"
-    edited.write_text(text.replace('"name": "baseline",', '"name": "edited",'), "utf-8")
-    args = ["diff", _rel(GRAPH), str(edited), _rel(CASES), *_common(cheap_configs, run_out)]
-    done = _thermal(args)
+    done = launches.result("diff")
     assert done.returncode == 0, done.stdout + done.stderr
     report = (run_out / "edited" / "diff_against_baseline.md").read_text(encoding="utf-8")
     assert "- CHANGED `vis_camera/camera`" in report

@@ -1,10 +1,14 @@
 """Tests of tcs.cases.checks: rules E1 to E8 and B1 on solved cases."""
 
+import copy
 import json
+from collections.abc import Callable
 from dataclasses import replace
-from typing import Any
+from pathlib import Path
+from typing import Any, NamedTuple
 
 import numpy as np
+import pytest
 
 from tcs.cases.assemble import Assembler, EnvSetup
 from tcs.cases.checks import case_findings, rule_b1
@@ -66,6 +70,30 @@ def _chain(setup: EnvSetup, configs: Configs, *extra: dict[str, Any]) -> dict[st
     return _solve(setup, cases, configs)
 
 
+class Solved(NamedTuple):
+    """The chain bench and its ``_chain`` solutions."""
+
+    setup: EnvSetup
+    sols: dict[str, CaseSolution]
+
+
+@pytest.fixture(scope="module")
+def chain_once(
+    tmp_path_factory: pytest.TempPathFactory,
+    chain_setup_writer: Callable[[Path, Configs], EnvSetup],
+    configs: Configs,
+) -> Solved:
+    """The chain bench solved once by ``_chain`` (read only through ``chain_solved``)."""
+    setup = chain_setup_writer(tmp_path_factory.mktemp("checks") / "in", configs)
+    return Solved(setup, _chain(setup, configs))
+
+
+@pytest.fixture
+def chain_solved(chain_once: Solved) -> Solved:
+    """A private deep copy of ``chain_once`` for one test (the solve is deterministic)."""
+    return copy.deepcopy(chain_once)
+
+
 def _check(
     setup: EnvSetup, sols: dict[str, CaseSolution], configs: Configs, graph: Graph | None = None
 ) -> list[Finding]:
@@ -113,14 +141,15 @@ def _set_bound(bound: BoundSolution, temps_k: np.ndarray) -> BoundSolution:
     return replace(bound, solves=solves)
 
 
-def test_good_solutions_are_silent(chain_setup: EnvSetup, configs: Configs) -> None:
+def test_good_solutions_are_silent(chain_solved: Solved, configs: Configs) -> None:
     """Bounds, an orbit and a transient of the chain bench give no finding."""
-    assert _check(chain_setup, _chain(chain_setup, configs), configs) == []
+    chain_setup, sols = chain_solved
+    assert _check(chain_setup, sols, configs) == []
 
 
-def test_e1_energy_imbalance(chain_setup: EnvSetup, configs: Configs) -> None:
+def test_e1_energy_imbalance(chain_solved: Solved, configs: Configs) -> None:
     """E1 for an orbit, a transient and a bound branch with a large imbalance."""
-    sols = _chain(chain_setup, configs)
+    chain_setup, sols = chain_solved
     o, t, hot = _orbit(sols["o"]), _transient(sols["t"]), _bound(sols["hot"])
     sols["o"] = replace(o, result=replace(o.result, series=replace(o.result.series, imbalance=0.1)))
     sols["t"] = replace(t, run=replace(t.run, totals=replace(t.run.totals, imbalance=0.1)))
@@ -131,9 +160,9 @@ def test_e1_energy_imbalance(chain_setup: EnvSetup, configs: Configs) -> None:
                      ("E1", err, f"{SRC}:cases[t]")]  # fmt: skip
 
 
-def test_e2_failed_and_unconverged(chain_setup: EnvSetup, configs: Configs) -> None:
+def test_e2_failed_and_unconverged(chain_solved: Solved, configs: Configs) -> None:
     """E2 names a blocked case and its blocker; unconverged bounds and orbits are E2."""
-    sols = _chain(chain_setup, configs)
+    chain_setup, sols = chain_solved
     o, cold = _orbit(sols["o"]), _bound(sols["cold"])
     sols["o"] = replace(o, result=replace(o.result, converged=False))
     s0 = cold.solves[0]
@@ -147,17 +176,17 @@ def test_e2_failed_and_unconverged(chain_setup: EnvSetup, configs: Configs) -> N
     assert s0.flux in found[0].message
 
 
-def test_e3_bookkeeping(chain_setup: EnvSetup, configs: Configs) -> None:
+def test_e3_bookkeeping(chain_solved: Solved, configs: Configs) -> None:
     """E3 for a problem with a large bookkeeping error."""
-    sols = _chain(chain_setup, configs)
+    chain_setup, sols = chain_solved
     o = _orbit(sols["o"])
     sols["o"] = replace(o, problem=replace(o.problem, e3_error=1e-6))
     assert _rules(_check(chain_setup, sols, configs)) == [("E3", Severity.ERROR, f"{SRC}:cases[o]")]
 
 
-def test_e4_temperature_range(chain_setup: EnvSetup, configs: Configs) -> None:
+def test_e4_temperature_range(chain_solved: Solved, configs: Configs) -> None:
     """E4 for a bound branch below 3 K, naming the node."""
-    sols = _chain(chain_setup, configs)
+    chain_setup, sols = chain_solved
     hot = _bound(sols["hot"])
     s0 = hot.solves[0]
     temps = s0.branches[0].temps_k.copy()
@@ -167,9 +196,9 @@ def test_e4_temperature_range(chain_setup: EnvSetup, configs: Configs) -> None:
     assert len(found) == 1 and found[0].severity is Severity.ERROR and "'b'" in found[0].message
 
 
-def test_e5_finish_min_temp(chain_setup: EnvSetup, configs: Configs) -> None:
+def test_e5_finish_min_temp(chain_solved: Solved, configs: Configs) -> None:
     """E5 names the node and the finish for orbit and transient, not for a bound."""
-    sols = _chain(chain_setup, configs)
+    chain_setup, sols = chain_solved
     graph = chain_setup.graph
     dead = replace(graph.finishes["dead"], min_temp_k=c_to_k(50.0))
     cold_graph = replace(graph, finishes={**graph.finishes, "dead": dead})
@@ -180,9 +209,9 @@ def test_e5_finish_min_temp(chain_setup: EnvSetup, configs: Configs) -> None:
     assert "50.00 C" in found[0].message
 
 
-def test_e6_mean_against_orbit_mean_state(chain_setup: EnvSetup, configs: Configs) -> None:
+def test_e6_mean_against_orbit_mean_state(chain_solved: Solved, configs: Configs) -> None:
     """E6 for an orbit whose time mean is far from the orbit-mean state."""
-    sols = _chain(chain_setup, configs)
+    chain_setup, sols = chain_solved
     o = _orbit(sols["o"])
     series = replace(o.result.series, t_mean_k=o.result.series.t_mean_k + 5.0)
     sols["o"] = replace(o, result=replace(o.result, series=series))
@@ -190,9 +219,9 @@ def test_e6_mean_against_orbit_mean_state(chain_setup: EnvSetup, configs: Config
     assert found == [("E6", Severity.WARN, f"{SRC}:cases[o]")] * 2
 
 
-def test_e7_rate_limit(chain_setup: EnvSetup, configs: Configs) -> None:
+def test_e7_rate_limit(chain_solved: Solved, configs: Configs) -> None:
     """E7 for orbit and transient when node a has a tiny rate limit."""
-    sols = _chain(chain_setup, configs)
+    chain_setup, sols = chain_solved
     graph = chain_setup.graph
     a = graph.nodes[0]
     assert a.limits is not None
@@ -236,9 +265,9 @@ def test_b1_holds_and_fails_on_a_real_bench(corner_setup: EnvSetup, configs: Con
     assert all("'hot'" in f.message and "above" in f.message for f in found)
 
 
-def test_b1_each_failed_condition_gives_one_info(chain_setup: EnvSetup, configs: Configs) -> None:
+def test_b1_each_failed_condition_gives_one_info(chain_solved: Solved, configs: Configs) -> None:
     """Each condition that fails gives exactly one INFO and no comparison."""
-    sols = _chain(chain_setup, configs)
+    chain_setup, sols = chain_solved
     hot, o = _bound(sols["hot"]), sols["o"]
     low = _set_bound(hot, hot.solves[0].branches[0].temps_k - 50.0)
     graph, study = chain_setup.graph, chain_setup.study

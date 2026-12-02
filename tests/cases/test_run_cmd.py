@@ -691,6 +691,10 @@ from tcs.cases.assemble import EnvSetup
 from tcs.cases.run_cmd import RunRequest, execute_run
 
 a = json.loads(sys.argv[1])
+if a["go"]:
+    go, end = Path(a["go"]), time.monotonic() + 300.0
+    while not go.exists() and time.monotonic() < end:
+        time.sleep(0.002)
 
 def charts(run_dir):
     barrier = Path(a["barrier"])
@@ -710,13 +714,14 @@ sys.exit(execute_run(req))
 """
 
 
-def _racer(base: Base, out: Path, barrier: Path) -> subprocess.Popen[str]:
-    """Start one run of the base case file in a new process."""
+def _racer(base: Base, out: Path, barrier: Path, go: Path | None = None) -> subprocess.Popen[str]:
+    """Start one run of the base case file in a new process; with ``go`` the process
+    imports, then waits until that file exists before it starts the run."""
     bench = base.bench
     spec = {
         "graph": str(bench.graph), "cases": str(base.cases), "study": str(bench.study),
         "configs": str(bench.configs), "out": str(out), "cache": str(bench.root / "cache"),
-        "root": str(bench.root), "barrier": str(barrier),
+        "root": str(bench.root), "barrier": str(barrier), "go": str(go) if go else "",
     }  # fmt: skip
     return subprocess.Popen(
         [sys.executable, "-c", _RACER, json.dumps(spec)],
@@ -727,18 +732,24 @@ def _racer(base: Base, out: Path, barrier: Path) -> subprocess.Popen[str]:
 @pytest.mark.parametrize("round_", ["together", "held_1", "held_2"])
 def test_two_runs_of_one_target(base: Base, tmp_path: Path, round_: str) -> None:
     """Two processes run the same case file into the same folder: started together, or the
-    second started while the first holds its written temporary folder (so the second
-    cleans leftovers then); both wait for each other before the swap. Both end with exit
-    code 0 and the folder afterwards is one complete run with nothing left beside it."""
+    second run started while the first holds its written temporary folder (so the second
+    cleans leftovers then; its process is launched early and released then, so that its
+    interpreter start overlaps the first run); both wait for each other before the swap.
+    Both end with exit code 0 and the folder afterwards is one complete run with nothing
+    left beside it."""
     out = tmp_path / "runs"
     barrier = tmp_path / "barrier"
     barrier.mkdir()
     first = _racer(base, out, barrier)
     if round_.startswith("held"):
+        go = tmp_path / "go"
+        second = _racer(base, out, barrier, go)
         end = time.monotonic() + 300.0
         while not any(barrier.iterdir()) and first.poll() is None and time.monotonic() < end:
             time.sleep(0.01)
-    second = _racer(base, out, barrier)
+        go.touch()
+    else:
+        second = _racer(base, out, barrier)
     texts = [p.communicate(timeout=600)[0] for p in (first, second)]
     codes = [first.returncode, second.returncode]
     assert codes == [0, 0], "\n".join(texts)

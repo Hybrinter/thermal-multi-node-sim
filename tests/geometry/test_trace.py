@@ -15,8 +15,10 @@ Closed forms used here:
   kept ``tcs.radiation`` (Incropera Table 13.2).
 """
 
+import functools
 import math
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import fields
 
 import numpy as np
 import pytest
@@ -86,10 +88,27 @@ def _parallel_pair() -> tuple[Surface, Surface]:
     return a, b
 
 
+def _read_only(r: TraceResult) -> TraceResult:
+    """The result with every array made read-only (it is shared between tests)."""
+    for f in fields(r):
+        value = getattr(r, f.name)
+        if isinstance(value, np.ndarray):
+            value.setflags(write=False)
+    return r
+
+
+@functools.cache
+def _pair_trace(kernel_set: str) -> TraceResult:
+    """``trace_of(_parallel_pair(), SET)``, computed once per kernel set (pass
+    ``accel.kernel_name()``, the set that runs)."""
+    assert kernel_set == accel.kernel_name()
+    return _read_only(trace_of(_parallel_pair(), SET))
+
+
 def test_parallel_rectangles(kernel: str) -> None:
     """Directly opposed rectangles match the closed form, raw and final."""
     f = parallel_rect_view_factor(1.0, 2.0, 0.5)
-    r = trace_of(_parallel_pair(), SET)
+    r = _pair_trace(accel.kernel_name())
     assert abs(r.raw[0, 1] - f) < _tol(f)
     assert abs(r.raw[1, 0] - f) < _tol(f)
     assert abs(r.final[0, 1] - f) < _tol(f)
@@ -116,7 +135,7 @@ def test_tilted_pair_same_factor(kernel: str) -> None:
         rect = make_rect(rot @ sh.corner + shift, rot @ sh.edge_u, rot @ sh.edge_v)
         moved.append(Surface(s.id, rect))
     f = parallel_rect_view_factor(1.0, 2.0, 0.5)
-    r0 = trace_of(_parallel_pair(), SET)
+    r0 = _pair_trace(accel.kernel_name())
     r1 = trace_of(tuple(moved), SET)
     assert abs(r1.raw[0, 1] - f) < _tol(f)
     assert abs(r1.raw[0, 1] - r0.raw[0, 1]) < math.sqrt(2.0) * _tol(f)
@@ -374,6 +393,19 @@ def _with_near(surfs: tuple[Surface, ...]) -> tuple[Surface, ...]:
     return (*surfs[:-1], Surface(last.id, last.shape, last.holes, receive_only=True))
 
 
+OLD_SET = TraceSettings(rays_per_surface=4000, seed=2)
+
+
+@functools.cache
+def _old_traces() -> tuple[tuple[str, TraceResult], ...]:
+    """``_old_trace`` of the first five scenes with ``OLD_SET``, computed once: it uses no
+    kernel set, so both instances of the kernel test share it."""
+    return tuple(
+        (name, _read_only(_old_trace(surfs, OLD_SET)))
+        for name, surfs in ray_scenes.all_scenes()[:5]
+    )
+
+
 def test_numpy_rows_equal_the_old_loop() -> None:
     """The numpy rows in index order give the arrays of the trace before the row split."""
     settings = TraceSettings(rays_per_surface=3000, seed=8, chunk_rays=1000)
@@ -387,9 +419,11 @@ def test_numpy_rows_equal_the_old_loop() -> None:
 def test_trace_with_numpy_kernel_equals_the_old_loop(kernel: str) -> None:
     """trace_of() under the numpy kernel set is the old trace; under the compiled set its
     counts equal it on these scenes."""
-    settings = TraceSettings(rays_per_surface=4000, seed=2)
-    for name, surfs in ray_scenes.all_scenes()[:5]:
-        new, old = trace_of(surfs, settings), _old_trace(surfs, settings)
+    for (name, surfs), (old_name, old) in zip(
+        ray_scenes.all_scenes()[:5], _old_traces(), strict=True
+    ):
+        assert name == old_name
+        new = trace_of(surfs, OLD_SET)
         if kernel == "numpy":
             assert _same_result(new, old), name
         assert np.array_equal(new.raw, old.raw) and np.array_equal(

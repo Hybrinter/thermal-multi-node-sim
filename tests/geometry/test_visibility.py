@@ -6,6 +6,7 @@ errors are quoted next to each bound.
 """
 
 import dataclasses
+import functools
 import math
 from concurrent.futures import ThreadPoolExecutor
 
@@ -247,10 +248,28 @@ def test_numpy_rows_equal_the_old_loop() -> None:
             assert _same_map(assemble_visibility(plan, rows), old), name
 
 
+@functools.cache
+def _old_maps() -> tuple[tuple[str, VisibilityMap], ...]:
+    """``_old_compute_visibility`` of the first five scenes with 150 directions, computed
+    once with read-only arrays: it uses no kernel set, so both kernel instances share it."""
+    out = []
+    for name, surfs in ray_scenes.all_scenes()[:5]:
+        old = _old_compute_visibility(surfs, 150)
+        for f in dataclasses.fields(old):
+            value = getattr(old, f.name)
+            if isinstance(value, np.ndarray):
+                value.setflags(write=False)
+        out.append((name, old))
+    return tuple(out)
+
+
 def test_map_equals_the_old_loop(kernel: str) -> None:
     """The plan, rows and assembly under either kernel set give the old map here."""
-    for name, surfs in ray_scenes.all_scenes()[:5]:
-        assert _same_map(visibility_of(surfs, 150), _old_compute_visibility(surfs, 150)), name
+    for (name, surfs), (old_name, old) in zip(
+        ray_scenes.all_scenes()[:5], _old_maps(), strict=True
+    ):
+        assert name == old_name
+        assert _same_map(visibility_of(surfs, 150), old), name
 
 
 @pytest.mark.skipif(not accel.numba_available(), reason="Numba is not available")
