@@ -8,7 +8,7 @@ Run folder read (``runs/<graph>/<cases>/``)::
     run.json                       ``graph.name`` and ``cases.name`` only (may be absent)
     input/graph.json               labels and limits of the nodes (may be absent)
     input/study.json               schedules (mode bar) and guideline (may be absent)
-    input/cases.json               case titles and order (may be absent)
+    input/cases.json               cases (like applied) and order (may be absent)
     input/environments/*.json      labels of the environment nodes (may be absent)
     input/configs/transient.json   ``settle_tol_k`` (may be absent)
     summary.csv  margins.csv       required
@@ -45,7 +45,7 @@ Satisfies: spec 5.5 ``plot``, 6 charts (thermal tool redesign).
 
 from pathlib import Path
 
-from ..inputs.case_schema import CaseFile
+from ..inputs.case_schema import CaseFile, resolve_cases
 from ..inputs.graph_schema import Graph
 from ..inputs.load import cases_from_text, graph_from_text, load_environment, load_study
 from ..inputs.load_config import load_configs
@@ -195,15 +195,15 @@ def load_run_view(run_dir: Path, all_nodes: bool) -> RunView:
     folder = input_dir(run_dir)
     graph_name, cases_name = run_names(run_dir)
     cases = _cases(folder)
-    titles = {} if cases is None else {case.id: case.title for case in cases.cases}
+    resolved = {} if cases is None else {case.id: case for case in resolve_cases(cases)}
     return RunView(
         graph_name=graph_name,
         cases_name=cases_name,
         graph=_graph(folder),
         study=_study(folder),
         env_labels=_env_labels(folder),
-        case_titles=titles,
-        case_order=tuple(titles),
+        cases=resolved,
+        case_order=tuple(resolved),
         settle_tol_k=_settle_tol_k(folder),
         summary=tuple(read_summary(summary_path(run_dir))),
         all_nodes=all_nodes,

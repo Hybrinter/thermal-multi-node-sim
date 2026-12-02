@@ -60,8 +60,8 @@ from .style import INK_2, NOTE_SIZE, limit_color, limit_look
 LABEL_GAP_PT = 3.0
 LABEL_STEP_PT = NOTE_SIZE * 1.4
 KIND_LABEL_IN = 0.65
-APPLIED_LABEL = "solid: applied in this regime"
-NOT_APPLIED_LABEL = "dashed: not applied in this regime"
+APPLIED_LABEL = "active limit"
+NOT_APPLIED_LABEL = "inactive limit"
 
 
 @dataclass(slots=True, frozen=True)
@@ -210,8 +210,8 @@ def limit_legend(
     Inputs: limits (Sequence[DrawnLimit]): every limit drawn on the chart; ticks (bool):
         the margins chart (tall and short ticks name the kind).
     Outputs: (handles, labels): cold limit, hot limit; with ``ticks`` the survival (tall
-        tick) and operating (short tick) entries; then ``APPLIED_LABEL`` and, when one
-        is drawn, ``NOT_APPLIED_LABEL``.
+        tick) and operating (short tick) entries; then ``APPLIED_LABEL`` (a solid line)
+        and, when one is drawn, ``NOT_APPLIED_LABEL`` (a dashed faded line).
     """
     handles: list[Artist | tuple[Artist, ...]] = []
     labels: list[str] = []
@@ -220,8 +220,7 @@ def limit_legend(
     if ticks:
         handles += [_proxy_tick(limit_color(False), 9.0), _proxy_tick(limit_color(True), 9.0),
                     _proxy_tick(INK_2, 13.0), _proxy_tick(INK_2, 6.0)]  # fmt: skip
-        labels += ["cold limit", "hot limit", "survival limit (tall tick)",
-                   "operating limit (short tick)"]  # fmt: skip
+        labels += ["cold limit", "hot limit", "survival limit", "operating limit"]
     else:
         width = limit_look(True, False)[1]
         handles += [line_proxy(limit_color(False), "-", width),

@@ -12,7 +12,8 @@ Non-obvious behaviour:
       repeating-orbit range. Temperature data is always neutral (temperature line and
       bound marks primary ink, range bar secondary ink); colour is kept for the limits,
       hot red and cold blue, and for the settling reference (green, with a light wash of
-      the same hue as its tolerance band). The provider guideline is grey dash-dot.
+      the same hue as its tolerance band). The guideline (legend ``Aegis guidelines``)
+      is grey dash-dot.
     - Limits (``limit_look``): a limit applied in the regime is solid in full colour; a
       limit of the node that is not applied is dashed, thinner and faded. Margins ticks
       are heavier than history lines; the tick dash is short so that a short operating
@@ -158,7 +159,7 @@ def limit_look(applied: bool, tick: bool) -> tuple[LineStyle | DashStyle, float,
 
 
 def guideline_style() -> tuple[str, LineStyle]:
-    """Colour and line style of the provider guideline. Outputs: (colour, line style)."""
+    """Colour and line style of the guideline. Outputs: (colour, line style)."""
     return GUIDELINE_COLOR, "-."
 
 

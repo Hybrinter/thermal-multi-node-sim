@@ -327,18 +327,23 @@ orbit); in each case folder with a `peaks.csv`, `charts/peaks.png` (peaks agains
 number, with the reference peaks and the tolerance band of an `until_settled` run).
 
 Each chart has a headline (what it shows and the environment) and a subtitle: the graph
-and case-file names (one name when they are equal), then for a case chart the case id and
-title, and for the history chart the regime and the limits that apply in it. The margins
-and history charts draw every limit of a node (from the graph copy in `input/`). A limit
+and case-file names (one name when they are equal), then for a case chart a line of
+condition tags, for example `of_imaging_hot | operating | beta=75 | flux=high_combined |
+schedule=imaging | duty=0.5 | life=eol` (the resolved values of the case; a transient adds
+its start and stop, e.g. `start=end of of_idle_cold | 72 h`). Each margins panel is
+titled with its regime and the betas and flux sets of the orbit cases behind its range
+bars, e.g. `survival | beta=0, 75 | flux=high_combined, low_olr`. The margins and history
+charts draw every limit of a node (from the graph copy in `input/`). An active limit, one
 that applies in the regime of the panel (survival limits in the survival regime;
 operating limits in the operating regime, the survival limit where a part has no
-operating limit) is solid in full colour; a limit that does not apply is dashed and
-faded. Hot limits are red, cold limits blue. In the margins chart a survival limit is a
-tall tick and an operating limit a short one (the same length in every row); in the
-history chart a small label (`survival` / `operating`) just outside the right edge of the
-panel, beside each line, names it. Without the graph copy
-only the limits of the summary cells are drawn, as applied. Temperature data is drawn in
-neutral ink. Long labels are wrapped; nothing is clipped at the figure edge.
+operating limit), is solid in full colour; an inactive limit is dashed and faded. Hot
+limits are red, cold limits blue. In the margins chart a survival limit is a tall tick
+and an operating limit a short one (the same length in every row); in the history chart
+a small label (`survival` / `operating`) just outside the right edge of the panel, beside
+each line, names it. Without the graph copy only the limits of the summary cells are
+drawn, as active. The study's `guideline_c` is drawn in the survival regime, labelled
+`Aegis guidelines`. Temperature data is drawn in neutral ink. Long labels are wrapped;
+nothing is clipped at the figure edge.
 
 `findings.md`: the findings of the cases (rules I1, E1 to E8, B1), ERROR first. The
 input and geometry findings are in `validation.md` of `runs/<graph>/`. An I1 ERROR stops

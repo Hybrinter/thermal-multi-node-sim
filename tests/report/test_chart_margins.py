@@ -31,10 +31,8 @@ from tests.report.chart_text import (
 from tests.report.run_folder import CASES, ENVIRONMENT, GRAPH
 
 LABELS = ["SWIR lens", "Visible camera", "Jetson", "Transfer tray"]
-OPERATING_TITLE = (
-    "Operating regime: operating limits apply (survival limit where a part has no operating limit)"
-)
-SURVIVAL_TITLE = "Survival regime: survival limits apply"
+OPERATING_TITLE = "operating | beta=75 | flux=high_combined"
+SURVIVAL_TITLE = "survival | beta=0 | flux=low_olr"
 
 
 def _line(ax: Axes, gid: str) -> Line2D | None:
@@ -315,9 +313,8 @@ def test_legend_grouped_in_columns(synthetic_run_inputs: Path) -> None:
     labels = [t.get_text() for t in legend.get_texts()]
     assert labels == [
         "repeating-orbit range", "cold / hot bound", "cold limit", "hot limit",
-        "survival limit (tall tick)", "operating limit (short tick)",
-        "solid: applied in this regime", "dashed: not applied in this regime",
-        "provider guideline", "",
+        "survival limit", "operating limit", "active limit", "inactive limit",
+        "Aegis guidelines", "",
     ]  # fmt: skip
     assert legend._ncols == 5  # noqa: SLF001
     assert_text_fits(fig)

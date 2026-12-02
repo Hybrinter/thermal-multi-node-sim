@@ -5,7 +5,8 @@
 
 Non-obvious behaviour:
     - Title: headline ``Per-orbit temperature peaks``, then the environment; subtitle
-      lines: the run identity and the case line. No limit lines.
+      lines: the run identity and the condition tags of the case
+      (``chart_tags.case_tags``). No limit lines.
     - One panel per node (``chart_common.panel_nodes``): the largest (solid) and the
       smallest (dashed) temperature of each orbit, with a mark per orbit. The panel
       title is the node label, wrapped to the panel width.
@@ -33,12 +34,12 @@ from matplotlib.ticker import MaxNLocator
 from .chart_common import (
     RunView,
     add_legend,
-    case_line,
     case_rows,
     line_proxy,
     panel_nodes,
     patch_proxy,
 )
+from .chart_tags import case_tags
 from .style import (
     GUIDE_WIDTH,
     INK_2,
@@ -126,7 +127,7 @@ def settle_figure(view: RunView, case_id: str, peaks: Sequence[PeakRow]) -> Figu
     axes_w_in = axes_width_in(width, n_cols)
     first = next(iter(case_rows(view, case_id).values()), None)
     environment = "" if first is None else first.environment
-    lines = [run_line(view.graph_name, view.cases_name), case_line(view, case_id)]
+    lines = [run_line(view.graph_name, view.cases_name), case_tags(view, case_id)]
     title = chart_title(HEADLINE, environment, lines, width)
     first_row = max(len(wrap_text(p.label, axes_w_in, PANEL_TITLE_SIZE)) for p in panels[:n_cols])
     tolerance = f"settle tolerance +-{view.settle_tol_k:g} K" if view.settle_tol_k else ""

@@ -12,16 +12,14 @@ Non-obvious behaviour:
       charts) every node of the data. A node with no data is left out either way.
     - Labels: the graph label, else the label of an environment node of that id (the
       tray), else the id.
-    - ``regime_sentence`` names the regime and the limits that apply in it; the margins
-      chart uses it as a panel title, the history chart as a subtitle line.
-    - The provider guideline (both its ends) is drawn only in the survival regime.
+    - The study's guideline (both its ends) is drawn only in the survival regime; its
+      legend label is ``GUIDELINE_LABEL`` on every chart.
     - The legend is under the panels, frameless, in secondary ink; a tuple handle draws
       its parts side by side in one entry.
     - gids: ``guideline:min``, ``guideline:max``.
 
-Classes: RunView, PanelNode. Functions: node_label, case_line, has_limit_cells,
-panel_nodes, case_rows, regime_sentence, add_guideline, line_proxy, patch_proxy,
-add_legend.
+Classes: RunView, PanelNode. Functions: node_label, has_limit_cells, panel_nodes,
+case_rows, add_guideline, line_proxy, patch_proxy, add_legend.
 
 Satisfies: spec 3.4, 6 charts (thermal tool redesign).
 """
@@ -37,12 +35,15 @@ from matplotlib.legend_handler import HandlerTuple
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
+from ..inputs.case_schema import CaseDef
 from ..inputs.graph_schema import Graph
 from ..inputs.study_schema import Study
 from ..types import k_to_c
 from .limits import Regime, has_limit
 from .style import GUIDE_WIDTH, INK_2, LABEL_SIZE, LineStyle, guideline_style
 from .table_rows import SummaryRow
+
+GUIDELINE_LABEL = "Aegis guidelines"
 
 
 @dataclass(slots=True, frozen=True)
@@ -53,7 +54,8 @@ class RunView:
         graph_name, cases_name (str): names of the graph and the case file;
         graph (Graph | None), study (Study | None): input copies, None when absent;
         env_labels (dict[str, str]): labels of the environment nodes, by node id;
-        case_titles (dict[str, str]): case titles by case id (empty without the copy);
+        cases (dict[str, CaseDef]): the cases of the case-file copy with ``like``
+            applied, by id (empty without the copy);
         case_order (tuple[str, ...]): case ids in case-file order (empty without it);
         settle_tol_k (float | None): ``transient.settle_tol_k``, None without the copy;
         summary (tuple[SummaryRow, ...]): rows of ``summary.csv``;
@@ -65,7 +67,7 @@ class RunView:
     graph: Graph | None
     study: Study | None
     env_labels: dict[str, str]
-    case_titles: dict[str, str]
+    cases: dict[str, CaseDef]
     case_order: tuple[str, ...]
     settle_tol_k: float | None
     summary: tuple[SummaryRow, ...]
@@ -87,15 +89,6 @@ def node_label(view: RunView, node_id: str) -> str:
             if node.id == node_id and node.label is not None:
                 return node.label
     return view.env_labels.get(node_id, node_id)
-
-
-def case_line(view: RunView, case_id: str) -> str:
-    """Case line of a title. Inputs: view (RunView); case_id (str).
-
-    Outputs: str: ``<id>: <title>``, or the id without the case-file copy.
-    """
-    title = view.case_titles.get(case_id)
-    return case_id if title is None else f"{case_id}: {title}"
 
 
 def has_limit_cells(view: RunView, node_id: str) -> bool:
@@ -143,21 +136,8 @@ def case_rows(view: RunView, case_id: str) -> dict[str, SummaryRow]:
     return out
 
 
-def regime_sentence(regime: Regime) -> str:
-    """The regime and the limits that apply in it, as one sentence.
-
-    Inputs: regime (Regime). Outputs: str.
-    """
-    if regime is Regime.SURVIVAL:
-        return "Survival regime: survival limits apply"
-    return (
-        "Operating regime: operating limits apply "
-        "(survival limit where a part has no operating limit)"
-    )
-
-
 def add_guideline(ax: Axes, study: Study | None, regime: Regime, vertical: bool) -> bool:
-    """Draw the provider guideline in the survival regime.
+    """Draw the study's guideline in the survival regime.
 
     Inputs: ax (Axes); study (Study | None); regime (Regime); vertical (bool): draw
         vertical lines (temperature on the x axis) instead of horizontal ones.

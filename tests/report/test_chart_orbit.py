@@ -116,11 +116,11 @@ def test_orbit_case(synthetic_run_inputs: Path) -> None:
     assert fig.get_suptitle() == "Temperature over the repeating orbit - on_facility"
     lines = subtitle(fig).split("\n")
     assert lines[0] == f"graph {GRAPH}, cases {CASES}"
-    assert ORBIT_HOT in lines[1] and "images at half duty" in subtitle(fig)
-    assert (
-        "Operating regime: operating limits apply (survival limit where a part has no "
-        "operating limit)" in subtitle(fig).replace("\n", " ")
+    assert " ".join(lines[1:]) == (
+        f"{ORBIT_HOT} | operating | beta=75 | flux=high_combined | schedule=imaging | "
+        "duty=0.5 | life=eol"
     )
+    assert "images at half duty" not in subtitle(fig)
     assert not JUDGING.search(texts(fig))
     assert_text_fits(fig)
 
@@ -189,7 +189,7 @@ def test_survival_case_limits(synthetic_run_inputs: Path) -> None:
     for ax in fig.axes:
         assert len(_gid(ax, "guideline:min")) == 1 and len(_gid(ax, "guideline:max")) == 1
         assert not _spans(ax, "mode")
-    assert "Survival regime: survival limits apply" in subtitle(fig)
+    assert subtitle(fig).splitlines()[1].startswith(f"{ORBIT_COLD} | survival | beta=0 |")
 
 
 def test_transient_with_history(synthetic_run_inputs: Path) -> None:
@@ -243,18 +243,18 @@ def test_one_panel_figure_fits(tmp_path: Path) -> None:
     history = read_history(history_path(case_dir(run_dir, ORBIT_HOT)))
     fig = orbit_figure(view, ORBIT_HOT, _one_node(history, "vis_camera"))
     assert fig is not None and len(fig.axes) == 1
-    assert len(fig.get_suptitle().splitlines()) + len(subtitle(fig).splitlines()) >= 6
+    assert len(subtitle(fig).splitlines()) >= 3
     assert_text_fits(fig)
 
 
 def test_case_without_summary_rows(synthetic_run_inputs: Path) -> None:
-    """No summary row: no regime is known, so no limits and no regime line."""
+    """No summary row and no case: no regime is known, so no limits and no regime tag."""
     view = load_run_view(synthetic_run_inputs, False)
     history = read_history(history_path(case_dir(synthetic_run_inputs, ORBIT_HOT)))
     fig = orbit_figure(view, "not_a_case", history)
     assert fig is not None
     assert fig.get_suptitle() == "Temperature over the run"
-    assert "regime" not in subtitle(fig)
+    assert subtitle(fig).splitlines()[1] == "not_a_case"
     for ax in fig.axes:
         assert not _limits(ax) and not _kind_labels(ax)
 

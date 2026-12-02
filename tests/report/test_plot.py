@@ -105,9 +105,11 @@ def test_run_view_reads_the_input_copies(synthetic_run: Path, synthetic_run_inpu
     assert view.graph is not None and view.study is not None
     assert view.settle_tol_k == pytest.approx(0.1)
     assert view.case_order[0] == "of_hot_bound"
-    assert view.case_titles[ORBIT_HOT].startswith("The payload images")
+    assert view.cases[ORBIT_HOT].title.startswith("The payload images")
+    settle = view.cases["of_imaging_settle"]
+    assert settle.beta_deg == 75.0 and settle.flux == "high_combined"  # like applied
     assert view.env_labels["tray"] == "Transfer tray"
     assert (view.graph_name, view.cases_name) == (GRAPH, CASES)
     bare = load_run_view(synthetic_run, False)
     assert bare.graph is None and bare.study is None and bare.settle_tol_k is None
-    assert bare.case_titles == {} and bare.case_order == () and bare.env_labels == {}
+    assert bare.cases == {} and bare.case_order == () and bare.env_labels == {}

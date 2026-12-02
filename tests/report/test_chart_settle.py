@@ -84,7 +84,10 @@ def test_until_settled(synthetic_run_inputs: Path) -> None:
     assert "orbit" == fig.axes[0].get_xlabel()
     assert fig.get_suptitle() == "Per-orbit temperature peaks - on_facility"
     assert subtitle(fig).splitlines()[0] == f"graph {GRAPH}, cases {CASES}"
-    assert SETTLE in subtitle(fig)
+    assert " ".join(subtitle(fig).splitlines()[1:]) == (
+        f"{SETTLE} | operating | beta=75 | flux=high_combined | schedule=imaging | duty=0.5 | "
+        "life=eol | start=20 C | until settled"
+    )
     assert not any(str(ln.get_gid()).startswith("limit") for ax in fig.axes for ln in ax.lines)
     assert not JUDGING.search(texts(fig))
     assert_text_fits(fig)

@@ -6,8 +6,9 @@
 
 Non-obvious behaviour:
     - One panel per regime that has rows, ``operating`` above ``survival``; a regime
-      without rows gets no panel. Each panel title names the regime and the limits that
-      apply in it (``chart_common.regime_sentence``). Temperature is on the x axis and the
+      without rows gets no panel. Each panel title is the condition tag line of the panel
+      (``chart_tags.panel_tags``: the regime word, then the betas and flux sets of the
+      orbit cases behind the repeating-orbit ranges). Temperature is on the x axis and the
       nodes on the y axis, one row for every node of the regime's rows (with or without
       limits; ``chart_common.panel_nodes`` with ``every``), graph-file order first.
     - At each node: the repeating-orbit range (``peak_min_c`` to ``peak_max_c``) as a
@@ -19,13 +20,13 @@ Non-obvious behaviour:
       ``SHORT_HALF_IN``) are in inches, so a tick of one kind has the same length in every
       row and chart whatever the row height; bar, marks and ticks are centred in the row.
       Ticks are drawn above the bound marks (applied above not applied).
-    - The provider guideline is drawn across the survival panel only.
+    - The guideline (``GUIDELINE_LABEL``) is drawn across the survival panel only.
     - Long labels are wrapped (``LABEL_CHARS`` per line), the row height grows with the
       lines of the longest label, and the left margin is set from the rendered width of
       the labels, so no label is clipped.
     - Legend in columns of two: range and bounds, cold and hot limit, survival (tall
-      tick) and operating (short tick), solid applied and dashed not applied, then the
-      provider guideline when drawn. The figure is widened when the legend needs it.
+      tick) and operating (short tick), active (solid) and inactive (dashed), then the
+      guideline when drawn. The figure is widened when the legend needs it.
     - The x range covers every bar, mark, tick and guideline line with padding.
     - gids: ``range:<node>``, ``bound:hot:<node>``, ``bound:cold:<node>``,
       ``limit:<cold|hot>:<survival|operating>:<node>``, ``guideline:<min|max>``,
@@ -47,6 +48,7 @@ from matplotlib.transforms import blended_transform_factory
 
 from ..types import k_to_c
 from .chart_common import (
+    GUIDELINE_LABEL,
     PanelNode,
     RunView,
     add_guideline,
@@ -54,9 +56,9 @@ from .chart_common import (
     line_proxy,
     panel_nodes,
     patch_proxy,
-    regime_sentence,
 )
 from .chart_limits import DrawnLimit, limit_gid, limit_legend, node_limits
+from .chart_tags import panel_tags
 from .limits import Regime, is_hot, is_survival
 from .style import (
     BOUND_COLOR,
@@ -238,7 +240,7 @@ def margins_figure(view: RunView, environment: str, rows: Sequence[MarginRow]) -
     fig.set_figwidth(max(WIDTH_IN, left_in + MIN_PLOT_IN, legend_in + 2.0 * LEFT_IN))
     fig.subplots_adjust(left=left_in / fig.get_figwidth())
     for ax, (regime, nodes, _) in zip(axes, panels, strict=True):
-        _panel_title(fig, ax, regime_sentence(regime), row_h_in * len(nodes))
+        _panel_title(fig, ax, panel_tags(view, environment, regime), row_h_in * len(nodes))
     draw_title(fig, title)
     return fig
 
@@ -261,7 +263,7 @@ def _legend_entries(
     groups = [entries[i : i + 2] for i in range(0, len(entries), 2)]
     if guideline:
         color, style = guideline_style()
-        groups.append([(line_proxy(color, style, GUIDE_WIDTH), "provider guideline")])
+        groups.append([(line_proxy(color, style, GUIDE_WIDTH), GUIDELINE_LABEL)])
     handles: list[Artist | tuple[Artist, ...]] = []
     labels: list[str] = []
     for group in groups:

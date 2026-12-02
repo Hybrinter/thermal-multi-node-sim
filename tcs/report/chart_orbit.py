@@ -10,7 +10,8 @@ Non-obvious behaviour:
       drawn in hours.
     - Title: headline ``Temperature over the repeating orbit`` (an ``orbit`` case) or
       ``Temperature over the run`` (any other kind), then the environment; subtitle lines:
-      the run identity, the case line, and the regime with the limits that apply in it.
+      the run identity and the condition tags of the case (``chart_tags.case_tags``: id,
+      regime, beta, flux set, schedule, ...), wrapped.
     - One panel per node (``chart_common.panel_nodes``), one temperature line each; the
       panel title is the node label, wrapped to the panel width.
     - Eclipse (``sunlit`` false) as light grey bands under the grid, for every kind.
@@ -24,8 +25,8 @@ Non-obvious behaviour:
       (``chart_limits.add_kind_labels``); the right margin and the gap between columns
       leave room for it (``KIND_LABEL_IN``). Without the graph copy only
       the limit cells of the summary row of the case and node, as applied and without a
-      kind label. A case without summary rows has no known regime: no limits, no regime
-      line. The guideline only in the survival regime.
+      kind label. A case without summary rows has no known regime: no limits. The
+      guideline (``GUIDELINE_LABEL``) only in the survival regime.
     - An ``orbit`` case also gets a dotted line at its orbit-mean state
       (``t_orbit_mean_c``).
     - The y range covers every line of a panel (temperature, limits, orbit-mean state,
@@ -51,15 +52,14 @@ from ..inputs.case_schema import CaseKind
 from ..inputs.study_schema import ScheduleKind, Study
 from ..types import BoolArray, FloatArray
 from .chart_common import (
+    GUIDELINE_LABEL,
     RunView,
     add_guideline,
     add_legend,
-    case_line,
     case_rows,
     line_proxy,
     panel_nodes,
     patch_proxy,
-    regime_sentence,
 )
 from .chart_limits import (
     APPLIED_LABEL,
@@ -71,6 +71,7 @@ from .chart_limits import (
     limit_legend,
     node_limits,
 )
+from .chart_tags import case_tags
 from .limits import Regime
 from .style import (
     ECLIPSE_COLOR,
@@ -191,7 +192,7 @@ def _legend_labels(
     if on_mode is not None:
         labels.append(f"mode {on_mode}")
     if regime is Regime.SURVIVAL and view.study is not None and view.study.guideline is not None:
-        labels.append("provider guideline")
+        labels.append(GUIDELINE_LABEL)
     return [label for label in labels if label]
 
 
@@ -222,9 +223,7 @@ def orbit_figure(view: RunView, case_id: str, history: History) -> Figure | None
     gap_in = KIND_LABEL_IN + TICK_LABELS_IN
     axes_w_in = axes_width_in(width, n_cols, right_in=KIND_LABEL_IN, gap_in=gap_in)
     environment = "" if first is None else first.environment
-    lines = [run_line(view.graph_name, view.cases_name), case_line(view, case_id)]
-    if regime is not None:
-        lines.append(regime_sentence(regime))
+    lines = [run_line(view.graph_name, view.cases_name), case_tags(view, case_id)]
     title = chart_title(ORBIT_HEADLINE if orbit else RUN_HEADLINE, environment, lines, width)
     first_row = max(len(wrap_text(p.label, axes_w_in, PANEL_TITLE_SIZE)) for p in panels[:n_cols])
     legend = _legend_labels(orbit, bool(eclipse), on_mode if imaging else None, regime, view)
@@ -285,6 +284,6 @@ def orbit_figure(view: RunView, case_id: str, history: History) -> Figure | None
     if guideline:
         color, style = guideline_style()
         handles.append(line_proxy(color, style, GUIDE_WIDTH))
-        labels.append("provider guideline")
+        labels.append(GUIDELINE_LABEL)
     add_legend(fig, handles, labels, columns)
     return fig
