@@ -1382,7 +1382,7 @@ keep the layout of sections 3 and 4 and were not changed.
 | Base plate (`plate`) | 228.6 x 254.0 x 4.762; x +/-114.3, y +/-127.0; top at z 4.762 |
 | Starboard kickplate (Jetson) | 209.55 x 190.5 x 15.875; y 52.75 to 68.625; x -95.25 to 114.3; z 4.762 to 195.262 |
 | Port kickplate (motor) | 209.55 x 190.5 x 6.35; y -76.2 to -69.85; cut-out 105 x 135 for the motor housing (drawn 95 x 135, the housing section) |
-| Backstop | 15.875 thick, x -95.25 to -79.375, between the kickplates (122.6 wide) |
+| Backstop (back wall) | 15.875 thick, x -95.25 to -79.375, between the kickplates (122.6 wide) |
 | Structure part `kickloads_plate` | one CAD part, 3.8825 kg in 6061-T6; built as bolted plates (13.3) |
 | Motor housing | 95 x 135 x 42; x -17.225 to 77.775, y -89.263 to -47.263, z 4.762 to 139.762; 0.7562 kg; two 5.4 mm bores to the base plate; lid 87.1 x 82.3 x 3.5, 0.0648 kg |
 | Gimbal axis | parallel to y through x 30.275, z 95.262; rotor face (diameter 65) at y -47.263 |
@@ -1452,11 +1452,12 @@ keep the layout of sections 3 and 4 and were not changed.
 - The Jetson and the EPS are drawn flush in the outer face of the starboard kickplate.
   Both board faces are bare (finish pcb_conformal) and see the Sun at negative beta;
   no cover over the boards is in the CAD.
-- The Jetson is two nodes: `jetson` (P3767 module with the SoC, 0.03 kg, all of the
-  power, the 90 C limit) and `jetson_carrier` (P3768 carrier board, 0.1 kg, the exposed
-  face). Links: module to carrier 0.3 W/K (SO-DIMM connector, standoffs and screws; range
-  0.1 to 1.0), carrier to kickplate 4 x 0.08 W/K (four 11.6 mm standoffs on the 86 x 58
-  hole pattern; how the carrier is held is not in the CAD). The masses are not published.
+- The Jetson is two nodes: `jetson` (P3767 module: the SoC die and the module board,
+  0.03 kg, all of the power, the 90 C limit) and `jetson_carrier` (P3768 carrier board,
+  0.1 kg, the exposed face). Links: module to carrier 0.3 W/K (SO-DIMM connector,
+  standoffs and screws; range 0.1 to 1.0), carrier to kickplate 4 x 0.08 W/K (four
+  11.6 mm standoffs on the 86 x 58 hole pattern; how the carrier is held is not in the
+  CAD). The masses are not published.
 - Epoxy joints: k 1.5 W/m/K and the 1.9 mm thickness of the CAD pad parts (0.95 and
   0.41 W/K). A bond line of 0.25 mm gives 7.2 and 3.1 W/K.
 - The gimbal3 cases use the environment `on_facility`, with the payload at the centre of
