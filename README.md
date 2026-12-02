@@ -94,7 +94,7 @@ Options:
 | `--cases FILE` | `check` | load only the environments the cases name and trace only the (environment, pose) pairs they use |
 | `--env a,b` | `check` | only these environments (with `--cases`: only these of the traced pairs) |
 | `--flux SET` | `heatflow` | one flux set of a bound case (default: each of the three) |
-| `--all-nodes` | `plot` | a chart panel for every node, not only the nodes with a limit |
+| `--all-nodes` | `plot` | the history and peaks charts get a panel for every node, not only the nodes with a limit (the margins chart always has a row for every node) |
 | `--check` | `fmt` | report only; exit code 1 when a file is not canonical |
 
 Without `--cases`, `check` traces, per environment of `environments/` (or of `--env`),
@@ -320,11 +320,30 @@ hot bound and flux set: the sum of the envelope loads and the largest total load
 single instant); `charts_drawn` (false for `run --no-charts`).
 
 Charts: `charts/margins_<environment>.png` (per node the bounds and the repeating-orbit
-range against the limits, one panel per regime); in each case folder with a
-`history.csv`, `charts/history.png` (temperature against time; for an `orbit` case over
-the repeating orbit); in each case folder with a `peaks.csv`, `charts/peaks.png` (peaks
-against orbit number, with the reference peaks and the tolerance band of an
-`until_settled` run).
+range against the limits, one panel per regime; a row for every node, with or without
+limits); in each case folder with a `history.csv`, `charts/history.png` (temperature
+against time, one panel per node with a limit; for an `orbit` case over the repeating
+orbit); in each case folder with a `peaks.csv`, `charts/peaks.png` (peaks against orbit
+number, with the reference peaks and the tolerance band of an `until_settled` run).
+
+Each chart has a headline (what it shows and the environment) and a subtitle: the graph
+and case-file names (one name when they are equal), then for a case chart a line of
+condition tags, for example `of_imaging_hot | operating | beta=75 | flux=high_combined |
+schedule=imaging | duty=0.5 | life=eol` (the resolved values of the case; a transient adds
+its start and stop, e.g. `start=end of of_idle_cold | 72 h`). Each margins panel is
+titled with its regime and the betas and flux sets of the orbit cases behind its range
+bars, e.g. `survival | beta=0, 75 | flux=high_combined, low_olr`. The margins and history
+charts draw every limit of a node (from the graph copy in `input/`). An active limit, one
+that applies in the regime of the panel (survival limits in the survival regime;
+operating limits in the operating regime, the survival limit where a part has no
+operating limit), is solid in full colour; an inactive limit is dashed and faded. Hot
+limits are red, cold limits blue. In the margins chart a survival limit is a tall tick
+and an operating limit a short one (the same length in every row); in the history chart
+a small label (`survival` / `operating`) just outside the right edge of the panel, beside
+each line, names it. Without the graph copy only the limits of the summary cells are
+drawn, as active. The study's `guideline_c` is drawn in the survival regime, labelled
+`Aegis guidelines`. Temperature data is drawn in neutral ink. Long labels are wrapped;
+nothing is clipped at the figure edge.
 
 `findings.md`: the findings of the cases (rules I1, E1 to E8, B1), ERROR first. The
 input and geometry findings are in `validation.md` of `runs/<graph>/`. An I1 ERROR stops
@@ -698,8 +717,13 @@ Inputs of the example:
   still answer (which end of the nadir face slot N3 is, what slots N1 and N2 hold) carry
   "Waits for Aegis" in their note and have a table of their own.
 - The on-facility example is at ELC-3 Site 3, slot N3, with the mount at 0.1 W/K through
-  isolators that are payload hardware and a clear-anodize PC plate. The Jetson (port
-  kickplate) faces the ELC wall.
+  isolators that are payload hardware and a clear-anodize PC plate. In
+  `graphs/baseline.json` the Jetson (port kickplate) faces the ELC wall.
+- `graphs/gimbal3_operating.json` and `graphs/gimbal3_stowed.json` follow the CAD assembly
+  gimbal.3 (INPUTS 13): the Jetson is on the starboard kickplate, which is open to the
+  Sun at negative beta, and the motor side faces the ELC wall. They run with
+  `cases/gimbal3_operating.json` and `cases/gimbal3_stowed.json`. The stowed graph adds the contact of the lenses in the launch
+  lock, because a pose does not change conductors.
 - The carrier (PC) is a boundary temperature, +45 / -35 C, assumed from measured carrier
   extremes. Aegis cannot share the station thermal model and gives no carrier
   temperature. The -46 to +50 C in the Aegis reply is a range for the design of the

@@ -12,6 +12,14 @@ from matplotlib.patches import Rectangle
 from tcs.report.chart_settle import settle_figure, settle_orbit
 from tcs.report.plot import load_run_view
 from tcs.report.tables import PeakRow, case_dir, peaks_path, read_peaks
+from tests.report.chart_text import (
+    JUDGING,
+    LONG_LABEL,
+    assert_text_fits,
+    long_label_run,
+    subtitle,
+    texts,
+)
 from tests.report.run_folder import CASES, GRAPH, POWER_LOSS, SETTLE, build_run, peak_rows
 
 NODE_OF = {"SWIR lens": "swir_lens", "Visible camera": "vis_camera", "Jetson": "jetson"}
@@ -57,10 +65,10 @@ def _expected_entry(node: str) -> int | None:
 def test_until_settled(synthetic_run_inputs: Path) -> None:
     """References at orbit value minus distance, tolerance bands, settle mark per node."""
     fig = _figure(synthetic_run_inputs, SETTLE)
-    assert list(NODE_OF) == [ax.get_title() for ax in fig.axes]
+    assert list(NODE_OF) == [ax.get_title("left") for ax in fig.axes]
     rows = peak_rows(SETTLE)
     for ax in fig.axes:
-        node = NODE_OF[ax.get_title()]
+        node = NODE_OF[ax.get_title("left")]
         mine = [row for row in rows if row.node == node]
         assert len(_ys(ax, "peak:max")) == 1 and len(_ys(ax, "peak:min")) == 1
         for row in mine:
@@ -74,6 +82,15 @@ def test_until_settled(synthetic_run_inputs: Path) -> None:
         entry = _expected_entry(node)
         assert entry is not None and _xs(ax, "settle") == [float(entry)]
     assert "orbit" == fig.axes[0].get_xlabel()
+    assert fig.get_suptitle() == "Per-orbit temperature peaks - on_facility"
+    assert subtitle(fig).splitlines()[0] == f"graph {GRAPH}, cases {CASES}"
+    assert " ".join(subtitle(fig).splitlines()[1:]) == (
+        f"{SETTLE} | operating | beta=75 | flux=high_combined | schedule=imaging | duty=0.5 | "
+        "life=eol | start=20 C | until settled"
+    )
+    assert not any(str(ln.get_gid()).startswith("limit") for ax in fig.axes for ln in ax.lines)
+    assert not JUDGING.search(texts(fig))
+    assert_text_fits(fig)
 
 
 def test_set_duration_has_no_reference(synthetic_run_inputs: Path) -> None:
@@ -94,6 +111,15 @@ def test_no_band_without_configs(tmp_path: Path) -> None:
     for ax in fig.axes:
         assert _ys(ax, "reference:max") and _xs(ax, "settle")
         assert not _band(ax, "tolerance:max")
+
+
+def test_long_label_is_not_clipped(tmp_path: Path) -> None:
+    """An 80-character panel title is wrapped to the panel and meets no neighbour."""
+    fig = _figure(long_label_run(tmp_path), SETTLE)
+    long = next(ax.get_title("left") for ax in fig.axes
+                if ax.get_title("left").startswith("Visible camera"))  # fmt: skip
+    assert " ".join(long.splitlines()) == LONG_LABEL
+    assert_text_fits(fig)
 
 
 def test_settle_orbit_rule() -> None:

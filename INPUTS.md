@@ -258,6 +258,9 @@ Owner decisions (GIVEN 2026-12-01):
 - Kickplates face port and starboard.
 - Port kickplate: carries the Jetson (right side in the CAD images).
 - Starboard kickplate: carries the motor in a cut-out (left side in the CAD images).
+  SUPERSEDED (GIVEN 2026-12-02) for the gimbal3 graphs: the Jetson is on the starboard
+  kickplate and the motor on the port kickplate (section 13.1). `graphs/baseline.json`
+  keeps the layout of this section.
 - The owner believes ISS structure blocks the starboard view of deep space. Only port,
   ram, and wake (stern) see deep space in a meaningful way on-facility.
   SUPERSEDED (GIVEN 2026-12-01): the geometry is mirrored to ELC-3 Site 3 until the polar
@@ -1341,7 +1344,124 @@ holds a value of that section. Paths are relative to `thermal_multi_node_sim/`.
 | 8A.5 | none | no heat pipe in the example; a conductor `switch` holds one |
 | 9 | all files | values tagged ASSUMED or OPEN; the validation report lists them (rule P1) |
 | 10, 11, 11A, 11B, 11C | none | index and change logs |
+| 13 | `graphs/gimbal3_operating.json`, `graphs/gimbal3_stowed.json`; `cases/gimbal3_operating.json`, `cases/gimbal3_stowed.json` | graph: `frame`, `surfaces`, `mass`, `power`, `conductors`, `mount.footprint`, `totals`; cases: the baseline cases split by pose, plus `of_imaging_hot_neg` |
 
 The numerical settings of the tool (until 2026-12-02 `numerics` of `study.json`) are in
 `configs/*.json`. No section of this file holds them. The mission window and the solar
 constant come from `design/thermal_sim_redesign_spec.md` section 4.2.
+
+## 13. CAD assembly gimbal.3 and the decisions of 2026-12-02 (added 2026-12-02)
+
+Source: the SolidWorks assembly `gimbal.3.SLDASM` and the vendor STEP files of the folder
+`PACT 11.19` (owner, 2026-12-02), read through the SolidWorks API and Open CASCADE. The
+assembly is an approximation: several parts are not mated (13.5). The files are not in
+this folder. Tool files: `graphs/gimbal3_operating.json`, `graphs/gimbal3_stowed.json`,
+`cases/gimbal3_operating.json`, `cases/gimbal3_stowed.json`. They run in the environment
+`on_facility`. `graphs/baseline.json` and `environments/on_facility.json`
+keep the layout of sections 3 and 4 and were not changed.
+
+### 13.1 Layout correction (GIVEN 2026-12-02)
+
+- SUPERSEDES section 3.1 for the gimbal3 graphs: the Jetson is on the STARBOARD kickplate
+  and the motor on the PORT kickplate. Mounting plate normal: nadir. Stowed lens
+  direction: ram, parallel to the mounting plane. The owner confirmed this against the CAD
+  (the CAD is the mirror image of the baseline layout).
+- Consequence at ELC-3 Site 3 (regions of section 3.1, ASSUMED): the Jetson and the EPS
+  face the open starboard side; the motor housing and the stage controller face the ELC
+  wall (`elc_wall_port`). The starboard face is the one the Sun reaches at negative beta.
+- Body frame from the CAD frame, in mm (DERIVED): x = X - 672.156, y = 1281.733 - Z,
+  z = Y - 635.384. +x stowed lens direction, +y outward normal of the starboard (Jetson)
+  kickplate, +z away from the mount. Origin at the centre of the base plate bottom face.
+- Node names of the gimbal3 graphs: `kick_stbd_jetson`, `kick_stbd_rest` (Jetson side),
+  `kick_port` (motor side).
+
+### 13.2 Dimensions from the CAD (DERIVED from the CAD unless tagged; mm, body frame)
+
+| Item | Value |
+|---|---|
+| Base plate (`plate`) | 228.6 x 254.0 x 4.762; x +/-114.3, y +/-127.0; top at z 4.762 |
+| Starboard kickplate (Jetson) | 209.55 x 190.5 x 15.875; y 52.75 to 68.625; x -95.25 to 114.3; z 4.762 to 195.262 |
+| Port kickplate (motor) | 209.55 x 190.5 x 6.35; y -76.2 to -69.85; cut-out 105 x 135 for the motor housing (drawn 95 x 135, the housing section) |
+| Backstop (back wall) | 15.875 thick, x -95.25 to -79.375, between the kickplates (122.6 wide) |
+| Structure part `kickloads_plate` | one CAD part, 3.8825 kg in 6061-T6; built as bolted plates (13.3) |
+| Motor housing | 95 x 135 x 42; x -17.225 to 77.775, y -89.263 to -47.263, z 4.762 to 139.762; 0.7562 kg; two 5.4 mm bores to the base plate; lid 87.1 x 82.3 x 3.5, 0.0648 kg |
+| Gimbal axis | parallel to y through x 30.275, z 95.262; rotor face (diameter 65) at y -47.263 |
+| Head fixture (`imaging_mouting_fixture`) | 68 (along the boresight) x 88.7 (along y) x 44.6; floor plate and three cross walls, two camera bays; 0.1819 kg in 6061-T6 |
+| Copper end fitting (`endfitting_cam`) | 79.2 x 40 x 6.4 on top of the cameras; 18.8 cm3 (0.168 kg as copper; section 5.1 gave 0.100 kg) |
+| Epoxy areas (CAD pad parts) | visible 28.9 x 41.5 x 1.9; SWIR 25.4 x 20.4 x 1.9 |
+| Lens axes | 1.8 mm off the gimbal axis, 40.2 apart: visible at y -21.567, SWIR at y 18.633 |
+| Visible lens | 81.8 long, front 80.1 ahead of the gimbal axis; diameters 37.9, 42 and 50 |
+| SWIR lens | 55.7 long, front 50.2 ahead of the gimbal axis; diameters 35.8 and 32.5 |
+| Jetson position | outer face of the starboard kickplate, centre x -13.9, z 83.6 (placeholder kit in the CAD) |
+| EPS board | 101.6 x 50.8 x 15.1 on the same face, x -75.54 to 26.06, z 140.1 to 190.9 |
+| Stage controller board | on the lid of the motor housing (one mate; position ASSUMED centred) |
+| Launch lock (`lensmount_v7.3`) | block 31.4 x 98.8 x 72, 3 mm shell, about 85 cm3; saddles r 21 (visible) and r 18 (SWIR), each with a 4 mm liner; after the half turn of 13.3: x 62.7 to 94.1 |
+| Lens blocking plate (`frontplateshield`) | 98.8 x 95.4 x 2 with a 98.8 x 20 flange; 0.061 kg in 6061; no mates in the CAD |
+| PC deck | top plate 433.4 x 230.2; the base plate is centred across it and 60.4 from its centre along the long axis, on the side away from the PC latch mechanism |
+| Sum of the masses of the gimbal3 graphs | 7.27 kg (section 3.2 gave 6.1 kg; carrier limit 10 kg) |
+
+### 13.3 Decisions of the owner (GIVEN 2026-12-02)
+
+- Structure: bolted plates (base plate, two kickplates, backstop), not one machined piece.
+  The bolt count per joint is not in the CAD: 2 x M4 per joint is kept (ASSUMED).
+- Launch lock: turned half a turn from its CAD position, so that the two saddles of
+  different size are under the two lenses. When stowed the lens barrels rest in the
+  saddles, in contact. The liner material is not known (contact conductances ASSUMED).
+- Lens blocking plate: in front of the lenses in the stowed position.
+- Jetson: the compute model in the CAD assembly is not the Jetson. The Jetson is
+  `P3766-P3768SKU4-P3767ENVELOPE.stp`. The fan and heat sink are removed. The die goes to
+  the flat kickplate through a gap pad (the conductance is ASSUMED: 2 W/K, range 0.65 to
+  4.5).
+- Power: the 10 W motor budget of section 5.2 is 5 W in the stage and 5 W in the stage
+  controller board. Total 50 W in imaging, unchanged.
+- Finish: silver Teflon 10 mil on every exposed aluminium face, the new parts included.
+- End fittings: the camera end fitting sits on the camera fixture, is joined to the
+  cameras with thermal epoxy and bolted to the aluminium fixture with 5 steel bolts. The
+  other end fitting is on the backstop with indium. The strap is not in the CAD. No
+  strap of the Jetson was named: the gimbal3 graphs have none (the baseline value was
+  ASSUMED).
+
+### 13.4 Vendor parts identified from the STEP files
+
+| File | Part | Size, mm | Data sheet values |
+|---|---|---|---|
+| `ASY002350-210 PHOENIX-HD-USBC-CMTS-PUBLIC.STEP` | Attollo Phoenix HD5 SWIR core with C-mount adapter | 28.6 x 28.6 x 35.1 | 1.8 W; -40 to +71 C operating; 32 g (VERIFIED, attolloengineering.com) |
+| `GOX-8901C-USB_STEP.stp` | JAI GOX-8901C-USB visible camera | 29 x 29 x 51.5 | 4.3 W; -5 to +45 C; 65 g (VERIFIED, jai.com) |
+| `step_15521.step` | Edmund 15-521 visible lens, 100 mm | diameter 50 x 81.8 | mass not published |
+| `step_23224.step` | Edmund 23-224 SWIR lens, 50 mm | diameter 35.8 x 53.7 | 107 g; storage -20 to +60 C |
+| `XRT-U-60.step` | Xeryon XRT-U-60 rotation stage | 70 x 70 x 38.6, rotor diameter 65 | 489 g; below 5 W while driving; -30 to +70 C; housing bare aluminium, rotor stainless (VERIFIED, Xeryon XRT-U V4.0) |
+| `PCB_assy_XDC (1).stp` | Xeryon XD-C stage controller, board only (ASSUMED from the file name) | two boards, 50 x 50 x 27.5 | 5 W at 48 V; -30 to +70 C (VERIFIED for the XD-C, xeryon.com) |
+| `P3766-P3768SKU4-P3767ENVELOPE.stp` | Jetson Orin Nano developer kit: P3768 carrier 100 x 79, P3767 module 69.6 x 45 (an envelope solid, no die in the file) | 103.0 x 90.9 x 34.8 with fan | carrier bottom to SoC top 11.59 without the heat sink; two parts stand 0.75 above the SoC region (37.8 x 38.0), so a flat plate needs a pad, a pedestal or pockets (DERIVED from the file). Die size not published. "SKU4" may be the 4 GB module (OPEN) |
+| `TAMU SPIRIT Pallet Carrier.STEP` | payload carrier, box 444.5 x 241.3 x 114.3 | deck plate 433.4 x 230.2 x 19.05 | hole grid 76.2 x 50.8 |
+
+### 13.5 Simplifications of the gimbal3 graphs (ASSUMED)
+
+- Stow: the lens axes are parallel to the base plate (GIVEN). The CAD shows the head at
+  8 deg, and a mate that would level it is suppressed. The launch lock is drawn as a box
+  with a flat top 1 mm under the visible barrel; in the CAD the saddle axis is 11.7 mm
+  below the lens axes, so the CAD heights do not agree with each other.
+- The launch lock box is cut back 3.4 mm in y to clear the motor housing.
+- The lens blocking plate is drawn 2 mm in front of the stowed visible lens, centred on
+  the two lens axes. Where its flange bolts is not in the CAD.
+- Each lens is one cylinder closed by two discs. The rear disc stands 1 mm in front of
+  the head box. The stage controller box and the launch lock stand 1 mm off the face they
+  are bolted to. Such a gap exchanges about 0.004 W/K per 1000 mm2 by radiation, at most
+  3 percent of the conduction link beside it.
+- The head is a box 40 x 85.5 x 43.4 (fixture, cameras and end fitting). Only the rear
+  faces of the cameras are exposed. The copper end fitting is the whole top face.
+- The Jetson and the EPS are drawn flush in the outer face of the starboard kickplate.
+  Both board faces are bare (finish pcb_conformal) and see the Sun at negative beta;
+  no cover over the boards is in the CAD.
+- The Jetson is two nodes: `jetson` (P3767 module: the SoC die and the module board,
+  0.03 kg, all of the power, the 90 C limit) and `jetson_carrier` (P3768 carrier board,
+  0.1 kg, the exposed face). Links: module to carrier 0.3 W/K (SO-DIMM connector,
+  standoffs and screws; range 0.1 to 1.0), carrier to kickplate 4 x 0.08 W/K (four
+  11.6 mm standoffs on the 86 x 58 hole pattern; how the carrier is held is not in the
+  CAD). The masses are not published.
+- Epoxy joints: k 1.5 W/m/K and the 1.9 mm thickness of the CAD pad parts (0.95 and
+  0.41 W/K). A bond line of 0.25 mm gives 7.2 and 3.1 W/K.
+- The gimbal3 cases use the environment `on_facility`, with the payload at the centre of
+  the PC deck. The CAD has the base plate 60.4 mm from the deck centre along the long
+  axis (13.2); this offset is not modelled. Tried on 2026-12-02 with the offset toward
+  starboard (which end it points to is not known): peaks 0.6 to 1.0 K lower in
+  `of_imaging_hot_neg`, 0.7 to 0.9 K lower in `of_idle_cold`.

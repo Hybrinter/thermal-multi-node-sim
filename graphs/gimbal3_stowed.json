@@ -1,0 +1,356 @@
+{
+  "schema": "tcs-graph/1",
+  "name": "gimbal3_stowed",
+  "description": "Payload geometry taken from the CAD assembly gimbal.3.SLDASM (PACT 11.19): base plate, two kickplates and backstop as bolted plates, motor housing through the port kickplate with the stage controller on its lid, Jetson and EPS on the outer face of the starboard kickplate, imaging head as a box with two lens cylinders, launch lock and lens blocking plate. Silver Teflon 10 mil is the finish of every exposed aluminium face. This graph is for the stowed pose: it is gimbal3_operating plus the two contacts of the lens barrels in the launch lock (conductors lock_vis and lock_swir).",
+  "frame": "Body frame, metres. +x = stowed lens direction (ram on-facility), +y = outward normal of the starboard kickplate, which carries the Jetson and the EPS (the motor is on the port kickplate, -y), +z = open aperture side (nadir on-facility). z = 0 is the face the payload stands on. x = 0 and y = 0 are the centre lines of the 0.2286 x 0.254 m base plate. From the CAD frame of gimbal.3.SLDASM, in mm: x = X - 672.156, y = 1281.733 - Z, z = Y - 635.384. Surfaces are written in the operating pose.",
+  "totals": {"mass_kg": 7.268, "power_w": {"imaging": 50.0}, "tag": "DERIVED", "src": "INPUTS 13.2, 5.2", "note": "mass is the sum of the CAD and data sheet masses below (INPUTS 3.2 gave 6.1 kg); power GIVEN"},
+  "materials": {
+    "al6061": {"cp_j_per_kg_k": 896.0, "k_w_per_m_k": 167.0, "rho_kg_per_m3": 2700.0, "tag": "VERIFIED", "src": "INPUTS 8.4 (density ASSUMED)"},
+    "copper": {"cp_j_per_kg_k": 385.0, "tag": "VERIFIED", "src": "INPUTS 8.4"},
+    "electronics": {"cp_j_per_kg_k": 800.0, "tag": "ASSUMED", "note": "cameras, Jetson, EPS"},
+    "lens": {"cp_j_per_kg_k": 700.0, "tag": "ASSUMED", "note": "glass plus aluminum barrel"},
+    "motor": {"cp_j_per_kg_k": 500.0, "tag": "ASSUMED", "note": "steel, copper, magnets"},
+    "fasteners": {"cp_j_per_kg_k": 600.0, "tag": "ASSUMED", "note": "steel fasteners and harness"}
+  },
+  "finishes": {
+    "silver_teflon_10mil": {"absorptance": {"bol": 0.08, "eol": 0.1}, "emittance": 0.81, "min_temp_c": -40.0, "tag": "DERIVED", "src": "INPUTS 8A.1; research/coating_values_check.md", "note": "eol is the specification limit, conservative for the hot case (0.09 expected at 6 months, upper 0.11). Emittance is hemispherical, from 0.85 to 0.88 normal. Limitations: about 90 percent specular (treated as diffuse here), over the 10 percent specular limit as written, so it needs agreement from NASA through Aegis; a flammability analysis (0.31 mm with adhesive); adhesive: 3M service rating -40 C, Sheldahl continuous -60 C, untested for this use below -45 C, so a cold-soak coupon test"},
+    "lens_glass_vis": {"absorptance": 0.9, "emittance": 0.84, "tag": "DERIVED", "src": "research/uncoated_surface_optics.md", "note": "effective values for an opaque lens front: sunlight that passes the glass is absorbed inside the black lens and camera (range 0.80 to 0.95); glass emittance 0.90 normal, 0.84 hemispherical"},
+    "lens_glass_swir": {"absorptance": 0.85, "emittance": 0.84, "tag": "DERIVED", "src": "research/uncoated_surface_optics.md", "note": "as the visible lens; SWIR coating and glasses (range 0.75 to 0.95)"},
+    "camera_body_vis": {"absorptance": 0.65, "emittance": 0.81, "tag": "ASSUMED", "src": "research/uncoated_surface_optics.md", "note": "JAI housing: green top and sides, black front, rear and base; anodize or paint not published (range 0.45 to 0.90 / 0.76 to 0.86)"},
+    "camera_body_swir": {"absorptance": 0.85, "emittance": 0.83, "tag": "ASSUMED", "src": "research/uncoated_surface_optics.md", "note": "Attollo Phoenix: black housing plates, board edges showing (range 0.65 to 0.94 / 0.75 to 0.87)"},
+    "pcb_conformal": {"absorptance": 0.8, "emittance": 0.85, "tag": "ASSUMED", "src": "research/uncoated_surface_optics.md", "note": "outward face of the Jetson: populated board, mask colour and conformal coat not known (range 0.55 to 0.95 / 0.70 to 0.90)"},
+    "bare_copper": {"absorptance": 0.3, "emittance": 0.03, "tag": "VERIFIED", "src": "INPUTS 8A.1", "note": "copper end fitting on the camera head: its outer face is not taped"},
+    "stainless_bare": {"absorptance": 0.4, "emittance": 0.1, "tag": "ASSUMED", "note": "rotor face of the rotation stage (stainless AISI 304/316 by the stage data sheet); values of machined stainless steel, not researched (range 0.3 to 0.5 / 0.05 to 0.2)"}
+  },
+  "poses": {
+    "operating": {"note": "as written: lens fronts face +z"},
+    "stowed": {"group": "imaging", "axis": "y", "pivot_m": [0.030275, 0.0, 0.095262], "angle_deg": 90.0, "note": "every surface of the nodes in group imaging turns about the stage axis; the lens axes are parallel to the base plate, the lens fronts face +x behind the blocking plate and the barrels lie over the launch lock"}
+  },
+  "power": [
+    {"node": "vis_camera", "w": {"imaging": 5.0}, "tag": "GIVEN", "src": "INPUTS 5.2"},
+    {"node": "swir_camera", "w": {"imaging": 5.0}, "tag": "GIVEN", "src": "INPUTS 5.2"},
+    {"node": "motor_stator", "w": {"imaging": 5.0}, "tag": "GIVEN", "src": "INPUTS 13.3", "note": "half of the 10 W motor budget (0 W while holding)"},
+    {"node": "motor_controller", "w": {"imaging": 5.0}, "tag": "GIVEN", "src": "INPUTS 13.3", "note": "half of the 10 W motor budget"},
+    {"node": "jetson", "w": {"imaging": 25.0, "idle": 10.0, "heater": 25.0}, "tag": "GIVEN", "src": "INPUTS 5.2, 2.2"},
+    {"node": "eps", "w": {"imaging": 5.0, "idle": 1.1111111, "heater": 2.7777778}, "tag": "DERIVED", "src": "INPUTS 5.2", "note": "10 percent of the EPS input: 1/9 of the power delivered to the other sources in the same mode"}
+  ],
+  "mount": {"node": "plate", "footprint": {"id": "mount_footprint", "x_m": [-0.1143, 0.1143], "y_m": [-0.127, 0.127], "z_m": 0.0, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "the 228.6 x 254.0 mm base plate; an environment cuts it out of its deck or tray"}},
+  "nodes": [
+    {"id": "vis_lens_front", "label": "Visible lens, front element", "group": "imaging", "view_xy": [5, 0],
+     "mass": [
+       {"what": "front element, 30/182 of the 0.260 kg lens", "material": "lens", "mass_kg": 0.0428571, "tag": "ASSUMED", "src": "INPUTS 5.1; research/conduction_network.md"}
+     ],
+     "limits": {"cold_survival_c": -20.0, "hot_survival_c": 70.0, "max_rate_c_per_min": 2.0, "tag": "GIVEN", "src": "INPUTS 5.3 (manufacturer survival range and ramp rate; no operating range published)"},
+     "surfaces": [
+       {"id": "vis_front", "shape": "disc", "center_m": [0.032075, -0.021567, 0.175362], "normal": "+z", "radius_m": 0.0215, "finish": "lens_glass_vis", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "front of the Edmund 15-521 lens (diameter 50 hood, glass 39); drawn at the radius of the barrel cylinder"}
+     ]},
+    {"id": "vis_lens_barrel", "label": "Visible lens, barrel", "group": "imaging", "view_xy": [5, 1],
+     "mass": [
+       {"what": "barrel and rear elements, 152/182 of the 0.260 kg lens", "material": "lens", "mass_kg": 0.2171429, "tag": "ASSUMED", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -20.0, "hot_survival_c": 70.0, "max_rate_c_per_min": 2.0, "tag": "GIVEN", "src": "INPUTS 5.3 (manufacturer survival range and ramp rate; no operating range published)"},
+     "surfaces": [
+       {"id": "vis_barrel", "shape": "cylinder", "center_m": [0.032075, -0.021567, 0.135812], "axis": "+z", "radius_m": 0.0215, "side": "out", "finish": "silver_teflon_10mil", "length_m": 0.0791, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "one cylinder for the stepped barrel (diameters 37.9, 42 and 50; length 81.8); radius is the area mean"},
+       {"id": "vis_rear", "shape": "disc", "center_m": [0.032075, -0.021567, 0.096262], "normal": "-z", "radius_m": 0.0215, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.5", "note": "closes the cylinder 1 mm in front of the head box; the real lens threads into the camera"}
+     ]},
+    {"id": "swir_lens", "label": "SWIR lens", "group": "imaging", "view_xy": [7, 1],
+     "mass": [
+       {"what": "lens", "material": "lens", "mass_kg": 0.109, "tag": "GIVEN", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -20.0, "hot_survival_c": 60.0, "max_rate_c_per_min": 2.0, "tag": "VERIFIED", "src": "INPUTS 5.3 (storage -20 to +60 C; ramp rate GIVEN; no operating range published)"},
+     "surfaces": [
+       {"id": "swir_front", "shape": "disc", "center_m": [0.032175, 0.018633, 0.145462], "normal": "+z", "radius_m": 0.0175, "finish": "lens_glass_swir", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "front of the Edmund 23-224 lens; drawn at the radius of the barrel cylinder"},
+       {"id": "swir_barrel", "shape": "cylinder", "center_m": [0.032175, 0.018633, 0.120862], "axis": "+z", "radius_m": 0.0175, "side": "out", "finish": "silver_teflon_10mil", "length_m": 0.0492, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "one cylinder for the barrel (diameters 35.8 and 32.5; length 53.7)"},
+       {"id": "swir_rear", "shape": "disc", "center_m": [0.032175, 0.018633, 0.096262], "normal": "-z", "radius_m": 0.0175, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.5", "note": "closes the cylinder 1 mm in front of the head box"}
+     ]},
+    {"id": "vis_camera", "label": "Visible camera (JAI GOX-8901C-USB)", "group": "imaging", "view_xy": [5, 2],
+     "mass": [
+       {"what": "camera", "material": "electronics", "mass_kg": 0.065, "tag": "GIVEN", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -25.0, "cold_operating_c": -5.0, "hot_operating_c": 45.0, "hot_survival_c": 60.0, "tag": "VERIFIED", "src": "INPUTS 5.3 (operating -5 to +45 C, storage -25 to +60 C, ambient)"},
+     "surfaces": [
+       {"id": "vis_cam_rear", "normal": "-z", "x_m": [0.017475, 0.046475], "y_m": [-0.036067, -0.007067], "z_m": 0.055262, "finish": "camera_body_vis", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "29 x 29 rear face; the other faces are inside the fixture bay"}
+     ]},
+    {"id": "swir_camera", "label": "SWIR camera (Attollo Phoenix HD5)", "group": "imaging", "view_xy": [7, 2],
+     "mass": [
+       {"what": "camera", "material": "electronics", "mass_kg": 0.035, "tag": "GIVEN", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -50.0, "cold_operating_c": -40.0, "hot_operating_c": 71.0, "hot_survival_c": 85.0, "tag": "VERIFIED", "src": "INPUTS 5.3 (operating -40 to +71 C, storage -50 to +85 C)"},
+     "surfaces": [
+       {"id": "swir_cam_rear", "normal": "-z", "x_m": [0.01955, 0.0448], "y_m": [0.006008, 0.031258], "z_m": 0.055262, "finish": "camera_body_swir", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "25.25 x 25.25 rear face of the core; the other faces are inside the fixture bay"}
+     ]},
+    {"id": "camera_mount", "label": "Camera fixture and stage rotor", "group": "imaging", "view_xy": [6, 3],
+     "mass": [
+       {"what": "imaging mounting fixture", "material": "al6061", "mass_kg": 0.1819, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD mass, 6061-T6 assigned"},
+       {"what": "stage rotor, 30 percent of the 0.489 kg stage", "material": "motor", "mass_kg": 0.1467, "tag": "ASSUMED"},
+       {"what": "19 screws of the head", "material": "fasteners", "mass_kg": 0.01, "tag": "ASSUMED"}
+     ],
+     "surfaces": [
+       {"id": "mount_floor", "normal": "+x", "x_m": 0.052575, "y_m": [-0.044088, 0.041462], "z_m": [0.055262, 0.095262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "floor plate of the fixture (faces the base plate when stowed)"},
+       {"id": "mount_end_stbd", "normal": "+y", "x_m": [0.009175, 0.052575], "y_m": 0.041462, "z_m": [0.055262, 0.095262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mount_end_port", "normal": "-y", "x_m": [0.009175, 0.052575], "y_m": -0.044088, "z_m": [0.055262, 0.095262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "flange side; faces the rotor"},
+       {"id": "mount_rear", "normal": "-z", "x_m": [0.009175, 0.052575], "y_m": [-0.044088, 0.041462], "z_m": 0.055262, "masked_by": ["vis_cam_rear", "swir_cam_rear"], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rear of the camera bays"},
+       {"id": "mount_front", "normal": "+z", "x_m": [0.009175, 0.052575], "y_m": [-0.044088, 0.041462], "z_m": 0.095262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "front of the camera bays; the lens rear discs stand 1 mm in front of it"},
+       {"id": "rotor_face", "shape": "disc", "center_m": [0.030275, -0.047263, 0.095262], "normal": "+y", "radius_m": 0.0325, "finish": "stainless_bare", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rotor of the XRT-U-60 stage, diameter 65, flush in the inner face of the motor housing; turns about its own axis"}
+     ]},
+    {"id": "end_fitting", "label": "Copper end fitting on the cameras", "group": "imaging", "view_xy": [6, 4],
+     "mass": [
+       {"what": "end fitting, 18.8 cm3 of copper", "material": "copper", "mass_kg": 0.168, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD volume times 8960 kg/m3; INPUTS 5.1 gave 0.100 kg"}
+     ],
+     "surfaces": [
+       {"id": "end_fitting_top", "normal": "-x", "x_m": 0.009175, "y_m": [-0.044088, 0.041462], "z_m": [0.055262, 0.095262], "finish": "bare_copper", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "plate 79.2 x 40 x 6.4 on the cameras, drawn 85.5 long to close the head box (faces away from the base plate when stowed)"}
+     ]},
+    {"id": "motor_stator", "label": "Rotation stage stator (Xeryon XRT-U-60)", "group": "structure", "view_xy": [2, 3],
+     "mass": [
+       {"what": "stator, 70 percent of the 0.489 kg motor", "material": "motor", "mass_kg": 0.3423, "tag": "ASSUMED", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -30.0, "cold_operating_c": -20.0, "hot_operating_c": 70.0, "tag": "GIVEN", "src": "INPUTS 5.3 (no datasheet; survival hot not available)"},
+     "surfaces": []},
+    {"id": "motor_housing", "label": "Motor housing and lid", "group": "structure", "view_xy": [1, 4],
+     "mass": [
+       {"what": "motor housing 95 x 135 x 42", "material": "al6061", "mass_kg": 0.7562, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD mass at 2700 kg/m3"},
+       {"what": "lid 87.1 x 82.3 x 3.5", "material": "al6061", "mass_kg": 0.0648, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ],
+     "surfaces": [
+       {"id": "mh_outer", "normal": "-y", "x_m": [-0.017225, 0.077775], "y_m": -0.089263, "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "outer face with the lid, flush"},
+       {"id": "mh_out_xm", "normal": "-x", "x_m": -0.017225, "y_m": [-0.089263, -0.0762], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_out_xp", "normal": "+x", "x_m": 0.077775, "y_m": [-0.089263, -0.0762], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_out_top", "normal": "+z", "x_m": [-0.017225, 0.077775], "y_m": [-0.089263, -0.0762], "z_m": 0.139762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_inner", "normal": "+y", "x_m": [-0.017225, 0.077775], "y_m": -0.047263, "z_m": [0.004762, 0.139762], "masked_by": ["rotor_face"], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_in_xm", "normal": "-x", "x_m": -0.017225, "y_m": [-0.06985, -0.047263], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_in_xp", "normal": "+x", "x_m": 0.077775, "y_m": [-0.06985, -0.047263], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_in_top", "normal": "+z", "x_m": [-0.017225, 0.077775], "y_m": [-0.06985, -0.047263], "z_m": 0.139762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "motor_controller", "label": "Stage controller board (Xeryon XD-C)", "group": "electronics", "view_xy": [0, 3],
+     "mass": [
+       {"what": "two-board stack with three heat sinks", "material": "electronics", "mass_kg": 0.04, "tag": "ASSUMED", "note": "not published"}
+     ],
+     "limits": {"cold_operating_c": -30.0, "hot_operating_c": 70.0, "tag": "ASSUMED", "src": "INPUTS 13.4", "note": "operating range of the XD-C data sheet; that the board is an XD-C is inferred from the file name"},
+     "surfaces": [
+       {"id": "mc_xm", "normal": "-x", "x_m": 0.0053, "y_m": [-0.117763, -0.090263], "z_m": [0.043, 0.093], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mc_xp", "normal": "+x", "x_m": 0.0553, "y_m": [-0.117763, -0.090263], "z_m": [0.043, 0.093], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mc_ym", "normal": "-y", "x_m": [0.0053, 0.0553], "y_m": -0.117763, "z_m": [0.043, 0.093], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "50 x 50 x 27.5 stack on the lid; position ASSUMED centred on the lid (the CAD part has one mate)"},
+       {"id": "mc_yp", "normal": "+y", "x_m": [0.0053, 0.0553], "y_m": -0.090263, "z_m": [0.043, 0.093], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "faces the lid across a 1 mm gap (INPUTS 13.5)"},
+       {"id": "mc_zm", "normal": "-z", "x_m": [0.0053, 0.0553], "y_m": [-0.117763, -0.090263], "z_m": 0.043, "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mc_zp", "normal": "+z", "x_m": [0.0053, 0.0553], "y_m": [-0.117763, -0.090263], "z_m": 0.093, "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "kick_port", "label": "Port kickplate", "group": "structure", "view_xy": [1, 6],
+     "mass": [
+       {"what": "plate 209.55 x 190.5 x 6.35 less the 95 x 135 cut-out", "material": "al6061", "mass_kg": 0.46453, "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "quarter of fasteners and harness (0.30 kg)", "material": "fasteners", "mass_kg": 0.075, "tag": "ASSUMED"}
+     ],
+     "surfaces": [
+       {"id": "port_outer_aft", "normal": "-y", "x_m": [-0.09525, -0.017225], "y_m": -0.0762, "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "port_outer_fwd", "normal": "-y", "x_m": [0.077775, 0.1143], "y_m": -0.0762, "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "port_outer_top", "normal": "-y", "x_m": [-0.017225, 0.077775], "y_m": -0.0762, "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "port_inner_aft", "normal": "+y", "x_m": [-0.079375, -0.017225], "y_m": -0.06985, "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "port_inner_fwd", "normal": "+y", "x_m": [0.077775, 0.1143], "y_m": -0.06985, "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "port_inner_top", "normal": "+y", "x_m": [-0.017225, 0.077775], "y_m": -0.06985, "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "port_edge_z", "normal": "+z", "x_m": [-0.09525, 0.1143], "y_m": [-0.0762, -0.06985], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "port_edge_xp", "normal": "+x", "x_m": 0.1143, "y_m": [-0.0762, -0.06985], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "port_edge_xm", "normal": "-x", "x_m": -0.09525, "y_m": [-0.0762, -0.06985], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "kick_stbd_jetson", "label": "Starboard kickplate, under Jetson", "group": "structure", "view_xy": [11, 3],
+     "mass": [
+       {"what": "plate under the carrier footprint", "material": "al6061", "size_m": [0.1, 0.079, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ],
+     "limits": {"hot_operating_c": 80.0, "tag": "GIVEN", "src": "INPUTS 5.3 (about 80 C at the cooled surface)"},
+     "surfaces": []},
+    {"id": "kick_stbd_rest", "label": "Starboard kickplate, rest", "group": "structure", "view_xy": [11, 5],
+     "mass": [
+       {"what": "plate 209.55 x 190.5 x 15.875 less the Jetson footprint", "material": "al6061", "mass_kg": 1.37243, "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "quarter of fasteners and harness (0.30 kg)", "material": "fasteners", "mass_kg": 0.075, "tag": "ASSUMED"}
+     ],
+     "surfaces": [
+       {"id": "stbd_outer", "normal": "+y", "x_m": [-0.09525, 0.1143], "y_m": 0.068625, "z_m": [0.004762, 0.195262], "masked_by": ["jetson_outer", "eps_outer"], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "stbd_inner", "normal": "-y", "x_m": [-0.079375, 0.1143], "y_m": 0.05275, "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "stbd_edge_z", "normal": "+z", "x_m": [-0.09525, 0.1143], "y_m": [0.05275, 0.068625], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "stbd_edge_xp", "normal": "+x", "x_m": 0.1143, "y_m": [0.05275, 0.068625], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "stbd_edge_xm", "normal": "-x", "x_m": -0.09525, "y_m": [0.05275, 0.068625], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "jetson", "label": "Jetson module (P3767)", "group": "electronics", "view_xy": [12, 3],
+     "mass": [
+       {"what": "module", "material": "electronics", "mass_kg": 0.03, "tag": "ASSUMED", "note": "not published; the developer kit with fan and heat sink is 0.175 kg (INPUTS 5.1)"}
+     ],
+     "limits": {"cold_operating_c": -20.0, "hot_operating_c": 90.0, "tag": "GIVEN", "src": "INPUTS 5.3", "note": "operating cold: owner value; the developer kit publishes 0 to 35 C, and the owner accepts operation below 0 C. 90 C is the junction maximum of the module data sheet (VERIFIED). No survival range is published"},
+     "surfaces": []},
+    {"id": "jetson_carrier", "label": "Jetson carrier board (P3768)", "group": "electronics", "view_xy": [13, 3],
+     "mass": [
+       {"what": "carrier board with connectors and M.2 cards", "material": "electronics", "mass_kg": 0.1, "tag": "ASSUMED", "note": "not published"}
+     ],
+     "surfaces": [
+       {"id": "jetson_outer", "normal": "+y", "x_m": [-0.0639, 0.0361], "y_m": 0.068625, "z_m": [0.0441, 0.1231], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.5", "note": "underside of the 100 x 79 carrier board, drawn flush in the wall face (the real board stands about 13 mm off it); centred where the CAD has the placeholder kit"}
+     ]},
+    {"id": "eps", "label": "EPS board", "group": "electronics", "view_xy": [12, 5],
+     "mass": [
+       {"what": "EPS", "material": "electronics", "mass_kg": 0.3, "tag": "ASSUMED"}
+     ],
+     "surfaces": [
+       {"id": "eps_outer", "normal": "+y", "x_m": [-0.07554, 0.02606], "y_m": 0.068625, "z_m": [0.1401, 0.1909], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "component side of the 101.6 x 50.8 board, drawn flush in the wall face (parts stand up to 15 mm off it)"}
+     ]},
+    {"id": "backstop", "label": "Backstop", "group": "structure", "view_xy": [6, 6],
+     "mass": [
+       {"what": "plate between the kickplates", "material": "al6061", "size_m": [0.1226, 0.1905, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "strap copper and the backstop end fitting", "material": "copper", "mass_kg": 0.145, "tag": "ASSUMED", "note": "half of the 0.29 kg strap copper of the baseline; only the camera strap is kept"},
+       {"what": "quarter of fasteners and harness (0.30 kg)", "material": "fasteners", "mass_kg": 0.075, "tag": "ASSUMED"}
+     ],
+     "surfaces": [
+       {"id": "backstop_outer", "normal": "-x", "x_m": -0.09525, "y_m": [-0.06985, 0.05275], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "backstop_inner", "normal": "+x", "x_m": -0.079375, "y_m": [-0.06985, 0.05275], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "backstop_edge_z", "normal": "+z", "x_m": [-0.09525, -0.079375], "y_m": [-0.06985, 0.05275], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "plate", "label": "Mounting plate", "group": "structure", "view_xy": [6, 8],
+     "mass": [
+       {"what": "plate 228.6 x 254.0 x 4.762", "material": "al6061", "mass_kg": 0.74656, "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "quarter of fasteners and harness (0.30 kg)", "material": "fasteners", "mass_kg": 0.075, "tag": "ASSUMED"}
+     ],
+     "surfaces": [
+       {"id": "plate_floor", "normal": "+z", "x_m": [-0.079375, 0.1143], "y_m": [-0.047263, 0.05275], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "cavity floor; the launch lock stands 1 mm above it"},
+       {"id": "plate_floor_aft", "normal": "+z", "x_m": [-0.079375, -0.017225], "y_m": [-0.06985, -0.047263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "plate_floor_fwd", "normal": "+z", "x_m": [0.077775, 0.1143], "y_m": [-0.06985, -0.047263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "plate_margin_stbd", "normal": "+z", "x_m": [-0.1143, 0.1143], "y_m": [0.068625, 0.127], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "58 mm margin under the Jetson and the EPS"},
+       {"id": "plate_margin_port", "normal": "+z", "x_m": [-0.1143, 0.1143], "y_m": [-0.127, -0.089263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "margin under the stage controller"},
+       {"id": "plate_strip_port_aft", "normal": "+z", "x_m": [-0.1143, -0.017225], "y_m": [-0.089263, -0.0762], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "plate_strip_port_fwd", "normal": "+z", "x_m": [0.077775, 0.1143], "y_m": [-0.089263, -0.0762], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "plate_margin_rear", "normal": "+z", "x_m": [-0.1143, -0.09525], "y_m": [-0.0762, 0.068625], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "plate_rim_xp", "normal": "+x", "x_m": 0.1143, "y_m": [-0.127, 0.127], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "plate_rim_xm", "normal": "-x", "x_m": -0.1143, "y_m": [-0.127, 0.127], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "plate_rim_yp", "normal": "+y", "x_m": [-0.1143, 0.1143], "y_m": 0.127, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "plate_rim_ym", "normal": "-y", "x_m": [-0.1143, 0.1143], "y_m": -0.127, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "launch_lock", "label": "Launch lock", "group": "structure", "view_xy": [8, 7],
+     "mass": [
+       {"what": "saddle block, about 85 cm3", "material": "al6061", "mass_kg": 0.23, "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "CAD volume taken as aluminium; the CAD material is not assigned (CAD mass 0.419 kg)"}
+     ],
+     "surfaces": [
+       {"id": "lock_xm", "normal": "-x", "x_m": 0.0627, "y_m": [-0.046263, 0.0481], "z_m": [0.005762, 0.071], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "lock_xp", "normal": "+x", "x_m": 0.0941, "y_m": [-0.046263, 0.0481], "z_m": [0.005762, 0.071], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "lock_ym", "normal": "-y", "x_m": [0.0627, 0.0941], "y_m": -0.046263, "z_m": [0.005762, 0.071], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "turned half a turn about its locating hole from the CAD position (owner 2026-12-02) and cut back 3.4 mm to clear the motor housing"},
+       {"id": "lock_yp", "normal": "+y", "x_m": [0.0627, 0.0941], "y_m": 0.0481, "z_m": [0.005762, 0.071], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "lock_zm", "normal": "-z", "x_m": [0.0627, 0.0941], "y_m": [-0.046263, 0.0481], "z_m": 0.005762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "1 mm above the cavity floor (INPUTS 13.5)"},
+       {"id": "lock_zp", "normal": "+z", "x_m": [0.0627, 0.0941], "y_m": [-0.046263, 0.0481], "z_m": 0.071, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "flat top 1 mm under the stowed visible barrel; the saddles (r 21 and r 18) are not drawn"}
+     ]},
+    {"id": "shield", "label": "Lens blocking plate", "group": "structure", "view_xy": [10, 8],
+     "mass": [
+       {"what": "plate 98.8 x 95.4 x 2 with a 20 mm flange", "material": "al6061", "mass_kg": 0.061, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD mass, 6061 assigned"}
+     ],
+     "surfaces": [
+       {"id": "shield_inner", "normal": "-x", "x_m": 0.1123, "y_m": [-0.0529, 0.0459], "z_m": [0.0457, 0.1411], "finish": "silver_teflon_10mil", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "2 mm in front of the stowed visible lens, centred on the two lens axes; the CAD part has no mates, so the position is ASSUMED"},
+       {"id": "shield_outer", "normal": "+x", "x_m": 0.1123, "y_m": [-0.0529, 0.0459], "z_m": [0.0457, 0.1411], "finish": "silver_teflon_10mil", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "thin plate: two faces in one plane, edges and flange neglected"}
+     ]}
+  ],
+  "conductors": [
+    {"id": "vis_front_barrel", "a": "vis_lens_front", "b": "vis_lens_barrel",
+     "parts": [
+       {"what": "front element to barrel", "g_w_per_k": 0.05, "tag": "ASSUMED", "src": "research/reviews/conduction_network_review.md"}
+     ]},
+    {"id": "vis_cmount", "a": "vis_lens_barrel", "b": "vis_camera",
+     "parts": [
+       {"what": "C-mount thread", "g_w_per_k": 0.15, "tag": "ASSUMED", "src": "INPUTS 8A.3"}
+     ]},
+    {"id": "swir_cmount", "a": "swir_lens", "b": "swir_camera",
+     "parts": [
+       {"what": "C-mount thread", "g_w_per_k": 0.15, "tag": "ASSUMED", "src": "INPUTS 8A.3"}
+     ]},
+    {"id": "vis_camera_mount", "a": "vis_camera", "b": "camera_mount",
+     "parts": [
+       {"what": "steel bolts, camera to fixture", "g_w_per_k": 0.4, "tag": "ASSUMED"}
+     ]},
+    {"id": "swir_camera_mount", "a": "swir_camera", "b": "camera_mount",
+     "parts": [
+       {"what": "steel bolts, camera to fixture", "g_w_per_k": 0.4, "tag": "ASSUMED"}
+     ]},
+    {"id": "epoxy_vis", "a": "vis_camera", "b": "end_fitting",
+     "parts": [
+       {"what": "thermal epoxy 28.9 x 41.5 mm", "g_w_per_k": 0.95, "tag": "ASSUMED", "src": "INPUTS 13.3", "note": "k 1.5 W/m/K and the 1.9 mm of the CAD pad part ASSUMED; a 0.25 mm bond line gives 7.2 W/K"}
+     ]},
+    {"id": "epoxy_swir", "a": "swir_camera", "b": "end_fitting",
+     "parts": [
+       {"what": "thermal epoxy 25.4 x 20.4 mm", "g_w_per_k": 0.41, "tag": "ASSUMED", "src": "INPUTS 13.3", "note": "k 1.5 W/m/K and the 1.9 mm of the CAD pad part ASSUMED; a 0.25 mm bond line gives 3.1 W/K"}
+     ]},
+    {"id": "mount_end_fitting", "a": "camera_mount", "b": "end_fitting",
+     "parts": [
+       {"what": "steel bolt, end fitting to fixture", "g_w_per_k": 0.16, "count": 5, "tag": "ASSUMED", "src": "INPUTS 13.3", "note": "5 bolts GIVEN; value per bolt ASSUMED (0.8 W/K in all, as the baseline)"}
+     ]},
+    {"id": "motor_path", "a": "camera_mount", "b": "motor_stator",
+     "parts": [
+       {"what": "rotor to stator through the bearings", "g_w_per_k": 0.02, "tag": "ASSUMED", "src": "INPUTS 8A.3"}
+     ]},
+    {"id": "stator_housing", "a": "motor_stator", "b": "motor_housing",
+     "parts": [
+       {"what": "4 x M3 clamp of the stage", "g_w_per_k": 1.0, "tag": "ASSUMED"}
+     ]},
+    {"id": "controller_housing", "a": "motor_controller", "b": "motor_housing",
+     "parts": [
+       {"what": "4 x M3 standoffs on the lid", "g_w_per_k": 0.5, "tag": "ASSUMED", "note": "range 0.2 to 1.0; the finned heat sinks of the board do nothing in vacuum"}
+     ]},
+    {"id": "housing_plate", "a": "motor_housing", "b": "plate",
+     "parts": [
+       {"what": "M5 bolt", "g_w_per_k": 0.6, "count": 2, "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "two 5.4 mm bores through the lower block (CAD); value per bolt as the M4 bolts"},
+       {"what": "housing block, centre to base", "material": "al6061", "section_m": [0.095, 0.042], "length_m": 0.0675, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "jetson_tim", "a": "jetson", "b": "kick_stbd_jetson",
+     "parts": [
+       {"what": "gap pad on a flat plate", "g_w_per_k": 2.0, "tag": "ASSUMED", "src": "INPUTS 13.3", "note": "gap pad GIVEN; 0.5 to 1 mm pad, k 3 to 6 W/m/K, die area 150 to 450 mm2 not published: range 0.65 to 4.5 W/K"}
+     ]},
+    {"id": "jetson_board", "a": "jetson", "b": "jetson_carrier",
+     "parts": [
+       {"what": "SO-DIMM connector, two standoffs and four shoulder screws", "g_w_per_k": 0.3, "tag": "ASSUMED", "note": "range 0.1 to 1.0"}
+     ]},
+    {"id": "carrier_kick", "a": "jetson_carrier", "b": "kick_stbd_jetson",
+     "parts": [
+       {"what": "standoff, carrier board to kickplate", "g_w_per_k": 0.08, "count": 4, "tag": "ASSUMED", "note": "how the carrier is held on the kickplate is not in the CAD: four 11.6 mm standoffs on the 86 x 58 hole pattern taken"}
+     ]},
+    {"id": "stbd_spread", "a": "kick_stbd_jetson", "b": "kick_stbd_rest",
+     "parts": [
+       {"what": "in-plane spreading, footprint to rest of plate", "g_w_per_k": 5.0, "tag": "DERIVED", "src": "research/conduction_network.md", "note": "value for a 12.5 mm plate; the plate is now 15.875 mm (not recomputed, slightly low)"}
+     ]},
+    {"id": "backstop_port", "a": "backstop", "b": "kick_port",
+     "parts": [
+       {"what": "M4 bolt", "g_w_per_k": 0.6, "count": 2, "tag": "ASSUMED", "src": "INPUTS 4, 8A.3", "note": "bolt count per joint is not in the CAD"},
+       {"what": "backstop, centre to joint", "material": "al6061", "section_m": [0.015875, 0.1905], "length_m": 0.0613, "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "kickplate, centre to -x end", "material": "al6061", "section_m": [0.00635, 0.1905], "length_m": 0.104775, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "backstop_stbd", "a": "backstop", "b": "kick_stbd_rest",
+     "parts": [
+       {"what": "M4 bolt", "g_w_per_k": 0.6, "count": 2, "tag": "ASSUMED", "src": "INPUTS 4, 8A.3", "note": "bolt count per joint is not in the CAD"},
+       {"what": "backstop, centre to joint", "material": "al6061", "section_m": [0.015875, 0.1905], "length_m": 0.0613, "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "kickplate, centre to -x end", "material": "al6061", "section_m": [0.015875, 0.1905], "length_m": 0.104775, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "port_plate", "a": "kick_port", "b": "plate",
+     "parts": [
+       {"what": "M4 bolt", "g_w_per_k": 0.6, "count": 2, "tag": "ASSUMED", "src": "INPUTS 4, 8A.3", "note": "bolt count per joint is not in the CAD"},
+       {"what": "kickplate beside the cut-out, centre to plate edge", "material": "al6061", "section_m": [0.00635, 0.11455], "length_m": 0.09525, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "stbd_plate", "a": "kick_stbd_rest", "b": "plate",
+     "parts": [
+       {"what": "M4 bolt", "g_w_per_k": 0.6, "count": 2, "tag": "ASSUMED", "src": "INPUTS 4, 8A.3", "note": "bolt count per joint is not in the CAD"},
+       {"what": "kickplate, centre to plate edge", "material": "al6061", "section_m": [0.015875, 0.20955], "length_m": 0.09525, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "eps_kick", "a": "eps", "b": "kick_stbd_rest",
+     "parts": [
+       {"what": "4 x M3", "g_w_per_k": 1.0, "tag": "ASSUMED"}
+     ]},
+    {"id": "lock_plate", "a": "launch_lock", "b": "plate",
+     "parts": [
+       {"what": "M4 bolt", "g_w_per_k": 0.6, "count": 3, "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "three hole tabs on the flange (CAD)"},
+       {"what": "3 mm shell of the block, centre to base", "material": "al6061", "section_m": [0.2516, 0.003], "length_m": 0.033, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "shield_plate", "a": "shield", "b": "plate",
+     "parts": [
+       {"what": "flange of the blocking plate", "g_w_per_k": 0.5, "tag": "ASSUMED", "note": "as the cover bracket of the baseline; where the flange bolts is not in the CAD"}
+     ]},
+    {"id": "strap_camera", "a": "end_fitting", "b": "backstop",
+     "parts": [
+       {"what": "copper strap, end to end, indium at the backstop end fitting", "g_w_per_k": 0.2, "tag": "GIVEN", "src": "INPUTS 4", "note": "the vendor rating includes the end joints when an interface material is used"}
+     ]},
+    {"id": "lock_vis", "a": "vis_lens_barrel", "b": "launch_lock",
+     "parts": [
+       {"what": "visible barrel in the r 21 saddle, 4 mm liner", "g_w_per_k": 0.05, "tag": "ASSUMED", "src": "INPUTS 13.3", "note": "contact GIVEN; liner material not known: k 0.25 W/m/K over a 120 deg arc gives 0.09 W/K, taken lower for the contact (range 0.01 to 0.2)"}
+     ]},
+    {"id": "lock_swir", "a": "swir_lens", "b": "launch_lock",
+     "parts": [
+       {"what": "SWIR barrel in the r 18 saddle, 4 mm liner", "g_w_per_k": 0.03, "tag": "ASSUMED", "src": "INPUTS 13.3", "note": "as the visible barrel; the lens covers 18 of the 31 mm of the saddle (range 0.005 to 0.1)"}
+     ]}
+  ]
+}
