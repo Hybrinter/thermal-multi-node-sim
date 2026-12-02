@@ -134,7 +134,7 @@
        {"id": "mc_zm", "normal": "-z", "x_m": [0.0053, 0.0553], "y_m": [-0.117763, -0.090263], "z_m": 0.043, "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"},
        {"id": "mc_zp", "normal": "+z", "x_m": [0.0053, 0.0553], "y_m": [-0.117763, -0.090263], "z_m": 0.093, "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"}
      ]},
-    {"id": "kick_port", "label": "Port kickplate (motor side)", "group": "structure", "view_xy": [1, 6],
+    {"id": "kick_port", "label": "Port kickplate", "group": "structure", "view_xy": [1, 6],
      "mass": [
        {"what": "plate 209.55 x 190.5 x 6.35 less the 95 x 135 cut-out", "material": "al6061", "mass_kg": 0.46453, "tag": "DERIVED", "src": "INPUTS 13.2"},
        {"what": "quarter of fasteners and harness (0.30 kg)", "material": "fasteners", "mass_kg": 0.075, "tag": "ASSUMED"}
@@ -150,13 +150,13 @@
        {"id": "port_edge_xp", "normal": "+x", "x_m": 0.1143, "y_m": [-0.0762, -0.06985], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
        {"id": "port_edge_xm", "normal": "-x", "x_m": -0.09525, "y_m": [-0.0762, -0.06985], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
      ]},
-    {"id": "kick_stbd_jetson", "label": "Starboard kickplate under the Jetson", "group": "structure", "view_xy": [11, 3],
+    {"id": "kick_stbd_jetson", "label": "Starboard kickplate, under Jetson", "group": "structure", "view_xy": [11, 3],
      "mass": [
        {"what": "plate under the carrier footprint", "material": "al6061", "size_m": [0.1, 0.079, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"}
      ],
      "limits": {"hot_operating_c": 80.0, "tag": "GIVEN", "src": "INPUTS 5.3 (about 80 C at the cooled surface)"},
      "surfaces": []},
-    {"id": "kick_stbd_rest", "label": "Starboard kickplate (Jetson side), rest", "group": "structure", "view_xy": [11, 5],
+    {"id": "kick_stbd_rest", "label": "Starboard kickplate, rest", "group": "structure", "view_xy": [11, 5],
      "mass": [
        {"what": "plate 209.55 x 190.5 x 15.875 less the Jetson footprint", "material": "al6061", "mass_kg": 1.37243, "tag": "DERIVED", "src": "INPUTS 13.2"},
        {"what": "quarter of fasteners and harness (0.30 kg)", "material": "fasteners", "mass_kg": 0.075, "tag": "ASSUMED"}
@@ -168,7 +168,7 @@
        {"id": "stbd_edge_xp", "normal": "+x", "x_m": 0.1143, "y_m": [0.05275, 0.068625], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
        {"id": "stbd_edge_xm", "normal": "-x", "x_m": -0.09525, "y_m": [0.05275, 0.068625], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
      ]},
-    {"id": "jetson", "label": "Jetson module (P3767: SoC die and module board, no fan or heat sink)", "group": "electronics", "view_xy": [12, 3],
+    {"id": "jetson", "label": "Jetson module (P3767)", "group": "electronics", "view_xy": [12, 3],
      "mass": [
        {"what": "module", "material": "electronics", "mass_kg": 0.03, "tag": "ASSUMED", "note": "not published; the developer kit with fan and heat sink is 0.175 kg (INPUTS 5.1)"}
      ],
@@ -188,7 +188,7 @@
      "surfaces": [
        {"id": "eps_outer", "normal": "+y", "x_m": [-0.07554, 0.02606], "y_m": 0.068625, "z_m": [0.1401, 0.1909], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "component side of the 101.6 x 50.8 board, drawn flush in the wall face (parts stand up to 15 mm off it)"}
      ]},
-    {"id": "backstop", "label": "Backstop (back wall)", "group": "structure", "view_xy": [6, 6],
+    {"id": "backstop", "label": "Backstop", "group": "structure", "view_xy": [6, 6],
      "mass": [
        {"what": "plate between the kickplates", "material": "al6061", "size_m": [0.1226, 0.1905, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
        {"what": "strap copper and the backstop end fitting", "material": "copper", "mass_kg": 0.145, "tag": "ASSUMED", "note": "half of the 0.29 kg strap copper of the baseline; only the camera strap is kept"},
@@ -199,7 +199,7 @@
        {"id": "backstop_inner", "normal": "+x", "x_m": -0.079375, "y_m": [-0.06985, 0.05275], "z_m": [0.004762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
        {"id": "backstop_edge_z", "normal": "+z", "x_m": [-0.09525, -0.079375], "y_m": [-0.06985, 0.05275], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
      ]},
-    {"id": "plate", "label": "Mounting plate (base plate)", "group": "structure", "view_xy": [6, 8],
+    {"id": "plate", "label": "Mounting plate", "group": "structure", "view_xy": [6, 8],
      "mass": [
        {"what": "plate 228.6 x 254.0 x 4.762", "material": "al6061", "mass_kg": 0.74656, "tag": "DERIVED", "src": "INPUTS 13.2"},
        {"what": "quarter of fasteners and harness (0.30 kg)", "material": "fasteners", "mass_kg": 0.075, "tag": "ASSUMED"}
@@ -218,7 +218,7 @@
        {"id": "plate_rim_yp", "normal": "+y", "x_m": [-0.1143, 0.1143], "y_m": 0.127, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
        {"id": "plate_rim_ym", "normal": "-y", "x_m": [-0.1143, 0.1143], "y_m": -0.127, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
      ]},
-    {"id": "launch_lock", "label": "Launch lock (lensmount_v7.3)", "group": "structure", "view_xy": [8, 7],
+    {"id": "launch_lock", "label": "Launch lock", "group": "structure", "view_xy": [8, 7],
      "mass": [
        {"what": "saddle block, about 85 cm3", "material": "al6061", "mass_kg": 0.23, "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "CAD volume taken as aluminium; the CAD material is not assigned (CAD mass 0.419 kg)"}
      ],
@@ -230,7 +230,7 @@
        {"id": "lock_zm", "normal": "-z", "x_m": [0.0627, 0.0941], "y_m": [-0.046263, 0.0481], "z_m": 0.005762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "1 mm above the cavity floor (INPUTS 13.5)"},
        {"id": "lock_zp", "normal": "+z", "x_m": [0.0627, 0.0941], "y_m": [-0.046263, 0.0481], "z_m": 0.071, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "flat top 1 mm under the stowed visible barrel; the saddles (r 21 and r 18) are not drawn"}
      ]},
-    {"id": "shield", "label": "Lens blocking plate (frontplateshield)", "group": "structure", "view_xy": [10, 8],
+    {"id": "shield", "label": "Lens blocking plate", "group": "structure", "view_xy": [10, 8],
      "mass": [
        {"what": "plate 98.8 x 95.4 x 2 with a 20 mm flange", "material": "al6061", "mass_kg": 0.061, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD mass, 6061 assigned"}
      ],
