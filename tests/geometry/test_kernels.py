@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
 from tcs import accel
 from tcs.geometry import kernels
 from tcs.geometry.packed import candidate_lists, pack_scene

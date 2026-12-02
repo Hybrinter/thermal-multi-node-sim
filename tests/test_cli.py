@@ -10,6 +10,7 @@ import types
 from pathlib import Path
 
 import pytest
+
 from tcs.cli import build_parser, default_workers, main, workers_of
 
 ROOT = Path(__file__).resolve().parents[1]

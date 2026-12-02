@@ -1,6 +1,7 @@
 """Tests of tcs.geometry.holes: in-plane tests and the hole fit test."""
 
 import numpy as np
+
 from tcs.geometry.holes import hole_problem, in_any_hole, inside_flat
 from tcs.geometry.shapes import CylinderSide, Surface, make_cylinder, make_disc, make_rect
 

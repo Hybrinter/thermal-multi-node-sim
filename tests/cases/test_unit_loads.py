@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 import pytest
+
 from tcs import env
 from tcs.cases import envload
 from tcs.cases.assemble import Assembler, EnvSetup

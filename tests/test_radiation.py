@@ -7,6 +7,7 @@ against hand and radiosity solutions.
 
 import numpy as np
 import pytest
+
 from tcs.radiation import (
     gebhart,
     parallel_rect_view_factor,

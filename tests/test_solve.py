@@ -14,6 +14,7 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
+
 from tcs import accel, solve
 from tcs.network import (
     CompiledNetwork,

@@ -10,6 +10,7 @@ of the visibility map: a closed box and targets set on the thresholds of its tes
 import math
 
 import numpy as np
+
 from tcs.geometry.sampling import cosine_directions, sample_starts
 from tcs.geometry.shapes import (
     CylinderSide,

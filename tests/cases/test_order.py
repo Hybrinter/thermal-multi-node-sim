@@ -4,6 +4,7 @@ import json
 from typing import Any
 
 import pytest
+
 from tcs.cases.order import dependents, solve_levels
 from tcs.inputs.case_schema import CaseDef, resolve_cases
 from tcs.inputs.load import cases_from_text

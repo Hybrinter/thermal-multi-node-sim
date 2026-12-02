@@ -6,6 +6,7 @@ import pytest
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
+
 from tcs.report.chart_margins import margins_chart_name, margins_figure
 from tcs.report.limits import Regime
 from tcs.report.plot import load_run_view

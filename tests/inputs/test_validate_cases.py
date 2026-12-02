@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+
 from tcs.inputs.fmt import format_json
 from tcs.inputs.load import Inputs, Loaded, cases_from_text, read_inputs_sections
 from tcs.inputs.load_json import Json

@@ -3,6 +3,7 @@
 import datetime
 
 import pytest
+
 from tcs.solar import earth_sun_distance_au, solar_flux_w_per_m2, window_extremes
 
 START = datetime.date(2028, 1, 1)

@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+
 from tcs.inputs.graph_schema import NO_PROVENANCE, Graph, Limits
 from tcs.inputs.load import load_graph
 from tcs.report.limits import (

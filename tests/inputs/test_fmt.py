@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from tcs.inputs.fmt import format_file, format_text, inline, is_canonical
 
 ROOT = Path(__file__).resolve().parents[2]

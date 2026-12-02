@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
+
 from tcs.inputs.env_schema import SkyCap
 from tcs.inputs.shape_schema import Direction
 from tcs.inputs.validate_env import directions, inside

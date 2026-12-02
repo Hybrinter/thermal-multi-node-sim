@@ -8,6 +8,7 @@ import pytest
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
+
 from tcs.report.chart_settle import settle_figure, settle_orbit
 from tcs.report.plot import load_run_view
 from tcs.report.tables import PeakRow, case_dir, peaks_path, read_peaks

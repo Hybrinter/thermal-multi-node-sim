@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
 from tcs.inputs.case_schema import (
     LVLH_VECTORS,
     CaseDef,

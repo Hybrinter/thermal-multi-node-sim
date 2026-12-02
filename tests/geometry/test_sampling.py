@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 import pytest
+
 from tcs.geometry.holes import in_any_hole
 from tcs.geometry.sampling import (
     cosine_directions,

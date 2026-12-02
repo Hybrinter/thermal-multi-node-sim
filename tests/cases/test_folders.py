@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
 import tcs.cases.folders as folders
 from tcs.cases.folders import (
     Owner,

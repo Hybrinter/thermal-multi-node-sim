@@ -3,6 +3,7 @@
 import json
 
 import numpy as np
+
 from tcs.resolve.exchange import build_exchange
 from tcs.resolve.resolved import (
     Bands,

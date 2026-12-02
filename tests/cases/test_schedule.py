@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+
 from tcs.cases.schedule import (
     mode_at,
     mode_plan,

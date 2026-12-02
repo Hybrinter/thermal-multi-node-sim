@@ -4,6 +4,7 @@ the numpy kernels; the task order; a row that raises ends the call."""
 
 import numpy as np
 import pytest
+
 from tcs.geometry import jobs as jobs_mod
 from tcs.geometry.cache import GeometryResult, GeometrySettings, geometry_key
 from tcs.geometry.jobs import GeometryJob, RowPart, compute_jobs, make_job

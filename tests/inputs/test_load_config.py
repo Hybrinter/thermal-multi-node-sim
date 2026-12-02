@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+
 from tcs.inputs.fmt import format_json, is_canonical
 from tcs.inputs.load_config import CONFIG_FILES, DEFAULT_CONFIG_DIR, load_configs
 from tcs.settings import (

@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+
 from tcs import accel
 from tcs.geometry.packed import pack_scene
 from tcs.geometry.raycast import build_scene, cast, hit_distances

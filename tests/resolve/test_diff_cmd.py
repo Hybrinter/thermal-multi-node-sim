@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import pytest
+
 import tcs.check_cmd as check_cmd
 from tcs.cases.envload import ViewStore
 from tcs.check_cmd import CheckInputs, GeometryRun

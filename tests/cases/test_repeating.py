@@ -3,6 +3,7 @@
 from collections.abc import Callable
 
 import numpy as np
+
 from tcs.cases.assemble import Assembler, EnvSetup
 from tcs.cases.envload import ViewStore
 from tcs.cases.point import Point

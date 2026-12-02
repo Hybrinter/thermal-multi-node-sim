@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from tcs.report.plot import draw_run, load_run_view, run_names
 from tests.report.run_folder import (
     CASES,

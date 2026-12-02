@@ -18,6 +18,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+
 from tcs.geometry.shapes import Surface, make_disc, make_rect
 from tcs.geometry.sky import (
     SkyRegion,

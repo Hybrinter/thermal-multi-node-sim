@@ -1,6 +1,7 @@
 """Tests of tcs.cases.series: statistics of a solver result."""
 
 import numpy as np
+
 from tcs.cases.assemble import Assembler, EnvSetup
 from tcs.cases.envload import ViewStore
 from tcs.cases.point import Point

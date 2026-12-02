@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 
 import pytest
+
 from tcs.inputs.derive import (
     conductor_g_w_per_k,
     graph_totals,

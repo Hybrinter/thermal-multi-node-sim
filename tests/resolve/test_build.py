@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
 from tcs.cases import envload
 from tcs.geometry.cache import GeometryResult, GeometrySettings
 from tcs.geometry.place import PlacedGeometry, place

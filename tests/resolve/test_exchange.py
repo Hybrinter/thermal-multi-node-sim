@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
 from tcs.geometry.cache import GeometrySettings
 from tcs.geometry.place import SurfaceKind, place
 from tcs.geometry.sky import make_patch, split_all

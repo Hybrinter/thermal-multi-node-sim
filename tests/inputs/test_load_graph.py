@@ -3,6 +3,7 @@
 from typing import Any
 
 import pytest
+
 from tcs.inputs.load_graph import read_finishes, read_graph, read_surface
 from tcs.inputs.load_reader import Fields, Sink
 from tcs.inputs.shape_schema import AlignedRect, Cylinder, CylinderSide, Disc, ShapeKind, TiltedRect

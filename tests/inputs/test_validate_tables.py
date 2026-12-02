@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+
 from tcs.inputs.validate import ValidationReport
 from tcs.inputs.validate_tables import src_sections
 from tcs.types import Finding

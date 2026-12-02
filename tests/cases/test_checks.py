@@ -5,6 +5,7 @@ from dataclasses import replace
 from typing import Any
 
 import numpy as np
+
 from tcs.cases.assemble import Assembler, EnvSetup
 from tcs.cases.checks import case_findings, rule_b1
 from tcs.cases.envload import ViewStore

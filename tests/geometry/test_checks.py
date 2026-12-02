@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
 from tcs.geometry.cache import GeometrySettings
 from tcs.geometry.checks import shape_g1, static_checks, traced_checks
 from tcs.geometry.place import PlacedGeometry, PlacedSurface, SurfaceKind, place

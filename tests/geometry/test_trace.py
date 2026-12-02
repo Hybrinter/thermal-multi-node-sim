@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
+
 from tcs import accel
 from tcs.geometry import trace as trace_mod
 from tcs.geometry.raycast import build_scene, cast

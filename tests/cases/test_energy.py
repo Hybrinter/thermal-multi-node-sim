@@ -2,6 +2,7 @@
 
 import numpy as np
 from scipy.integrate import solve_ivp
+
 from tcs.cases.energy import (
     boundary_inflow,
     link_flows,

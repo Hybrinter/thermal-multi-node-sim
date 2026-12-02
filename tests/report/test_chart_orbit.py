@@ -9,6 +9,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 from matplotlib.text import Text
+
 from tcs.report.chart_orbit import orbit_figure, true_spans
 from tcs.report.plot import load_run_view
 from tcs.report.tables import case_dir, history_path, read_history

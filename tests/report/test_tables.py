@@ -5,6 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+
 from tcs.inputs.case_schema import CaseKind
 from tcs.report.limits import Regime
 from tcs.report.tables import (

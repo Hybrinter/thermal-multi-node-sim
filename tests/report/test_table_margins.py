@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import pytest
+
 from tcs.inputs.case_schema import CaseKind
 from tcs.report.limits import Regime
 from tcs.report.tables import MarginRow, SummaryRow, margin_rows

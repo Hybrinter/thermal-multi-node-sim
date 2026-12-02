@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from tcs.inputs.fmt import format_text
 from tcs.inputs.load import load_cases, load_environment, load_graph, load_study
 from tcs.inputs.load_config import load_configs

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import pytest
+
 import tcs.cases.heatflow_cmd as heatflow_cmd
 from tcs.cases.bounds import bound_fluxes
 from tcs.cases.heatflow_cmd import HeatflowRequest, execute_heatflow, request_of

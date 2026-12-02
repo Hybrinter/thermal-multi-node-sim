@@ -4,6 +4,7 @@ import dataclasses
 from pathlib import Path
 
 import pytest
+
 from tcs.settings import Configs
 from tests.report.run_folder import CASES, GRAPH, build_run
 

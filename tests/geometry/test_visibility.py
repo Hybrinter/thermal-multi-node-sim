@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
+
 from tcs import accel
 from tcs.geometry.raycast import build_scene, cast
 from tcs.geometry.sampling import POINTS_PER_SURFACE, refine_factor, visibility_points

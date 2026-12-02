@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from tcs.inputs.case_schema import CaseKind, LvlhDirection, Orientation, StartKind
 from tcs.inputs.fmt import format_json
 from tcs.inputs.load import cases_from_text, load_cases

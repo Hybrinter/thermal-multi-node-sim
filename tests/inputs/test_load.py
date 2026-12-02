@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from tcs.inputs.fmt import format_json
 from tcs.inputs.load import (
     environment_from_text,
