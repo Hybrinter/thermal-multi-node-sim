@@ -145,6 +145,9 @@ uv run mypy tcs thermal.py
 uv run pytest -q
 ```
 
+The tests run in parallel on 4 processes (`pytest.ini`); `uv run pytest -q -n 0` runs
+them in one process, for debugging with `--pdb` or `-s`.
+
 ## Inputs
 
 ### Graph and environments
