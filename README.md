@@ -54,7 +54,7 @@ repeating-orbit peaks.
 
 Setup: install [uv](https://docs.astral.sh/uv/), then run `uv sync` in the repository
 root. It installs Python 3.14 (`.python-version`), the tool's dependencies and the dev
-tools (pytest, ruff, mypy) into `.venv`.
+tools (pytest, pytest-xdist, ruff, mypy) into `.venv`.
 
 Run every command from the repository root. In PowerShell, write the same commands on
 one line.
