@@ -17,13 +17,15 @@ import pytest
 from tcs.cases.assemble import Assembler, EnvSetup
 from tcs.cases.envload import ViewStore
 from tcs.cases.point import Point
-from tcs.geometry.cache import GeometryResult, GeometrySettings, geometry_key
-from tcs.geometry.place import PlacedGeometry
+from tcs.geometry.cache import GeometryResult, GeometrySettings
+from tcs.geometry.place import PlacedGeometry, place
 from tcs.inputs.env_schema import Environment
 from tcs.inputs.graph_schema import Graph
+from tcs.inputs.load import load_environment, load_graph, load_study
 from tcs.inputs.study_schema import FluxSet, Study
 from tcs.settings import Configs
 from tcs.types import Attitude, Life, Side
+from tests.geometry.serial import geometry_of
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA: dict[str, Any] = json.loads(
@@ -52,16 +54,21 @@ def _settings() -> GeometrySettings:
 
 
 @pytest.fixture(scope="module")
-def traced(
-    regression_traced: dict[tuple[str, str], Traced],
-) -> dict[tuple[str, str], Traced]:
-    """Installed inputs and the traced geometry of every (environment, pose) of the points:
-    the session fixture of tests/conftest.py, checked to be traced at the stored settings."""
-    settings = _settings()
-    assert set(regression_traced) == {(p["environment"], p["pose"]) for p in POINTS}
-    for _, _, _, (placed, geo) in regression_traced.values():
-        assert geo.key == geometry_key(placed.kernel(), settings)
-    return regression_traced
+def traced() -> dict[tuple[str, str], Traced]:
+    """Installed inputs and the traced geometry of every (environment, pose) of the points."""
+    graph = load_graph(ROOT / "graphs" / "baseline.json").value
+    study = load_study(ROOT / "study.json").value
+    assert graph is not None and study is not None
+    out: dict[tuple[str, str], Traced] = {}
+    for p in POINTS:
+        key = (p["environment"], p["pose"])
+        if key in out:
+            continue
+        env = load_environment(ROOT / "environments" / f"{p['environment']}.json").value
+        assert env is not None
+        placed = place(graph, env, p["pose"])
+        out[key] = (graph, env, study, (placed, geometry_of(placed.kernel(), _settings())))
+    return out
 
 
 def _study(study: Study, p: dict[str, Any]) -> Study:
