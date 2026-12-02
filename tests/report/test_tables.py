@@ -212,7 +212,7 @@ def test_old_summary_refused(tmp_path: Path) -> None:
 
 def test_comma_in_text_raises(tmp_path: Path) -> None:
     """A text cell with a comma is refused."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="table cell 'a,b' contains ','"):
         write_summary(tmp_path / "x.csv", [_orbit_row("a,b", "jetson")])
 
 

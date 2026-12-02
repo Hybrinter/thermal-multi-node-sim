@@ -41,8 +41,11 @@ def test_s4_footprint(example: dict[str, Any], new_findings: Mutate) -> None:
     """A mount_footprint hole without a graph footprint is S4."""
     del example["graph"]["mount"]["footprint"]
     found = new_findings(example)
-    assert rules(found) == {"S4"}
-    assert len(found) == 3
+    assert sorted((f.rule, f.obj) for f in found) == [
+        ("S4", "on_facility.json:nodes[facility].surfaces[pc_plate].masked_by"),
+        ("S4", "transfer.json:nodes[tray].surfaces[tray_top].masked_by"),
+        ("S4", "worksite.json:nodes[tray].surfaces[tray_top].masked_by"),
+    ]
 
 
 def test_t3_island(example: dict[str, Any], new_findings: Mutate) -> None:

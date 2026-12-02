@@ -164,12 +164,20 @@ def test_shadow_edge_converges_with_points(kernel: str) -> None:
 
 
 def test_map_does_not_depend_on_chunking(kernel: str) -> None:
-    """144 points: one ray per cast and 8192 rays per cast give the same map."""
+    """144 points: one ray per cast and 8192 rays per cast give the same map.
+
+    Numpy kernel: the rows split their casts by ``chunk_rays``, so this checks chunk
+    independence. Compiled kernel: the rows do not read ``chunk_rays`` (they cast per
+    facet), so this checks only that two runs agree and the points used; the per-facet
+    split is checked against the numpy rows in ``test_compiled_rows_equal_numpy_rows``.
+    """
     faces = (_plate(0.0, True, "a"), _plate(0.7, False, "b"))
     vm1 = visibility_of(faces, 100, 144, chunk_rays=1)
     vm2 = visibility_of(faces, 100, 144, chunk_rays=8192)
+    # numpy: chunk independence; compiled: determinism only (chunk_rays is unused there)
     assert np.array_equal(vm1.vis, vm2.vis)
     assert vm1.points_used.tolist() == [144, 144]
+    assert vm2.points_used.tolist() == [144, 144]
 
 
 def test_point_blocks_bound_rays() -> None:

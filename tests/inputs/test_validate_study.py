@@ -16,7 +16,8 @@ def rules(findings: list[Finding]) -> set[str]:
 def test_s5_albedo(example: dict[str, Any], new_findings: Mutate) -> None:
     """An albedo above 1 is S5."""
     example["study"]["flux_sets"]["high_albedo"]["albedo"] = 1.3
-    assert rules(new_findings(example)) == {"S5"}
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S5", "study.json:flux_sets.high_albedo.albedo")]
 
 
 def test_s5_zero_flux_allowed(example: dict[str, Any], new_findings: Mutate) -> None:
@@ -68,7 +69,8 @@ def test_no_side_needs_a_set(example: dict[str, Any], new_findings: Mutate) -> N
 def test_s6_flux_set_tag(example: dict[str, Any], new_findings: Mutate) -> None:
     """A flux set without a tag is S6."""
     del example["study"]["flux_sets"]["low_olr"]["tag"]
-    assert rules(new_findings(example)) == {"S6"}
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S6", "study.json:flux_sets.low_olr")]
 
 
 def test_s6_mission_window_tag(example: dict[str, Any], new_findings: Mutate) -> None:
@@ -82,13 +84,15 @@ def test_s3_flux_set_id(example: dict[str, Any], new_findings: Mutate) -> None:
     """A flux set id with capitals is S3."""
     flux_sets = example["study"]["flux_sets"]
     flux_sets["High"] = dict(flux_sets["high_olr"])
-    assert rules(new_findings(example)) == {"S3"}
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S3", "study.json:flux_sets.High")]
 
 
 def test_s3_schedule_id(example: dict[str, Any], new_findings: Mutate) -> None:
     """A schedule id with capitals is S3."""
     example["study"]["schedules"]["Night"] = {"kind": "constant", "mode": "idle"}
-    assert rules(new_findings(example)) == {"S3"}
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S3", "study.json:schedules.Night")]
 
 
 def test_s4_schedule_mode(example: dict[str, Any], new_findings: Mutate) -> None:

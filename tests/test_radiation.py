@@ -33,6 +33,18 @@ def _net_flows(links: tuple[RadLink, ...], temps: dict[str, float]) -> dict[str,
     return out
 
 
+def _radiosity_flows(vf: ViewFactors, eps: FloatArray, temps: FloatArray) -> FloatArray:
+    """Return the net heat leaving each surface from the radiosity equations, W.
+
+    Solves ``J = eps E_b + (1 - eps) F J`` and gives ``A (J - F J)``; no Gebhart factors.
+    """
+    e_b = SIGMA_W_PER_M2_K4 * temps**4
+    n = len(vf.names)
+    j = np.linalg.solve(np.eye(n) - (1.0 - eps)[:, None] * vf.f, eps * e_b)
+    out: FloatArray = vf.areas_m2 * (j - vf.f @ j)
+    return out
+
+
 @pytest.fixture(scope="module")
 def cube() -> ViewFactors:
     """Closed unit cube, one surface per face, view factors from the closed forms."""
@@ -93,22 +105,33 @@ def test_links_equal_temperature_and_conservation(cube: ViewFactors) -> None:
     direct = emit - b.T @ emit
     got = np.array([net[n] for n in nodes])
     np.testing.assert_allclose(got, direct, atol=1e-6 * float(np.abs(emit).max()))
+    reference = _radiosity_flows(cube, eps, temps)
+    np.testing.assert_allclose(got, reference, rtol=1e-9, atol=1e-9 * float(np.abs(emit).max()))
     assert abs(float(got.sum())) < 1e-9 * float(np.abs(emit).max())
 
 
 def test_three_surface_conservation() -> None:
-    """A three-surface enclosure conserves energy over its links."""
+    """A three-surface enclosure: link flows equal the radiosity solution and sum to 0.
+
+    Exchange areas ``A_i F_ij``: 0.4 (1-2), 0.6 (1-3), 0.9 (2-3), 0.7 (2-2, concave);
+    rows of F sum to 1 and every F_ij is in [0, 1].
+    """
     a = np.array([1.0, 2.0, 1.5])
     f12, f13 = 0.4, 0.6
     f21 = a[0] * f12 / a[1]
     f31 = a[0] * f13 / a[2]
-    f23 = 1.0 - f21
+    f23 = 0.9 / a[1]
     f32 = a[1] * f23 / a[2]
-    f = np.array([[0.0, f12, f13], [f21, 0.0, f23], [f31, f32, 1.0 - f31 - f32]])
+    f = np.array([[0.0, f12, f13], [f21, 1.0 - f21 - f23, f23], [f31, f32, 1.0 - f31 - f32]])
+    assert np.all((f >= 0.0) & (f <= 1.0)) and np.allclose(f.sum(axis=1), 1.0, atol=1e-15)
+    np.testing.assert_allclose(a[:, None] * f, (a[:, None] * f).T, atol=1e-15)
     vf = ViewFactors(names=("s1", "s2", "s3"), areas_m2=a, f=f, leak_fraction=0.0)
-    links = radiation_links(vf, np.array([0.8, 0.3, 0.6]), ["n1", "n2", "n3"])
+    eps = np.array([0.8, 0.3, 0.6])
+    links = radiation_links(vf, eps, ["n1", "n2", "n3"])
     assert [link.name for link in links] == ["rad:n1:n2", "rad:n1:n3", "rad:n2:n3"]
     net = _net_flows(links, {"n1": 320.0, "n2": 260.0, "n3": 200.0})
+    reference = _radiosity_flows(vf, eps, np.array([320.0, 260.0, 200.0]))
+    np.testing.assert_allclose([net[k] for k in ("n1", "n2", "n3")], reference, rtol=1e-12)
     assert abs(sum(net.values())) < 1e-12
     assert net["n1"] > 0.0
     assert net["n3"] < 0.0
@@ -151,10 +174,7 @@ def test_links_match_radiosity_solution_for_3_4_5_duct() -> None:
 
     def radiosity_flows(temps: FloatArray) -> FloatArray:
         """Return the net heat leaving each surface from the radiosity equations."""
-        e_b = SIGMA_W_PER_M2_K4 * temps**4
-        j = np.linalg.solve(np.eye(3) - (1.0 - eps)[:, None] * f, eps * e_b)
-        out: FloatArray = areas * (j - f @ j)
-        return out
+        return _radiosity_flows(vf, eps, temps)
 
     temps = np.array([350.0, 250.0, 300.0])
     got = _net_flows(radiation_links(vf, eps, ["a", "b", "c"]), dict(zip("abc", temps)))

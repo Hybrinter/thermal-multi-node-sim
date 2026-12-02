@@ -64,7 +64,8 @@ def test_s5_repeated_pose(example: dict[str, Any], new_findings: Mutate) -> None
 def test_s4_mount_to(example: dict[str, Any], new_findings: Mutate) -> None:
     """A mount to no node is S4."""
     example["envs"]["on_facility"]["mount"]["to"] = "carrier"
-    assert rules(new_findings(example)) == {"S4"}
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S4", "on_facility.json:mount.to")]
 
 
 def test_s4_reference_attitude(example: dict[str, Any], new_findings: Mutate) -> None:
@@ -77,7 +78,8 @@ def test_s4_reference_attitude(example: dict[str, Any], new_findings: Mutate) ->
 def test_s5_reference_beta(example: dict[str, Any], new_findings: Mutate) -> None:
     """A reference beta angle beyond 90 deg is S5."""
     example["envs"]["transfer"]["reference_loads"]["beta_deg"] = [-75, 95]
-    assert rules(new_findings(example)) == {"S5"}
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S5", "transfer.json:reference_loads.beta_deg")]
 
 
 def test_t1_orphan(example: dict[str, Any], new_findings: Mutate) -> None:
@@ -85,19 +87,24 @@ def test_t1_orphan(example: dict[str, Any], new_findings: Mutate) -> None:
     loose = {"id": "loose", "kind": "boundary",
              "temp_c": {"high": 0.0, "low": 0.0, "tag": "ASSUMED"}}  # fmt: skip
     example["envs"]["on_facility"]["nodes"].append(loose)
-    assert rules(new_findings(example)) == {"T1"}
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("T1", "on_facility.json:nodes[loose]")]
 
 
 def test_k1_patch_range(example: dict[str, Any], new_findings: Mutate, get_item: Item) -> None:
     """An elevation range written high to low is K1."""
     get_item(example["envs"]["on_facility"]["sky"], "elc_deck_upper")["el_deg"] = [90.0, 0.0]
-    assert rules(new_findings(example)) == {"K1"}
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [
+        ("K1", "on_facility.json:sky[elc_deck_upper].el_deg")
+    ]
 
 
 def test_k2_region_node(example: dict[str, Any], new_findings: Mutate, get_item: Item) -> None:
     """A region tied to a diffusion node is K2."""
     get_item(example["envs"]["worksite"]["sky"], "truss_side")["node"] = "tray"
-    assert rules(new_findings(example)) == {"K2"}
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("K2", "worksite.json:sky[truss_side].node")]
 
 
 def test_k3_overlap(example: dict[str, Any], new_findings: Mutate, get_item: Item) -> None:
@@ -116,7 +123,7 @@ def test_s2_near_surface_without_finish(
     del surface["finish"]
     found = new_findings(example)
     obj = f"transfer.json:nodes[tray].surfaces[{surface['id']}].finish"
-    assert ("S2", Severity.ERROR, obj) in [(f.rule, f.severity, f.obj) for f in found]
+    assert [(f.rule, f.severity, f.obj) for f in found] == [("S2", Severity.ERROR, obj)]
 
 
 def test_s4_near_surface_finish(
