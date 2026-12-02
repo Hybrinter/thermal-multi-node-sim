@@ -698,8 +698,13 @@ Inputs of the example:
   still answer (which end of the nadir face slot N3 is, what slots N1 and N2 hold) carry
   "Waits for Aegis" in their note and have a table of their own.
 - The on-facility example is at ELC-3 Site 3, slot N3, with the mount at 0.1 W/K through
-  isolators that are payload hardware and a clear-anodize PC plate. The Jetson (port
-  kickplate) faces the ELC wall.
+  isolators that are payload hardware and a clear-anodize PC plate. In
+  `graphs/baseline.json` the Jetson (port kickplate) faces the ELC wall.
+- `graphs/gimbal3_operating.json` and `graphs/gimbal3_stowed.json` follow the CAD assembly
+  gimbal.3 (INPUTS 13): the Jetson is on the starboard kickplate, which is open to the
+  Sun at negative beta, and the motor side faces the ELC wall. They run with
+  `cases/gimbal3_operating.json` and `cases/gimbal3_stowed.json`. The stowed graph adds the contact of the lenses in the launch
+  lock, because a pose does not change conductors.
 - The carrier (PC) is a boundary temperature, +45 / -35 C, assumed from measured carrier
   extremes. Aegis cannot share the station thermal model and gives no carrier
   temperature. The -46 to +50 C in the Aegis reply is a range for the design of the
