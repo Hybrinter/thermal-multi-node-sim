@@ -83,29 +83,56 @@ def _thermal(args: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 class Launches:
-    """thermal.py processes started ahead of the tests that read them, by name."""
+    """thermal.py processes started ahead of the tests that read them, by name.
 
-    def __init__(self) -> None:
+    Only the processes of the selected tests (``wanted``) start ahead; any other starts
+    when a test asks for its result.
+    """
+
+    def __init__(self, wanted: set[str]) -> None:
         """No process yet."""
+        self.wanted = wanted
+        self.args: dict[str, list[str]] = {}
         self.procs: dict[str, subprocess.Popen[str]] = {}
         self.done: dict[str, subprocess.CompletedProcess[str]] = {}
         self.paths: dict[str, Path] = {}
         self.charts: list[Path] = []
 
     def start(self, name: str, args: list[str]) -> None:
-        """Start a process under a name."""
-        self.procs[name] = _start(args)
+        """Start a process under a name now if a selected test reads it, else on demand."""
+        self.args[name] = args
+        if name in self.wanted:
+            self.procs[name] = _start(args)
 
     def result(self, name: str) -> subprocess.CompletedProcess[str]:
-        """The finished process of a name (waits for it once)."""
+        """The finished process of a name (started if needed; waits for it once)."""
         if name not in self.done:
+            if name not in self.procs:
+                self.procs[name] = _start(self.args[name])
             self.done[name] = _finish(self.procs[name])
         return self.done[name]
 
     def close(self) -> None:
         """Wait for every process no test has read."""
-        for name in self.procs:
+        for name in list(self.procs):
             self.result(name)
+
+
+LAUNCH_OF_TEST = {
+    "test_check_pairs_counts_and_totals": "check",
+    "test_heatflow_bound_balance": "heatflow",
+    "test_plot_redraws_the_charts": "plot",
+    "test_diff_names_the_edited_record": "diff",
+}
+
+
+def _wanted(request: pytest.FixtureRequest) -> set[str]:
+    """The processes the selected tests of this module read."""
+    items = [i for i in request.session.items if i.path == request.path]
+    wanted = {LAUNCH_OF_TEST.get(i.name.split("[")[0], "") for i in items}
+    if any("run_out" in getattr(i, "fixturenames", ()) for i in items):
+        wanted.add("run")
+    return wanted
 
 
 def _rel(path: Path) -> str:
@@ -179,9 +206,11 @@ def cheap_configs(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def launches(cheap_configs: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Launches]:
+def launches(
+    cheap_configs: Path, tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
+) -> Iterator[Launches]:
     """``run``, ``check`` and ``heatflow`` started together, each with its own --out."""
-    procs = Launches()
+    procs = Launches(_wanted(request))
     for name in ("runs", "check", "heatflow"):
         procs.paths[name] = tmp_path_factory.mktemp(name)
     runs = _common(cheap_configs, procs.paths["runs"])
