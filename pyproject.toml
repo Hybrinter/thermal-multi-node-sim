@@ -1,0 +1,38 @@
+[project]
+name = "thermal-multi-node-sim"
+version = "0.1.0"
+description = "Multi-node thermal simulation of a small external payload: ray-traced radiation, orbit and transient solves, margins and reports."
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
+    # Compiled kernels; without it the tool falls back to slower numpy kernels.
+    "numba>=0.68.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=7.4",
+    "ruff>=0.1",
+    "mypy>=1.5",
+]
+
+[tool.uv]
+# A script tool run as `python thermal.py ...`, not an installable package.
+package = false
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "ANN"]
