@@ -365,7 +365,9 @@ A cell that does not apply to a kind is empty. A bound row gives its temperature
 `t_max_c` and `t_min_c` and leaves the margins empty; a hot bound row gives the envelope
 load of the node and the beta and orbit angle where it occurs. The regime is `survival`
 when the schedule (or the mode of a bound) is `off`, else `operating`; a case with a
-control scheme is `operating`.
+control scheme is `operating`. `q_mount_mean_w` and `q_mount_max_w` are the mean and the
+largest value of the mount flow (payload to environment); with mount legs the flow is
+the sum of the legs at each time, so the largest value is that of the sum.
 
 The last six columns are empty for a case without a control scheme, and the same on
 every row of a case. The `duty` column before them was removed on 2026-12-02. `control`
