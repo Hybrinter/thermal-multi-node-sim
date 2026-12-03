@@ -60,7 +60,7 @@ def test_s5_negative_power(example: dict[str, Any], new_findings: Mutate, get_no
 def test_s5_infinite_power() -> None:
     """1e999 parses to infinity: S5 at that side (fmt cannot write it, so the text is
     loaded as written)."""
-    raw = json.loads(format_text((_worksite_text())))
+    raw = json.loads(format_text(_worksite_text()))
     tray = next(n for n in raw["nodes"] if n["id"] == "tray")
     tray["power_w"] = {"high": 0.0, "low": 0.0, "tag": "ASSUMED"}
     text = format_json(raw).replace('"high": 0.0, "low": 0.0', '"high": 1e999, "low": 0.0')
