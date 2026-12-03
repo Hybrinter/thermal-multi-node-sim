@@ -549,6 +549,8 @@ def apply(graph: dict, pad: str = "nom", shield: str = "cad", lock_joint: str = 
                  "plate_y3x3"):
         if need not in ids:
             raise ValueError(f"node '{need}' is not in the graph")
+    if "a5_lock_flange" in ids:
+        raise ValueError("assembly 5 is already in the graph")
     if "a2_70" not in graph["materials"]:
         raise ValueError("material 'a2_70' of assembly 1 is not in the graph")
 
