@@ -2,10 +2,14 @@
 run.json and the tool hash."""
 
 import dataclasses
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
+from tcs.cases import run_record
 from tcs.cases.assemble import Assembler, EnvSetup
 from tcs.cases.envload import ViewStore
 from tcs.cases.outputs import InputFiles
@@ -94,6 +98,7 @@ def test_run_json_layout(tmp_path: Path) -> None:
     """Keys in order, hashes of the seven configs, seconds of each phase, counts."""
     for name in ("g.json", "c.json", "s.json", "e.json"):
         (tmp_path / name).write_text(name, encoding="utf-8")
+    (tmp_path / "g.json").write_bytes(b'{"g": 1}\r\n')  # hashed with \r\n read as \n
     files = InputFiles(tmp_path / "g.json", tmp_path / "s.json", tmp_path / "c.json",
                        (("on", tmp_path / "e.json"),), DEFAULT_CONFIG_DIR)  # fmt: skip
     seconds = Seconds(4.0, 1.0, 2.0, 0.5)
@@ -113,7 +118,12 @@ def test_run_json_layout(tmp_path: Path) -> None:
     assert traced["kernels"] == {"solve": "numpy", "trace": "compiled"}
     no_charts = run_json(dataclasses.replace(src, charts_drawn=False), {}, found)
     assert no_charts["charts_drawn"] is False and list(no_charts) == list(data)
-    assert data["graph"] == {"name": "g", "file": "g.json", "sha256": data["graph"]["sha256"]}  # type: ignore[index]
+    graph_sha = hashlib.sha256(b'{"g": 1}\n').hexdigest()
+    assert data["graph"] == {"name": "g", "file": "g.json", "sha256": graph_sha}
+    cases_sha = hashlib.sha256(b"c.json").hexdigest()
+    assert data["cases"] == {"name": "c", "file": "c.json", "sha256": cases_sha}
+    env_sha = hashlib.sha256(b"e.json").hexdigest()
+    assert data["environments"] == {"on": {"file": "e.json", "sha256": env_sha}}
     configs = data["configs"]
     assert isinstance(configs, dict) and list(configs["files"]) == list(CONFIG_FILES)
     assert data["seconds"] == {"total": 4.0, "trace": 1.0, "solve": 2.0, "report": 0.5}
@@ -125,7 +135,26 @@ def test_run_json_layout(tmp_path: Path) -> None:
     assert text.endswith("}\n") and json.loads(text) == data
 
 
-def test_tool_hash_is_stable() -> None:
-    """The tool hash is 64 hex characters and the same twice."""
+def test_tool_hash_is_stable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tool hash is 64 hex characters and the same twice; on a small copied tree it is
+    the documented digest (each ``tcs/**/*.py`` in sorted order: relative path, then the
+    bytes with ``\r\n`` read as ``\n``), and it follows the content and names of the
+    sources only."""
     first = tool_sha256()
     assert len(first) == 64 and first == tool_sha256()
+    src = tmp_path / "tcs"
+    (src / "sub").mkdir(parents=True)
+    (src / "b.py").write_bytes(b"x = 1\r\n")
+    (src / "sub" / "a.py").write_bytes(b"y = 2\n")
+    (src / "notes.txt").write_bytes(b"not a source")
+    monkeypatch.setattr(run_record, "TOOL_ROOT", tmp_path)
+    expected = hashlib.sha256(b"b.py" + b"x = 1\n" + b"sub/a.py" + b"y = 2\n").hexdigest()
+    assert tool_sha256() == expected
+    (src / "b.py").write_bytes(b"x = 1\n")
+    (src / "notes.txt").write_bytes(b"changed")
+    assert tool_sha256() == expected
+    (src / "sub" / "a.py").write_bytes(b"y = 3\n")
+    changed = tool_sha256()
+    assert changed != expected
+    (src / "sub" / "a.py").rename(src / "sub" / "c.py")
+    assert tool_sha256() not in (expected, changed)

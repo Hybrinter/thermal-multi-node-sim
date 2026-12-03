@@ -8,6 +8,7 @@ per run and the solve kernel in run.json."""
 import contextlib
 import csv
 import dataclasses
+import hashlib
 import io
 import json
 import os
@@ -185,17 +186,29 @@ def test_summary_and_margins(base: Base) -> None:
     assert any(line.startswith("bench,survival,a,") for line in margins)
 
 
+def _sha256(path: Path) -> str:
+    """SHA-256 of a file's bytes with ``\\r\\n`` read as ``\\n`` (the run.json definition)."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def test_run_json(base: Base) -> None:
     """run.json: schema, hashes, seven config hashes, seconds, cases, load totals."""
     data = json.loads((base.run_dir / "run.json").read_text("utf-8"))
     assert data["schema"] == "tcs-run/3"
-    assert data["graph"]["name"] == "chain" and len(data["graph"]["sha256"]) == 64
-    assert data["cases"] == {
-        "name": NAME, "file": f"{NAME}.json", "sha256": data["cases"]["sha256"],
+    assert data["graph"] == {
+        "name": "chain", "file": base.bench.graph.name, "sha256": _sha256(base.bench.graph),
     }  # fmt: skip
-    assert set(data["environments"]) == {"bench"}
+    assert data["cases"] == {
+        "name": NAME, "file": f"{NAME}.json", "sha256": _sha256(base.cases),
+    }  # fmt: skip
+    assert data["study"] == {"file": base.bench.study.name, "sha256": _sha256(base.bench.study)}
+    env = base.bench.root / "environments" / "bench.json"
+    assert data["environments"] == {"bench": {"file": "bench.json", "sha256": _sha256(env)}}
     assert list(data["configs"]["files"]) == list(CONFIG_FILES)
-    assert all(len(v) == 64 for v in data["configs"]["files"].values())
+    assert data["configs"]["files"] == {
+        name: _sha256(base.bench.configs / name) for name in CONFIG_FILES
+    }  # fmt: skip
+    # tool_sha256 is checked by length only: an independent value would copy its formula
     assert set(data["seconds"]) == {"total", "trace", "solve", "report"}
     assert data["seconds"]["total"] >= data["seconds"]["solve"] > 0.0
     assert data["charts_drawn"] is True
@@ -222,6 +235,7 @@ def test_findings_md(base: Base) -> None:
     """findings.md is written; with no case finding it says so."""
     text = (base.run_dir / "findings.md").read_text("utf-8")
     assert text.startswith("# Findings of the cases: chain / bench_cases")
+    assert text == "# Findings of the cases: chain / bench_cases\n\nNo findings.\n"
 
 
 class _Pools:
@@ -691,6 +705,10 @@ from tcs.cases.assemble import EnvSetup
 from tcs.cases.run_cmd import RunRequest, execute_run
 
 a = json.loads(sys.argv[1])
+if a["go"]:
+    go, end = Path(a["go"]), time.monotonic() + 300.0
+    while not go.exists() and time.monotonic() < end:
+        time.sleep(0.002)
 
 def charts(run_dir):
     barrier = Path(a["barrier"])
@@ -710,13 +728,14 @@ sys.exit(execute_run(req))
 """
 
 
-def _racer(base: Base, out: Path, barrier: Path) -> subprocess.Popen[str]:
-    """Start one run of the base case file in a new process."""
+def _racer(base: Base, out: Path, barrier: Path, go: Path | None = None) -> subprocess.Popen[str]:
+    """Start one run of the base case file in a new process; with ``go`` the process
+    imports, then waits until that file exists before it starts the run."""
     bench = base.bench
     spec = {
         "graph": str(bench.graph), "cases": str(base.cases), "study": str(bench.study),
         "configs": str(bench.configs), "out": str(out), "cache": str(bench.root / "cache"),
-        "root": str(bench.root), "barrier": str(barrier),
+        "root": str(bench.root), "barrier": str(barrier), "go": str(go) if go else "",
     }  # fmt: skip
     return subprocess.Popen(
         [sys.executable, "-c", _RACER, json.dumps(spec)],
@@ -724,21 +743,27 @@ def _racer(base: Base, out: Path, barrier: Path) -> subprocess.Popen[str]:
     )  # fmt: skip
 
 
-@pytest.mark.parametrize("round_", ["together", "held_1", "held_2"])
+@pytest.mark.parametrize("round_", ["together", "held"])
 def test_two_runs_of_one_target(base: Base, tmp_path: Path, round_: str) -> None:
     """Two processes run the same case file into the same folder: started together, or the
-    second started while the first holds its written temporary folder (so the second
-    cleans leftovers then); both wait for each other before the swap. Both end with exit
-    code 0 and the folder afterwards is one complete run with nothing left beside it."""
+    second run started while the first holds its written temporary folder (so the second
+    cleans leftovers then; its process is launched early and released then, so that its
+    interpreter start overlaps the first run); both wait for each other before the swap.
+    Both end with exit code 0 and the folder afterwards is one complete run with nothing
+    left beside it."""
     out = tmp_path / "runs"
     barrier = tmp_path / "barrier"
     barrier.mkdir()
     first = _racer(base, out, barrier)
-    if round_.startswith("held"):
+    if round_ == "held":
+        go = tmp_path / "go"
+        second = _racer(base, out, barrier, go)
         end = time.monotonic() + 300.0
         while not any(barrier.iterdir()) and first.poll() is None and time.monotonic() < end:
             time.sleep(0.01)
-    second = _racer(base, out, barrier)
+        go.touch()
+    else:
+        second = _racer(base, out, barrier)
     texts = [p.communicate(timeout=600)[0] for p in (first, second)]
     codes = [first.returncode, second.returncode]
     assert codes == [0, 0], "\n".join(texts)

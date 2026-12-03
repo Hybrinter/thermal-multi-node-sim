@@ -155,9 +155,7 @@ def test_off_mode_is_allowed(cases_raw: dict[str, Any], check_cases: CaseCheck) 
 def test_s4_like_missing(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
     """like to a case that does not exist is S4."""
     _case(cases_raw, "of_power_loss")["like"] = "of_nothing"
-    found = _found(check_cases(cases_raw))
-    assert ("S4", "cases[of_power_loss].like") in found
-    assert {rule for rule, _ in found} == {"S4"}
+    assert _found(check_cases(cases_raw)) == [("S4", "cases[of_power_loss].like")]
 
 
 @pytest.mark.parametrize("target", ["of_imaging_settle", "of_hot_bound", "of_cold_bound_off"])
@@ -166,9 +164,7 @@ def test_s4_like_not_an_orbit(
 ) -> None:
     """like to a transient or a bound is S4."""
     _case(cases_raw, "of_power_loss")["like"] = target
-    found = _found(check_cases(cases_raw))
-    assert ("S4", "cases[of_power_loss].like") in found
-    assert {rule for rule, _ in found} == {"S4"}
+    assert _found(check_cases(cases_raw)) == [("S4", "cases[of_power_loss].like")]
 
 
 def test_s4_end_of_other_environment(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:

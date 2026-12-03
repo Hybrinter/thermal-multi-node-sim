@@ -48,7 +48,12 @@ def _equal(a: GeometryResult, b: GeometryResult) -> bool:
 
 
 def test_one_and_four_threads_are_equal(kernel: str) -> None:
-    """1 and 4 threads give equal arrays, equal to the rows of each job in this thread."""
+    """1 and 4 threads give equal arrays, equal to the rows of each job in this thread.
+
+    Under the compiled kernels 4 workers run the rows on a pool; under numpy both calls
+    run the same serial loop (no pool, asserted by ``test_no_pool_for_one_worker_or_numpy``),
+    so the numpy instance checks the serial path against the reference rows only.
+    """
     jobs = _jobs()
     one = compute_jobs(jobs, 1)
     four = compute_jobs(jobs, 4)

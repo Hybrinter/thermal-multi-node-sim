@@ -4,8 +4,9 @@ The browser check (``test_browser_real_example``) resolves the installed example
 reduced trace (2000 rays per surface, 200 map directions, 36 sample points), writes the
 full page and a heat-flow variant with synthetic flows, and drives both in Chromium
 through ``view_browser_check.js``. It is skipped when Node or its Playwright package is
-not available. Screenshots go to the folder named by ``TCS_VIEW_SHOTS`` or to the test's
-temporary folder.
+not available. The traced geometry is cached in the test's temporary folder, not in the
+repository's ``.cache``. Screenshots are written only when ``TCS_VIEW_SHOTS`` names a
+folder (into it).
 """
 
 import json
@@ -367,9 +368,9 @@ def test_render_rejects_nan() -> None:
         render_view_html({"x": float("nan")})
 
 
-def build_example(out_dir: Path, configs: Configs) -> tuple[Path, Path]:
-    """Resolve the installed example (reduced trace); write its page and a heat-flow page
-    with heatflow_page.write_flow_files."""
+def build_example(out_dir: Path, configs: Configs, cache_dir: Path) -> tuple[Path, Path]:
+    """Resolve the installed example (reduced trace, geometry cached in cache_dir); write its
+    page and a heat-flow page with heatflow_page.write_flow_files."""
     inputs = example_inputs()
     graph, study = inputs.graph, inputs.study
     assert graph is not None and study is not None
@@ -386,10 +387,10 @@ def build_example(out_dir: Path, configs: Configs) -> tuple[Path, Path]:
             placed = place(graph, env, pose)
             surfaces = placed.kernel()
             key = geometry_key(surfaces, settings)
-            geo = load_geometry(key, tuple(s.id for s in surfaces), ROOT / ".cache")
+            geo = load_geometry(key, tuple(s.id for s in surfaces), cache_dir)
             if geo is None:
                 geo = geometry_of(surfaces, settings)
-                save_geometry(geo, ROOT / ".cache")
+                save_geometry(geo, cache_dir)
             traced.append((placed, geo))
         findings += traced_checks(env, traced, configs.checks.max_back_hit, tol, tol)
         for placed, geo in traced:
@@ -443,18 +444,28 @@ def _node_ready() -> bool:
     return probe.returncode == 0
 
 
-@pytest.mark.skipif(not _node_ready(), reason="Node.js with Playwright is not available")
-def test_browser_real_example(tmp_path: Path, reduced_configs: Configs) -> None:
+@pytest.fixture
+def node_with_playwright() -> str:
+    """Path of Node; skips the test (at setup, not at collection) without Node or Playwright."""
+    if not _node_ready():
+        pytest.skip("Node.js with Playwright is not available")
+    node = shutil.which("node")
+    assert node is not None
+    return node
+
+
+def test_browser_real_example(
+    tmp_path: Path, reduced_configs: Configs, node_with_playwright: str
+) -> None:
     """The real example page runs in Chromium without errors and every control works."""
-    page, flows = build_example(tmp_path / "baseline", reduced_configs)
+    page, flows = build_example(tmp_path / "baseline", reduced_configs, tmp_path / "cache")
     for path in (page, flows):
         assert_no_coating(path.read_text(encoding="utf-8"))
     assert page.stat().st_size < 2_000_000
-    shots = Path(os.environ.get("TCS_VIEW_SHOTS", str(tmp_path / "shots")))
-    node = shutil.which("node")
-    assert node is not None
+    shots = os.environ.get("TCS_VIEW_SHOTS", "")
+    node = node_with_playwright
     run = subprocess.run(
-        [node, str(SCRIPT), str(page), str(flows), str(shots)],
+        [node, str(SCRIPT), str(page), str(flows), shots],
         capture_output=True, text=True, timeout=300, cwd=str(tmp_path),
     )  # fmt: skip
     assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-4000:]

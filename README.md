@@ -54,7 +54,7 @@ repeating-orbit peaks.
 
 Setup: install [uv](https://docs.astral.sh/uv/), then run `uv sync` in the repository
 root. It installs Python 3.14 (`.python-version`), the tool's dependencies and the dev
-tools (pytest, ruff, mypy) into `.venv`.
+tools (pytest, pytest-xdist, ruff, mypy) into `.venv`.
 
 Run every command from the repository root. In PowerShell, write the same commands on
 one line.
@@ -144,6 +144,9 @@ uv run ruff format --check tcs tests thermal.py
 uv run mypy tcs thermal.py
 uv run pytest -q
 ```
+
+The tests run in parallel on 4 processes (`pytest.ini`); `uv run pytest -q -n 0` runs
+them in one process, for debugging with `--pdb` or `-s`.
 
 ## Inputs
 

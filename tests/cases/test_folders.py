@@ -88,7 +88,7 @@ def test_swap_failure_keeps_the_old_folder(tmp_path: Path, monkeypatch: pytest.M
 
     monkeypatch.setattr(Path, "rename", locked)
     with pytest.raises(SwapError, match="unchanged"):
-        swap_in(new, target)
+        swap_in(new, target, wait_s=0.1)
     assert (target / "old.txt").read_text("utf-8") == "old" and new.is_dir()
 
 

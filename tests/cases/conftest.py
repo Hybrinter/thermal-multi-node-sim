@@ -221,6 +221,18 @@ def plate_setup(plate: Bench, configs: Configs) -> EnvSetup:
     return setup_of(plate, configs)
 
 
+def write_chain_setup(folder: Path, configs: Configs) -> EnvSetup:
+    """Write the chain bench to a folder and return its EnvSetup."""
+    return setup_of(write_bench(folder, copy.deepcopy(CHAIN_GRAPH), copy.deepcopy(CHAIN_ENV),
+                                study_dict()), configs)  # fmt: skip
+
+
+@pytest.fixture(scope="session")
+def chain_setup_writer() -> Callable[[Path, Configs], EnvSetup]:
+    """``write_chain_setup(folder, configs)`` (for module-scoped fixtures)."""
+    return write_chain_setup
+
+
 @pytest.fixture
 def make_point() -> Callable[..., Point]:
     """The bench point builder ``point_of(setup, beta, schedule, flux, life)``."""

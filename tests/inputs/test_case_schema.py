@@ -78,7 +78,7 @@ def test_orientation_not_perpendicular() -> None:
 
 def test_orientation_of_out_of_range() -> None:
     """An index outside 0 to 23 raises."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="use 0 to 23"):
         orientation_of(24)
 
 
@@ -139,5 +139,5 @@ def test_state_file_path() -> None:
     absolute = Start(StartKind.STATE_FILE, None, "/data/end.json", c_to_k(0.0), None)
     assert state_file_path(case_file, relative) == Path("/work/cases/states/end.json")
     assert state_file_path(case_file, absolute) == Path("/data/end.json")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="no state_file"):
         state_file_path(case_file, Start(StartKind.UNIFORM, 293.15, None, None, None))

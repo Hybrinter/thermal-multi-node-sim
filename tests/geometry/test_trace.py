@@ -211,11 +211,17 @@ def test_convex_body_sees_only_escaped(kernel: str) -> None:
     assert np.array_equal(r.final, expect) and np.array_equal(r.raw, expect)
 
 
-def test_deterministic_and_chunk_independent(kernel: str) -> None:
-    """Same seed gives the same bytes; the chunk size does not matter."""
+def test_deterministic_and_chunk_independent(kernel: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Same seed gives the same bytes; the chunk size does not matter.
+
+    The numpy rows split the casting by ``chunk_rays``; the compiled rows never read it and
+    split by ``_BLOCK`` instead, so run c changes both (each kernel reads one of them).
+    """
     a = trace_of(_box(inward=True), TraceSettings(7_000, 5, chunk_rays=8192))
     b = trace_of(_box(inward=True), TraceSettings(7_000, 5, chunk_rays=8192))
-    c = trace_of(_box(inward=True), TraceSettings(7_000, 5, chunk_rays=999))
+    with monkeypatch.context() as patch:
+        patch.setattr(trace_mod, "_BLOCK", 999)
+        c = trace_of(_box(inward=True), TraceSettings(7_000, 5, chunk_rays=999))
     d = trace_of(_box(inward=True), TraceSettings(7_000, 6))
     assert a.raw.tobytes() == b.raw.tobytes() and a.final.tobytes() == b.final.tobytes()
     assert np.array_equal(a.raw, c.raw) and np.array_equal(a.final, c.final)
@@ -279,6 +285,9 @@ def test_weighted_closure_moves_small_plate_less(kernel: str) -> None:
     With x = A_s F_s and y = A_l F_l the weighted move is |y - x| / (A_s + A_l) and the
     plain one |y - x| / (2 A_s): their ratio 2 A_s / (A_s + A_l) = 0.145 is fixed by the
     areas. The weighted move is also bounded by 5 standard errors of |y - x| / (A_s + A_l).
+    The final matrix is the documented closure written out for this open pair: G = (F_sl +
+    F_ls) / (1 / A_s + 1 / A_l), F_sl = G / A_s, F_ls = G / A_l, escaped = 1 - the rest;
+    on those hand-computed numbers the small factor moves less than under a plain mean.
     """
     small = Surface("small", _rect([0.36, 0.36, 0.0], [0.28, 0, 0], [0, 0.28, 0]))
     large = Surface("large", _rect([0, 0, 0.3], [0, 1, 0], [1, 0, 0]))
@@ -297,6 +306,13 @@ def test_weighted_closure_moves_small_plate_less(kernel: str) -> None:
     assert move_weighted < move_plain / 3.0
     assert move_weighted < 5.0 * math.sqrt(var_x + var_y) / areas.sum()
     assert math.isclose(areas[0] * r.final[0, 1], areas[1] * r.final[1, 0], rel_tol=1e-12)
+    assert math.isclose(areas[0], 0.28**2) and math.isclose(areas[1], 1.0)
+    assert raw[0, 0] == raw[1, 1] == 0.0 and raw[0, 2] > 0.0 and raw[1, 2] > 0.0
+    g = (raw[0, 1] + raw[1, 0]) / (1.0 / 0.28**2 + 1.0)
+    expected = np.array([[0.0, g / 0.28**2, 1.0 - g / 0.28**2], [g, 0.0, 1.0 - g]])
+    np.testing.assert_allclose(r.final, expected, rtol=1e-12, atol=1e-15)
+    plain_small = 0.5 * (0.28**2 * raw[0, 1] + raw[1, 0]) / 0.28**2
+    assert abs(expected[0, 1] - raw[0, 1]) < abs(plain_small - raw[0, 1]) / 3.0
 
 
 def _old_trace(surfaces: tuple[Surface, ...], settings: TraceSettings) -> TraceResult:
@@ -415,17 +431,23 @@ def test_compiled_rows_equal_numpy_rows() -> None:
 
 @pytest.mark.skipif(not accel.numba_available(), reason="Numba is not available")
 def test_compiled_rows_in_many_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Rows drawn and cast in many small blocks equal the numpy rows."""
+    """Rows drawn and cast in many small blocks equal the numpy rows.
+
+    12,001 = 12 * 997 + 37 rays end on a short block; 11,965 = 12 * 997 + 1 on a single
+    row, which ``_blocks`` merges into the block before it.
+    """
     monkeypatch.setattr(trace_mod, "_BLOCK", 997)
-    settings = TraceSettings(rays_per_surface=12_001, seed=9)
-    for name, surfs in ray_scenes.all_scenes()[:5]:
-        plan = prepare_trace(surfs, settings)
-        for i in range(len(surfs)):
-            a, b = trace_row_numpy(plan, i), trace_row_compiled(plan, i)
-            assert np.array_equal(a.counts, b.counts) and np.array_equal(a.backs, b.backs), (
-                name,
-                i,
-            )
+    for rays in (12_001, 11_965):
+        settings = TraceSettings(rays_per_surface=rays, seed=9)
+        for name, surfs in ray_scenes.all_scenes()[:5]:
+            plan = prepare_trace(surfs, settings)
+            for i in range(len(surfs)):
+                a, b = trace_row_numpy(plan, i), trace_row_compiled(plan, i)
+                assert np.array_equal(a.counts, b.counts) and np.array_equal(a.backs, b.backs), (
+                    rays,
+                    name,
+                    i,
+                )
 
 
 @pytest.mark.parametrize("block", [5, 64, 997, 65536])

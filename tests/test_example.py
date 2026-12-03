@@ -5,12 +5,14 @@ installed graph, environments, study and case file. To stay cheap every command 
 copy of ``configs/`` with 5,000 rays per surface, 300 visibility directions and 144
 visibility points per surface, ``--no-cache`` (nothing is written to ``.cache/``) and a
 temporary ``--out`` folder. One ``run`` of the whole case file is shared by the tests of
-the run folder. Only results that do not depend on Monte Carlo noise are compared with
-fixed values.
+the run folder; ``plot`` redraws the charts of a copy of it, so the shared folder keeps
+the charts ``run`` drew. One ``fmt --check`` checks every installed file. Only results
+that do not depend on Monte Carlo noise are compared with fixed values.
 """
 
 import csv
 import json
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -42,6 +44,7 @@ CHECK_PAIRS = {
     ("worksite", "stowed"),
 }
 OLD_LAYOUT = ("bol", "eol", "tables", "states")
+FMT_PATHS = (GRAPH, STUDY, CASES, *ENVIRONMENTS, *CONFIG_FILES)
 REMOVED_OPTIONS = (["--quick"], ["--steady"], ["--only", "x"], ["--life", "bol"])
 
 Row = dict[str, str]
@@ -168,12 +171,17 @@ def test_installed_files_load_without_error() -> None:
     assert len(CONFIG_FILES) == 7
 
 
-@pytest.mark.parametrize(
-    "path", [GRAPH, STUDY, CASES, *ENVIRONMENTS, *CONFIG_FILES], ids=lambda p: p.name
-)
-def test_fmt_check_passes(path: Path) -> None:
+@pytest.fixture(scope="module")
+def fmt_check() -> subprocess.CompletedProcess[str]:
+    """One ``fmt --check`` of every installed file (it reports each file on its own line)."""
+    return _thermal(["fmt", *(_rel(p) for p in FMT_PATHS), "--check"])
+
+
+@pytest.mark.parametrize("path", FMT_PATHS, ids=lambda p: p.name)
+def test_fmt_check_passes(path: Path, fmt_check: subprocess.CompletedProcess[str]) -> None:
     """fmt --check finds every installed file canonical."""
-    done = _thermal(["fmt", _rel(path), "--check"])
+    done = fmt_check
+    assert f"{_rel(path)}: canonical" in done.stdout.splitlines(), done.stdout + done.stderr
     assert done.returncode == 0, done.stdout + done.stderr
 
 
@@ -320,14 +328,17 @@ def test_settled_transients_and_energy(summary: list[Row], run_dir: Path) -> Non
     assert max(abs(float(r["energy_imbalance"])) for r in summary) <= limit
 
 
-def test_plot_redraws_the_charts(run_dir: Path) -> None:
-    """plot draws the same set of charts again from the tables."""
-    charts = sorted(run_dir.rglob("*.png"))
+def test_plot_redraws_the_charts(run_dir: Path, tmp_path: Path) -> None:
+    """plot draws the same set of charts again from the tables (of a copy of the run folder)."""
+    copy = tmp_path / "baseline"
+    shutil.copytree(run_dir, copy)
+    charts = sorted(copy.rglob("*.png"))
     for path in charts:
         path.unlink()
-    done = _thermal(["plot", str(run_dir)])
+    assert charts and not any(p.exists() for p in charts)
+    done = _thermal(["plot", str(copy)])
     assert done.returncode == 0, done.stdout + done.stderr
-    assert sorted(run_dir.rglob("*.png")) == charts
+    assert sorted(copy.rglob("*.png")) == charts
 
 
 def test_heatflow_bound_balance(cheap_configs: Path, tmp_path: Path) -> None:
