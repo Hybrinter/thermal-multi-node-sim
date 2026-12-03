@@ -19,6 +19,12 @@ side of the point's flux set, diffusion nodes with their heat capacity), then ``
 (switches mapped to ``ThermalSwitch``), ``mount`` (payload mount node to the environment
 node), the environment's. Radiation: ``exchange.ir_links`` of the finish emittances.
 
+Mount legs: a graph conductor with ``b`` = ``mount`` keeps its place and its own
+conductance, with end b replaced by the environment's ``mount.to``; in an environment
+without a mount it is left out. The one ``mount`` conductor (``mount.node``, the
+environment's ``g_w_per_k``) is built only for a graph without legs.
+``Problem.mount_indices`` holds the conductor indices of the legs, or of ``mount``.
+
 Loads: per band the incident power per surface (flux x net area) times the absorption
 matrix of that band at the point's life (R11), summed into nodes; plus the power of the
 schedule's one mode, the same at every time. The load schedule is periodic with the
@@ -55,7 +61,7 @@ Satisfies: spec 3.1, 3.2, 4.2, 4.3, notes R7, R10, R11, R12, R33.
 """
 
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
 import numpy as np
@@ -139,7 +145,8 @@ class Problem:
         (FloatArray, (N,)): steady loads (with a control scheme: the environment loads
         alone); mode (str | None): the graph mode of the constant power, None with a
         control scheme; beta_deg, altitude_m (float): for the sunlit flag;
-        mount_index (int | None): conductor index of ``mount``; outputs (tuple[int,
+        mount_indices (tuple[int, ...]): conductor indices of the mount (the legs, or
+        the one ``mount`` conductor; empty without a mount); outputs (tuple[int,
         ...]): indices of the nodes written to the tables; e3_error (float): largest
         relative bookkeeping error of the two bands (rule E3); period_s (float): orbit
         period; control (CompiledControl | None): the control scheme of the point, in
@@ -152,7 +159,7 @@ class Problem:
     mode: str | None
     beta_deg: float
     altitude_m: float
-    mount_index: int | None
+    mount_indices: tuple[int, ...]
     outputs: tuple[int, ...]
     e3_error: float
     period_s: float
@@ -253,6 +260,7 @@ class Assembler:
         self.names = node_names(setup.graph, setup.env)
         self.index = {name: i for i, name in enumerate(self.names)}
         self.regions = kernel_regions(setup.env)
+        self.legs = frozenset(c.id for c in setup.graph.conductors if c.is_leg)
         self.finishes = finish_table(setup.graph, setup.env)
         self._exchanges: dict[tuple[str, int | None], Exchange] = {}
         self._absorb: dict[tuple[str, int | None, Life], tuple[Absorption, Absorption]] = {}
@@ -424,11 +432,16 @@ class Assembler:
         nodes.append(Node(SPACE, 0.0, True, study.space_temp_k))
         conductors: list[Conductor] = []
         for c in graph.conductors:
-            if c.in_pose(point.pose):
+            if not c.in_pose(point.pose):
+                continue
+            if not c.is_leg:
                 conductors.append(self._conductor(c, graph))
-        if env.mount is not None and graph.mount is not None:
+            elif env.mount is not None:
+                conductors.append(self._conductor(replace(c, b=env.mount.to), graph))
+        mount_node = None if graph.mount is None else graph.mount.node
+        if env.mount is not None and mount_node is not None and not self.legs:
             conductors.append(
-                Conductor("mount", graph.mount.node, env.mount.to, env.mount.g_w_per_k, None)
+                Conductor("mount", mount_node, env.mount.to, env.mount.g_w_per_k, None)
             )
         for c in env.conductors:
             conductors.append(self._conductor(c, graph))
@@ -562,9 +575,14 @@ class Assembler:
             power,
         )
 
-    def _mount_index(self, network: Network) -> int | None:
-        """Conductor index of ``mount``. Inputs: network. Outputs: int | None."""
-        return next((i for i, c in enumerate(network.conductors) if c.name == "mount"), None)
+    def _mount_indices(self, network: Network) -> tuple[int, ...]:
+        """Conductor indices of the mount: the legs of the graph (those of the point's
+        pose, when the environment has a mount), else the one ``mount`` conductor.
+
+        Inputs: network (Network). Outputs: tuple[int, ...]: empty without a mount.
+        """
+        names = self.legs if self.legs else frozenset({"mount"})
+        return tuple(i for i, c in enumerate(network.conductors) if c.name in names)
 
     def problem(self, point: Point, with_schedule: bool) -> Problem:
         """Solver input of one point with its power schedule.
@@ -587,7 +605,7 @@ class Assembler:
                 mode=None,
                 beta_deg=point.beta_deg,
                 altitude_m=self.setup.study.orbit.altitude_m,
-                mount_index=self._mount_index(network),
+                mount_indices=self._mount_indices(network),
                 outputs=self.outputs,
                 e3_error=e3,
                 period_s=period,
@@ -605,7 +623,7 @@ class Assembler:
             mode=mode,
             beta_deg=point.beta_deg,
             altitude_m=self.setup.study.orbit.altitude_m,
-            mount_index=self._mount_index(network),
+            mount_indices=self._mount_indices(network),
             outputs=self.outputs,
             e3_error=e3,
             period_s=period,
@@ -638,7 +656,7 @@ class Assembler:
             mode=mode,
             beta_deg=point.beta_deg,
             altitude_m=study.orbit.altitude_m,
-            mount_index=self._mount_index(network),
+            mount_indices=self._mount_indices(network),
             outputs=self.outputs,
             e3_error=e3_error,
             period_s=period,

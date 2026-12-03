@@ -6,7 +6,8 @@ Non-obvious behaviour:
       switch states (one result without switches). When it gives none (a switch that
       would chatter, or no convergence), the steady state for the initial switch states
       is returned as the only branch, flagged ``converged=False``.
-    - Each branch carries its E1 imbalance and the mount flow. The imbalance uses
+    - Each branch carries its E1 imbalance and the mount flow (the sum over the mount
+      legs, or the one mount conductor). The imbalance uses
       ``problem.mean_loads_w``: the orbit-mean loads of an orbit problem, the bound loads
       (envelope or Earth infrared plus the mode power) of a bound problem.
 
@@ -23,7 +24,7 @@ from ..settings import SteadyConfig
 from ..solve import solve_steady, solve_steady_branches
 from ..types import FloatArray, SteadyResult
 from .assemble import Problem
-from .energy import link_flows, steady_imbalance
+from .energy import link_flows, mount_flow, steady_imbalance
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -45,10 +46,10 @@ def _branch(problem: Problem, res: SteadyResult) -> SteadyBranch:
     """Branch record of one solver result. Inputs: problem; res. Outputs: SteadyBranch."""
     net = problem.network
     q_mount: float | None = None
-    if problem.mount_index is not None:
+    if problem.mount_indices:
         states = np.array([res.switch_on], dtype=np.bool_).reshape(1, len(res.switch_on))
         q_c, _ = link_flows(net, res.temps_k[None, :], states)
-        q_mount = float(q_c[0, problem.mount_index])
+        q_mount = float(mount_flow(q_c, problem.mount_indices)[0, 0])
     return SteadyBranch(
         temps_k=res.temps_k,
         converged=res.converged and res.self_consistent,

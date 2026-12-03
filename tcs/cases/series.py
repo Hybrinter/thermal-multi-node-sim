@@ -79,7 +79,7 @@ def make_series(problem: Problem, res: TransientResult, cyclic: bool) -> Series:
         imbalance=series_imbalance(net, res.t_s, res.temps_k, loads, q_c, q_r, extra),
         t_mean_k=time_mean(res.t_s, res.temps_k),
         rate_k_per_min=max_rate(res.t_s, res.temps_k),
-        q_mount_w=mount_stats(res.t_s, q_c, problem.mount_index),
+        q_mount_w=mount_stats(res.t_s, q_c, problem.mount_indices),
         mode=res.mode,
         rule=res.rule,
     )
