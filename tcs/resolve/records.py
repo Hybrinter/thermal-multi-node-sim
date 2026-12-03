@@ -3,9 +3,15 @@ placed geometry of each surface (spec 5.9).
 
 Non-obvious behaviour:
     - Node limits are written in deg C (``*_c``) and deg C per minute, as in graph files.
+    - ``at_m`` of a payload node is moved to the site frame like its surfaces (the pose
+      moves of its group, then the placement); a node without it has none.
     - The ``mount`` conductor (payload mount node to the environment node) is listed after
       the graph's conductors and before the environment's; an environment without a
       ``mount`` lists none (adiabatic).
+    - A mount leg (a graph conductor with ``b`` = ``mount``) stays in the graph's order
+      with end b replaced by the environment's ``mount.to`` and ``"mount": true``; in an
+      environment without a mount it is left out. A graph with legs has no ``mount``
+      conductor.
     - Areas are net areas (holes subtracted). The ``totals`` area ``area_m2`` sums the
       payload surfaces; near surfaces do not count.
     - ``temp_c`` of a boundary node is keyed by side (``high``, ``low``), in that order.
@@ -18,7 +24,9 @@ Functions: node_records, conductor_records, totals_record, surface_geometry, sha
 Satisfies: spec 5.9.
 """
 
-from ..geometry.place import PlacedGeometry, SurfaceKind
+from dataclasses import replace
+
+from ..geometry.place import PlacedGeometry, SurfaceKind, site_point
 from ..geometry.shapes import CylinderSide, ShapeKind, Surface, surface_area
 from ..geometry.shapes import Shape as KernelShape
 from ..inputs.derive import (
@@ -78,6 +86,7 @@ def node_records(graph: Graph, env: Environment, placed: PlacedGeometry) -> list
     out: list[ResolvedNode] = []
     for n in graph.nodes:
         power = {mode: w for row in graph.power if row.node == n.id for mode, w in row.w.items()}
+        at = None if n.at_m is None else site_point(graph, env, placed.pose, n.id, n.at_m)
         out.append(
             ResolvedNode(
                 id=n.id,
@@ -91,6 +100,7 @@ def node_records(graph: Graph, env: Environment, placed: PlacedGeometry) -> list
                 power_w=power,
                 limits=_limits(n.limits),
                 temp_c={},
+                at_m=at,
             )
         )
     for e in env.nodes:
@@ -142,12 +152,20 @@ def conductor_records(graph: Graph, env: Environment, pose: str) -> list[Resolve
         does not name this pose.
     Outputs: list[ResolvedConductor].
     """
-    out = [_conductor(c, graph.materials) for c in graph.conductors if c.in_pose(pose)]
-    if env.mount is not None and graph.mount is not None:
+    out: list[ResolvedConductor] = []
+    for c in graph.conductors:
+        if not c.in_pose(pose):
+            continue
+        if not c.is_leg:
+            out.append(_conductor(c, graph.materials))
+        elif env.mount is not None:
+            leg = _conductor(replace(c, b=env.mount.to), graph.materials)
+            out.append(replace(leg, mount=True))
+    has_legs = any(c.is_leg for c in graph.conductors)
+    mount_node = None if graph.mount is None else graph.mount.node
+    if env.mount is not None and mount_node is not None and not has_legs:
         out.append(
-            ResolvedConductor(
-                "mount", graph.mount.node, env.mount.to, env.mount.g_w_per_k, (), None
-            )
+            ResolvedConductor("mount", mount_node, env.mount.to, env.mount.g_w_per_k, (), None)
         )
     out += [_conductor(c, graph.materials) for c in env.conductors]
     return out

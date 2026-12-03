@@ -9,7 +9,10 @@ below, ``totals`` included), ``materials``, ``finishes``, ``poses``, ``power`` (
 ``node``), ``controls`` (by scheme id; the rules by position, ``rules[0].mode``),
 ``mount``, ``nodes`` (without ``mass``, ``limits`` and ``surfaces``),
 ``limits`` (by node), ``mass items``, ``surfaces``, ``conductors`` (without ``parts``),
-``conductor parts``.
+``conductor parts``, then, only when either file has the key, ``fasteners`` (by id) and
+``joints`` (by id; the whole record, so a moved bolt is ``bolts[2].at_m`` and a changed
+part ``head[0].g_w_per_k``). A joint is compared as written: its bolts are not nodes
+here.
 
 Non-obvious behaviour:
     - Mass items and conductor parts have no id. They are named
@@ -61,6 +64,8 @@ _SECTIONS: tuple[str, ...] = (
     "mount",
     "nodes",
     "conductors",
+    "fasteners",
+    "joints",
 )
 _NODE_SUB: tuple[str, ...] = ("mass", "limits", "surfaces")
 
@@ -281,4 +286,20 @@ def compare_records(graph_a: Json, graph_b: Json) -> tuple[Group, ...]:
             _compare_keyed(_sub_items(cond_a, "parts", None), _sub_items(cond_b, "parts", None)),
         ),
     ]
+    if "fasteners" in a or "fasteners" in b:
+        groups.append(
+            Group(
+                "fasteners",
+                _compare_keyed(_of_dict(a.get("fasteners")), _of_dict(b.get("fasteners"))),
+            )
+        )
+    if "joints" in a or "joints" in b:
+        groups.append(
+            Group(
+                "joints",
+                _compare_keyed(
+                    _by_id(as_list(a.get("joints")), "id"), _by_id(as_list(b.get("joints")), "id")
+                ),
+            )
+        )
     return tuple(groups)

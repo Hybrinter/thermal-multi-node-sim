@@ -16,8 +16,10 @@ Records the spec's example does not show (decided here):
       key of the trace used.
     - ``nodes``: payload nodes and environment nodes (``origin``), boundary nodes with
       ``temp_c`` per side (``high``, ``low``), diffusion environment nodes with
-      ``c_j_per_k``.
-    - ``conductors``: a switched conductor has ``switch`` instead of ``g_w_per_k``.
+      ``c_j_per_k``. A payload node with ``at_m`` carries it in the site frame (1e-9 m);
+      the key is left out otherwise.
+    - ``conductors``: a switched conductor has ``switch`` instead of ``g_w_per_k``; a
+      mount leg has ``"mount": true`` (the key is left out otherwise).
     - ``surfaces``: ``origin`` (payload or near), ``sky`` (share of the view per region),
       ``earth_view_clear`` (closed form, no blockage; ``earth_view`` is with visibility
       and regions) and ``geometry`` (the placed shape and holes in the site frame, for the
@@ -77,7 +79,8 @@ class FileRef:
 class ResolvedNode:
     """A node. Fields: id, kind (``diffusion`` | ``boundary``), origin (``payload`` |
     ``environment``) (str); label, group (str | None); mass_kg, c_j_per_k (float | None);
-    area_m2 (float); power_w, limits, temp_c (dict[str, float]).
+    area_m2 (float); power_w, limits, temp_c (dict[str, float]); at_m (tuple[float,
+    float, float] | None): the node's ``at_m`` in the site frame, written only when set.
     """
 
     id: str
@@ -91,12 +94,14 @@ class ResolvedNode:
     power_w: dict[str, float]
     limits: dict[str, float]
     temp_c: dict[str, float]
+    at_m: tuple[float, float, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ResolvedConductor:
     """A conductor. Fields: id, a, b (str); g_w_per_k (float | None): None when switched;
-    parts_w_per_k (tuple[float, ...]); switch (dict[str, JsonValue] | None).
+    parts_w_per_k (tuple[float, ...]); switch (dict[str, JsonValue] | None); mount
+    (bool): a mount leg of the graph (written as ``"mount": true`` only when true).
     """
 
     id: str
@@ -105,6 +110,7 @@ class ResolvedConductor:
     g_w_per_k: float | None
     parts_w_per_k: tuple[float, ...]
     switch: dict[str, JsonValue] | None
+    mount: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,6 +241,8 @@ def _node(n: ResolvedNode) -> dict[str, JsonValue]:
         out["label"] = n.label
     if n.group is not None:
         out["group"] = n.group
+    if n.at_m is not None:
+        out["at_m"] = _vec(n.at_m)
     if n.mass_kg is not None:
         out["mass_kg"] = sig(n.mass_kg)
     if n.c_j_per_k is not None:
@@ -256,6 +264,8 @@ def _conductor(c: ResolvedConductor) -> dict[str, JsonValue]:
         out["parts_w_per_k"] = [sig(v) for v in c.parts_w_per_k]
     if c.switch is not None:
         out["switch"] = c.switch
+    if c.mount:
+        out["mount"] = True
     return out
 
 
