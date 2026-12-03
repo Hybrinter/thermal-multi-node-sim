@@ -8,7 +8,10 @@ hand: with x = T_a - T_s and y = T_b - T_s, ``0.5 (x - y) = 0.1 y`` and ``10 = 0
 y) + 0.15 x`` give y = 10 / 0.28 and x = 1.2 y; the legs carry 0.1 y + 0.15 x = 10 W.
 """
 
+import contextlib
 import copy
+import io
+import json
 from pathlib import Path
 from typing import Any
 
@@ -18,10 +21,13 @@ import pytest
 from tcs.cases.assemble import Assembler, EnvSetup
 from tcs.cases.energy import link_flows
 from tcs.cases.envload import ViewStore
+from tcs.cases.heatflow_cmd import HeatflowRequest, execute_heatflow
 from tcs.cases.repeating import repeating_orbit
+from tcs.cases.run_cmd import RunRequest, execute_run
 from tcs.cases.steady import steady_branches
 from tcs.inputs.load import load_inputs
 from tcs.inputs.validate import validate_all
+from tcs.report.tables import read_summary, summary_path
 from tcs.resolve.records import conductor_records
 from tcs.settings import Configs
 from tcs.types import Finding, Severity
@@ -35,6 +41,8 @@ from tests.cases.conftest import (
     study_dict,
     wave_problem,
     write_bench,
+    write_case_file,
+    write_run_bench,
 )
 
 Y_K = 10.0 / 0.28
@@ -147,7 +155,8 @@ def test_legs_orbit_max_of_the_sum(legs_setup: EnvSetup, configs: Configs) -> No
 
 
 def test_legs_dropped_without_an_environment_mount(tmp_path: Path, configs: Configs) -> None:
-    """An environment without a mount: the legs are left out (adiabatic), q_mount None."""
+    """An environment without a mount: the legs are left out (adiabatic), no mount
+    indices (so q_mount is None; this bench then has no boundary path, so no solve)."""
     setup = setup_of(_bench(tmp_path / "in", legs_graph(), no_mount_env()), configs)
     prob = Assembler(setup, ViewStore()).problem(point_of(setup, 0.0, "on"), False)
     assert [c.name for c in prob.network.conductors] == ["ab"] and prob.mount_indices == ()
@@ -225,3 +234,36 @@ def test_joint_into_the_mount_end_to_end(tmp_path: Path, configs: Configs) -> No
     g_mount = 2.0 / (1.0 / 0.2 + 1.0 / 0.3) + 0.1
     assert br.temps_k[1] == pytest.approx(293.15 + 10.0 / g_mount, abs=1e-6)
     assert br.temps_k[0] == pytest.approx(293.15 + 10.0 / g_mount + 10.0 / 0.5, abs=1e-6)
+
+
+def test_joint_into_the_mount_run_and_heatflow(tmp_path: Path) -> None:
+    """The whole ``run`` (resolve, view page, tables, charts) and ``heatflow`` on the
+    joint bench: exit 0; the resolved file has the legs to the sink with ``"mount":
+    true`` and the bolt nodes with ``at_m``; the summary has q_mount of the bound."""
+    bench = write_run_bench(tmp_path / "tool", joint_graph(), copy.deepcopy(CHAIN_ENV),
+                            study_dict())  # fmt: skip
+    place = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
+    cases = write_case_file(tmp_path / "cases", "legs", [
+        {**place, "id": "hot", "kind": "bound_hot", "mode": "on", "beta_deg": 0.0},
+        {**place, "id": "o", "kind": "orbit", "beta_deg": 0.0, "flux": "bench_low",
+         "control": "day_night", "life": "bol"},
+    ])  # fmt: skip
+    out = tmp_path / "runs"
+    req = RunRequest(bench.graph, cases, bench.study, bench.configs, out, 1, False,
+                     bench.root / "cache", bench.root, True)  # fmt: skip
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        assert execute_run(req) == 0, buffer.getvalue()
+    run_dir = out / "chain" / "legs"
+    hot = [r for r in read_summary(summary_path(run_dir)) if r.case == "hot"]
+    assert hot and hot[0].q_mount_max_w == pytest.approx(10.0, abs=1e-3)
+    (resolved,) = (out / "chain").rglob("resolved/p.json")
+    data = json.loads(resolved.read_text("utf-8"))
+    legs = [(c["id"], c["b"]) for c in data["conductors"] if c.get("mount")]
+    assert legs == [("bd_1_thread", "sink"), ("bd_2_thread", "sink"), ("bd_contact_1", "sink")]
+    assert [n["id"] for n in data["nodes"] if "at_m" in n] == ["bd_1", "bd_2"]
+    assert (out / "chain" / "view.html").is_file()
+    hf = HeatflowRequest(bench.graph, cases, bench.study, "o", None, bench.configs,
+                         tmp_path / "hf", 1, False, bench.root / "cache", bench.root)  # fmt: skip
+    with contextlib.redirect_stdout(buffer):
+        assert execute_heatflow(hf) == 0, buffer.getvalue()
