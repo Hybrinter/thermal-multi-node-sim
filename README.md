@@ -516,6 +516,8 @@ Inputs (every command that loads files):
 | T3 | A diffusion node does not reach space or a boundary node through links that carry heat | ERROR |
 | T4 | Node with no surface (the bolt nodes of a joint: once per joint); node tied to the rest by radiation only | INFO |
 | T5 | The graph has mount legs: the environment's `mount.g_w_per_k` is not used | INFO |
+| T6 | `power_w` on a boundary node of an environment | ERROR |
+| T7 | `near_exchange` on an environment node without surfaces | INFO |
 | J1 | Joint: unknown fastener or node, `a` equal to `b`, `mount` as `a`, empty `head`, `thread`, `contact` or `bolts` | ERROR |
 | J2 | A bolt's `at_m` more than 5 mm outside the bounding box of the surfaces of its node `a` | WARN |
 | J3 | A node or conductor id made from a joint equals a written id | ERROR |
@@ -802,9 +804,11 @@ Physics:
   The Sun and Earth directions use the nearest map direction.
 - Objects farther than about 1 m are treated as directions (view error 0.05 at 1 m,
   0.013 at 4 m). A near surface farther than 5 m gives a warning (rule K4).
-- Near surfaces of an environment only receive. They do not exchange heat with each
-  other. A near surface that another near surface blocks therefore counts that view as
-  escaped. For this reason rule G7 is applied to payload surfaces only.
+- Near surfaces of an environment only receive, unless their node sets
+  `"near_exchange": true` (see `environments/README.md`). Two near surfaces without the
+  flag do not exchange heat with each other. A near surface without the flag that
+  another near surface blocks therefore counts that view as escaped. For this reason
+  rules G5 and G7 are applied to payload surfaces and flagged near surfaces only.
 - Cylinders are the curved surface only, without end caps and without holes. A cylinder
   uses 12 flux facets around its axis; its Sun load is within about -2.3 to +1.2 percent
   of the exact value. With more than 36 visibility points, the points of a facet lie on
@@ -890,7 +894,8 @@ Inputs of the example:
   extremes. Aegis cannot share the station thermal model and gives no carrier
   temperature. The -46 to +50 C in the Aegis reply is a range for the design of the
   experiment, not a carrier temperature; the model does not use it. The schema allows a
-  floating carrier (a `diffusion` node and a conductor) if the values become known.
+  floating carrier (a `diffusion` node and a conductor, with an optional `power_w` and
+  `near_exchange`) if the values become known.
 - The orientations that govern `transfer` and `worksite` are not chosen. The installed
   cases use `{"x": "ram", "z": "nadir"}` (index 0) as a placeholder.
 - The albedo 0.30 of the flux set `low_olr` is a doubtful digit of a scanned table

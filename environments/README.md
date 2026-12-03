@@ -41,13 +41,30 @@ The keys `cases`, `bars` and `heatflow` of earlier versions are unknown keys (S2
   `low`. Both keys are required (S4). The tag of `temp_c` is required.
 - Diffusion (floats): `{"id", "label", "kind": "diffusion", "heat_capacity_j_per_k", tag, "surfaces": [...]}`.
   The tag is required.
-- `label`, `view_xy` (the cell in the graph view, as in a graph file) and `surfaces` are
-  optional.
-- `surfaces` are near surfaces in the site frame, in the shapes of a graph file. No
-  rays of the view-factor trace start on them: their exchange with the payload comes
-  from reciprocity, and the rest of their view goes to space and the sky regions. They
-  receive Sun, albedo and Earth infrared. Near surfaces do not exchange with each other.
+- `power_w` (diffusion nodes only, optional):
+  `{"high": .., "low": .., tag, "src", "note"}`, the heat dissipated in the node in W.
+  The side is chosen as for `temp_c`: a case with a `high` flux set (and a hot bound)
+  takes `high`, a `low` flux set (and a cold bound) takes `low`. Both keys are
+  required (S4), the values are finite and not negative (S5), the tag is required (S6).
+  `power_w` on a boundary node is an error (T6). The power enters every case kind and
+  control scheme mode, the energy balance (E1) and the power columns of the results.
+- `label`, `view_xy` (the cell in the graph view, as in a graph file), `surfaces` and
+  `near_exchange` are optional.
+- `surfaces` are near surfaces in the site frame, in the shapes of a graph file. By
+  default no rays of the view-factor trace start on them: their exchange with the
+  payload comes from reciprocity, and the rest of their view goes to space and the sky
+  regions. They receive Sun, albedo and Earth infrared. Such near surfaces do not
+  exchange with each other.
   `"masked_by": ["mount_footprint"]` cuts the payload footprint out of a plate.
+- `"near_exchange": true` makes the trace start rays on the surfaces of this node, as on
+  payload surfaces. A flagged surface then exchanges with the payload, with space, the
+  sky regions and every other near surface it sees: with another flagged surface by its
+  traced rows, with an unflagged near surface by reciprocity (the traced row of the
+  flagged surface gives the row of the unflagged one). Two unflagged near surfaces still
+  do not exchange. Rules G5 (back hits) and G7 (map against trace) apply to flagged
+  surfaces. The trace takes longer, about in proportion to the number of surfaces that
+  start rays. Without the key, or with `false`, nothing changes (the geometry cache key
+  is the same). The flag on a node without surfaces has no effect (T7, INFO).
 
 ## Sky region
 
