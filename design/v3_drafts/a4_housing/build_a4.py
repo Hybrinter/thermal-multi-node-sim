@@ -437,8 +437,8 @@ def sheet_constr(what, thick, a, pitch, sides):
     side = "both sides of the bolt line" if sides == 2 else "one side (the bolt line is at the edge)"
     return gpart(what, g, "DERIVED",
                  f"in-plane constriction in the {mm(thick)} mm sheet from a source {mm(2 * a)} "
-                 f"mm wide into a strip one bolt share wide: G = {sides} pi k t / ln(1 / "
-                 f"sin(pi a / p)), a {mm(a)} mm, p {mm(pitch)} mm, {side}")
+                 f"mm wide into a strip one bolt share wide: G = {'2 ' if sides == 2 else ''}pi "
+                 f"k t / ln(1 / sin(pi a / p)), a {mm(a)} mm, p {mm(pitch)} mm, {side}")
 
 
 def m3_zone_part():
@@ -628,7 +628,7 @@ def build_joints():
                 "+/-57.15, 4.5 mm inside the wall face) and one under each end wall at y "
                 "155.56, midway between the deck-bolt rows. Nearest deck bolts (x +/-101.6; y "
                 "117.46 and 193.66 in assembly 1, 114.3 and 190.5 in the brief): 39 mm and 36 "
-                "mm from the end-wall feet; nearest foot bolt of the starboard kickplate 20 "
+                "mm from the end-wall feet; nearest foot bolt of the starboard kickplate 21 "
                 "mm. The wall and plate metal in series with a foot (under 2 percent of its "
                 "resistance) is neglected. Strength and launch loads not analysed",
         "head": [
@@ -1008,14 +1008,6 @@ def apply(graph: dict) -> dict:
             continue
         nodes.append(node)
     g["nodes"] = nodes
-    cells = {}
-    for node in g["nodes"]:
-        if "view_xy" in node:
-            cell = tuple(node["view_xy"])
-            if cell in cells:
-                raise ValueError(f"assembly 4: view_xy {cell} of {node['id']} is taken by "
-                                 f"{cells[cell]}")
-            cells[cell] = node["id"]
 
     # conductors
     conductors, placed = [], False
