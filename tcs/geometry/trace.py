@@ -4,6 +4,15 @@ Columns of every matrix here are all surfaces in input order followed by one esc
 column (index S). Rows of receive-only surfaces (near surfaces of an environment) are not
 traced; they follow from reciprocity.
 
+Mixed scenes (``near_exchange``). The functions here see only ``receive_only``; which
+surface is payload or near does not matter. A near surface of a node with
+``near_exchange`` is not receive-only, so it is in the emitting block: its row is traced,
+and its pairs with every other emitting surface (payload or flagged near) are
+symmetrised and closed like payload pairs. A receive-only surface (unflagged near) gets
+its row from reciprocity with every emitting row, flagged near rows included, so the
+exchange between a flagged and an unflagged near surface exists, from the flagged
+surface's rays. Between two receive-only surfaces the factor stays exactly 0.
+
 Classes
 -------
 TraceSettings
