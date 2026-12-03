@@ -1029,10 +1029,11 @@ def test_warm_up_runs_the_kernel(
         g: FloatArray,
         q_max: FloatArray,
         cfg: IntegratorConfig,
+        ctl: solve._StepControl | None = None,
     ) -> int:
         """Count and run the kernel."""
         entered.append(first)
-        return int(real(cn, grid, loads, temps_out, first, hist, g, q_max, cfg))
+        return int(real(cn, grid, loads, temps_out, first, hist, g, q_max, cfg, ctl))
 
     monkeypatch.setattr(solve, "_kernel_steps", counted)
     ran = solve.warm_up(configs.integrator)

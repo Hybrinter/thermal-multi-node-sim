@@ -53,6 +53,17 @@ Non-obvious behavior:
       in Python and the kernel continues after it, with the same BDF2 history as if
       Python had made every step. A network with a switch, or a run without Numba, uses
       the Python steps for the whole grid.
+    - Control. With a ``Controller`` (``tcs.control``) the power mode of every step of
+      the time grid is decided once, before the step, from the temperatures at its start
+      and the sunlit flag at its middle. The power of the mode is added to the loads of
+      the whole step (also in the half steps of a split), and a change of mode makes the
+      step backward Euler. The latches and the last mode carry over between steps and
+      orbits like the switch states, and start cleared. The compiled kernel and the
+      Python steps call the same ``control.decide``. Without a controller none of this
+      runs and the arithmetic is unchanged.
+    - ``solve_cyclic_controlled`` finds the repeating orbit of a controlled problem with
+      a bracket from two starts, because switching puts a floor under the drift that
+      ``solve_cyclic`` extrapolates (see its notes).
     - ``warm_up`` integrates a tiny switch-free network through the compiled kernel, so the
       kernel is compiled (or loaded from the Numba cache) once in the calling process.
       The solve pool calls it before its workers start, so that they load the cached
@@ -61,9 +72,11 @@ Non-obvious behavior:
 Classes:
     OrbitSegment: one orbit (or a last part orbit) of temperatures and switch states.
     OrbitStepper: integrates a periodic schedule one orbit at a time.
+    ControlledOrbit: the repeating orbit of a controlled problem.
 
 Functions:
-    solve_steady, solve_steady_branches, solve_transient, solve_cyclic, warm_up.
+    solve_steady, solve_steady_branches, solve_transient, solve_cyclic,
+    solve_cyclic_controlled, warm_up.
 
 Satisfies: spec 4.4 and 8 (thermal simulation redesign); speed-up spec 8.1 items 1 to 5.
 """
@@ -71,11 +84,12 @@ Satisfies: spec 4.4 and 8 (thermal simulation redesign); speed-up spec 8.1 items
 import itertools
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
 from . import accel
+from .control import NO_RULE, CompiledControl, Controller, decide, empty_control
 from .network import (
     CompiledNetwork,
     breakpoints,
@@ -93,6 +107,7 @@ from .types import (
     BoolArray,
     Conductor,
     FloatArray,
+    IntArray,
     LoadSchedule,
     Network,
     Node,
@@ -105,6 +120,15 @@ _ROUNDOFF_FACTOR = 8.0 * float(np.finfo(np.float64).eps)
 _CYCLE_FLOOR_K = 1.0e-12
 _MAX_BRANCH_SWITCHES = 4
 _GUESS_CEILING_K = 1000.0
+BRACKET_OFFSET_K = 5.0
+"""Kelvin added to the hot start and taken from the cold start of
+``solve_cyclic_controlled``, so that the two starts also differ on a node that no
+power mode reaches."""
+
+
+def _no_latches() -> BoolArray:
+    """Latches of a problem without a control scheme. Outputs: BoolArray (0,)."""
+    return np.zeros(0, dtype=np.bool_)
 
 
 @dataclass(slots=True)
@@ -116,11 +140,72 @@ class _History:
             next step must be backward Euler.
         h_prev (float): length of the last accepted step, s.
         states (tuple[bool, ...]): current switch states.
+        latched (BoolArray (R,)): latch of every control rule; changed in place.
+        mode (int): power mode of the last step, -1 before the first.
+        power (FloatArray | None): power of the mode of the step being made (N,), W,
+            which ``_advance`` adds to the loads of its half steps; None without a
+            control scheme.
     """
 
     temps_prev: FloatArray | None  # np.ndarray[float64, (N,)]
     h_prev: float
     states: tuple[bool, ...]
+    latched: BoolArray = field(default_factory=_no_latches)  # np.ndarray[bool, (R,)]
+    mode: int = -1
+    power: FloatArray | None = None  # np.ndarray[float64, (N,)]
+
+
+@dataclass(slots=True, frozen=True)
+class _StepControl:
+    """The control scheme of one time grid and its output rows.
+
+    Inputs (fields):
+        control (CompiledControl).
+        sunlit (BoolArray (S + 1,)): sunlit flag of the step ending at each row.
+        modes, rules (IntArray (S + 1,)): written by the integration: the mode of the
+            step ending at each row and the rule that commands it; row 0 repeats row 1.
+    """
+
+    control: CompiledControl
+    sunlit: BoolArray  # np.ndarray[bool, (S + 1,)]
+    modes: IntArray  # np.ndarray[int64, (S + 1,)]
+    rules: IntArray  # np.ndarray[int64, (S + 1,)]
+
+
+def _step_control(controller: Controller | None, grid: FloatArray) -> _StepControl | None:
+    """Control of a time grid: the sunlit flag at the middle of every step.
+
+    Inputs: controller (Controller | None); grid (FloatArray (S + 1,)), s.
+    Outputs: _StepControl, or None without a controller.
+    """
+    if controller is None:
+        return None
+    mid = 0.5 * (grid[:-1] + grid[1:])  # np.ndarray[float64, (S,)]
+    sunlit = np.zeros(grid.size, dtype=np.bool_)  # np.ndarray[bool, (S + 1,)]
+    sunlit[1:] = np.asarray(controller.sunlit(mid), dtype=np.bool_)
+    modes = np.zeros(grid.size, dtype=np.int64)  # np.ndarray[int64, (S + 1,)]
+    rules = np.full(grid.size, NO_RULE, dtype=np.int64)  # np.ndarray[int64, (S + 1,)]
+    return _StepControl(controller.control, sunlit, modes, rules)
+
+
+def _decide_step(ctl: _StepControl, temps: FloatArray, hist: _History, i: int) -> None:
+    """Decide the mode of step i in Python and put it into the history and the rows.
+
+    Inputs: ctl (_StepControl); temps (FloatArray (N,)), the state before the step;
+    hist (_History), updated in place; i (int), the row the step ends at.
+    Outputs: None.
+    """
+    c = ctl.control
+    mode, rule = decide(
+        temps, bool(ctl.sunlit[i]), hist.latched, c.rule_start, c.sense_node, c.trip_k,
+        c.reset_k, c.rule_hot, c.rule_when, c.rule_mode, c.default_sunlit, c.default_eclipse,
+    )  # fmt: skip
+    ctl.modes[i] = mode
+    ctl.rules[i] = rule
+    if mode != hist.mode:
+        hist.mode = int(mode)
+        hist.temps_prev = None
+    hist.power = c.mode_power_w[mode]
 
 
 @dataclass(slots=True, frozen=True)
@@ -447,8 +532,9 @@ def _advance(
     loads at t1; depth (int), current split depth; cfg (IntegratorConfig).
     Outputs: FloatArray (N,), temperatures at t1.
     Notes: split sub-steps are backward Euler. Switch states are not updated inside a
-    split; the caller updates them after the whole step. Raises RuntimeError after
-    ``cfg.max_split_depth`` levels of splitting.
+    split; the caller updates them after the whole step. ``loads_new`` already holds the
+    power of the step's mode; the loads of a half step get ``hist.power`` added. Raises
+    RuntimeError after ``cfg.max_split_depth`` levels of splitting.
     """
     h = t1 - t0
     new = _try_step(cn, temps_n, hist, h, loads_new, depth == 0, cfg)
@@ -460,6 +546,8 @@ def _advance(
         raise RuntimeError(f"implicit step did not converge at t = {t1:.6g} s")
     t_mid = 0.5 * (t0 + t1)
     loads_mid = loads_at_times(schedule, np.array([t_mid]))[0]
+    if hist.power is not None:
+        loads_mid = loads_mid + hist.power
     hist.temps_prev = None
     mid = _advance(cn, schedule, temps_n, hist, t0, t_mid, loads_mid, depth + 1, cfg)
     hist.temps_prev = None
@@ -476,17 +564,20 @@ def _integrate(
     start_k: FloatArray,
     hist: _History,
     cfg: IntegratorConfig,
+    ctl: _StepControl | None = None,
 ) -> tuple[FloatArray, BoolArray]:
     """Integrate over a precomputed grid.
 
     Inputs: cn (CompiledNetwork); schedule (LoadSchedule); grid (FloatArray (S + 1,)), s;
     loads (FloatArray (S + 1, N)), loads on the grid; start_k (FloatArray (N,)); hist
-    (_History), updated in place; cfg (IntegratorConfig).
+    (_History), updated in place; cfg (IntegratorConfig); ctl (_StepControl | None): the
+    control scheme of this grid, its ``modes`` and ``rules`` are written.
     Outputs: tuple (temps (FloatArray (S + 1, N)), states (BoolArray (S + 1, K))).
     Notes: switch states are updated after every accepted step; a change forces the next
     step to be backward Euler. A network without switches goes to the compiled kernel
     (``_integrate_compiled``) when ``accel.kernel_name()`` is ``"compiled"``; otherwise,
-    and for every network with a switch, each step is made by ``_advance`` here.
+    and for every network with a switch, each step is made by ``_advance`` here. With a
+    control scheme the mode of a step is decided before it (module notes).
     """
     n_out = grid.size
     k = int(cn.sw_cond.size)
@@ -496,18 +587,31 @@ def _integrate(
     temps_out[0] = temps
     states_out[0] = hist.states
     if k == 0 and accel.kernel_name() == accel.KERNEL_COMPILED:
-        _integrate_compiled(cn, schedule, grid, loads, temps_out, hist, cfg)
+        _integrate_compiled(cn, schedule, grid, loads, temps_out, hist, cfg, ctl)
+        _fill_row_zero(ctl)
         return temps_out, states_out
     for i in range(1, n_out):
         t0, t1 = float(grid[i - 1]), float(grid[i])
-        temps = _advance(cn, schedule, temps, hist, t0, t1, loads[i], 0, cfg)
+        loads_new = loads[i]
+        if ctl is not None:
+            _decide_step(ctl, temps, hist, i)
+            loads_new = loads_new + hist.power
+        temps = _advance(cn, schedule, temps, hist, t0, t1, loads_new, 0, cfg)
         new_states = update_switches_c(cn, temps, hist.states)
         if new_states != hist.states:
             hist.states = new_states
             hist.temps_prev = None
         temps_out[i] = temps
         states_out[i] = hist.states
+    _fill_row_zero(ctl)
     return temps_out, states_out
+
+
+def _fill_row_zero(ctl: _StepControl | None) -> None:
+    """Row 0 of the mode rows repeats row 1. Inputs: ctl. Outputs: None."""
+    if ctl is not None and ctl.modes.size > 1:
+        ctl.modes[0] = ctl.modes[1]
+        ctl.rules[0] = ctl.rules[1]
 
 
 def _kernel_steps(
@@ -520,6 +624,7 @@ def _kernel_steps(
     g: FloatArray,
     q_max: FloatArray,
     cfg: IntegratorConfig,
+    ctl: _StepControl | None = None,
 ) -> int:
     """Run the compiled kernel from step ``first`` and write its history back into hist.
 
@@ -527,9 +632,10 @@ def _kernel_steps(
     (S + 1, N)), W; temps_out (FloatArray (S + 1, N)), row ``first - 1`` holds the
     current state, rows ``first`` onward are written; first (int), >= 1; hist (_History),
     updated in place; g, q_max (FloatArray (L,)) from ``link_conductances``;
-    cfg (IntegratorConfig).
+    cfg (IntegratorConfig); ctl (_StepControl | None): the control scheme of the grid.
     Outputs: int, ``S + 1`` when every step was made, else the index of the step the
-    kernel handed back (its row is not written).
+    kernel handed back (its row is not written; with a control scheme its mode is decided
+    and is in ``ctl.modes`` and ``hist.mode``).
     Notes: needs Numba (imports ``tcs.solve_kernel`` lazily). The kernel takes the switch
     states only through ``g`` and ``q_max``, so tests may call this with the conductances
     of an ON switch; production calls it only for networks without switches. After the
@@ -540,7 +646,14 @@ def _kernel_steps(
     prev = (
         np.zeros(cn.n) if hist.temps_prev is None else np.array(hist.temps_prev, dtype=np.float64)
     )  # np.ndarray[float64, (N,)]
-    stop, has_prev, h_prev = solve_kernel.integrate_steps(
+    if ctl is None:
+        c = empty_control(cn.n)
+        sunlit = np.zeros(grid.size, dtype=np.bool_)  # np.ndarray[bool, (S + 1,)]
+        modes = np.zeros(grid.size, dtype=np.int64)  # np.ndarray[int64, (S + 1,)]
+        rules = np.zeros(grid.size, dtype=np.int64)  # np.ndarray[int64, (S + 1,)]
+    else:
+        c, sunlit, modes, rules = ctl.control, ctl.sunlit, ctl.modes, ctl.rules
+    stop, has_prev, h_prev, mode = solve_kernel.integrate_steps(
         np.ascontiguousarray(grid, dtype=np.float64),
         np.ascontiguousarray(loads, dtype=np.float64),
         temps_out,
@@ -563,9 +676,26 @@ def _kernel_steps(
         float(cfg.max_step_k),
         int(cfg.max_iterations_per_step),
         float(cfg.bdf2_max_step_ratio),
+        ctl is not None,
+        np.ascontiguousarray(c.mode_power_w, dtype=np.float64),
+        sunlit,
+        hist.latched,
+        int(hist.mode),
+        modes,
+        rules,
+        c.rule_start,
+        c.sense_node,
+        c.trip_k,
+        c.reset_k,
+        c.rule_hot,
+        c.rule_when,
+        c.rule_mode,
+        int(c.default_sunlit),
+        int(c.default_eclipse),
     )
     hist.temps_prev = prev if has_prev else None
     hist.h_prev = h_prev
+    hist.mode = int(mode)
     return int(stop)
 
 
@@ -577,31 +707,37 @@ def _integrate_compiled(
     temps_out: FloatArray,
     hist: _History,
     cfg: IntegratorConfig,
+    ctl: _StepControl | None = None,
 ) -> None:
     """Fill temps_out with the compiled kernel, handing failed steps to ``_advance``.
 
     Inputs: cn (CompiledNetwork) without switches; schedule (LoadSchedule); grid
     (FloatArray (S + 1,)), s; loads (FloatArray (S + 1, N)), W; temps_out (FloatArray
     (S + 1, N)), row 0 holds the start, rows 1 onward are written; hist (_History),
-    updated in place; cfg (IntegratorConfig).
+    updated in place; cfg (IntegratorConfig); ctl (_StepControl | None).
     Outputs: None.
     Notes: the kernel runs until a step does not converge, has a singular matrix or a
     non-finite update. That step is made by ``_advance`` (splits and least squares, a
     RuntimeError after ``max_split_depth``), from a copy of the previous row so that
     ``hist.temps_prev`` never aliases the output. The kernel then continues after it with
     the history ``_advance`` left. The result equals the Python path up to the round-off
-    of the linear solve.
+    of the linear solve. With a control scheme the kernel has decided the mode of the
+    handed-back step; ``_advance`` makes the step with the power of that mode.
     """
     g, q_max = link_conductances(cn, ())
     n_out = grid.size
     first = 1
     while first < n_out:
-        stop = _kernel_steps(cn, grid, loads, temps_out, first, hist, g, q_max, cfg)
+        stop = _kernel_steps(cn, grid, loads, temps_out, first, hist, g, q_max, cfg, ctl)
         if stop >= n_out:
             return
         t0, t1 = float(grid[stop - 1]), float(grid[stop])
         temps_n = temps_out[stop - 1].copy()  # np.ndarray[float64, (N,)]
-        temps_out[stop] = _advance(cn, schedule, temps_n, hist, t0, t1, loads[stop], 0, cfg)
+        loads_new = loads[stop]
+        if ctl is not None:
+            hist.power = ctl.control.mode_power_w[ctl.modes[stop]]
+            loads_new = loads_new + hist.power
+        temps_out[stop] = _advance(cn, schedule, temps_n, hist, t0, t1, loads_new, 0, cfg)
         first = stop + 1
 
 
@@ -628,6 +764,21 @@ def _prepare(
     return cn, start
 
 
+def _new_history(cn: CompiledNetwork, dt_s: float, controller: Controller | None) -> _History:
+    """Empty integrator history: no previous step, switches at their initial state,
+    latches cleared.
+
+    Inputs: cn (CompiledNetwork); dt_s (float), s; controller (Controller | None), its
+    control is checked against the network (ValueError when it does not fit).
+    Outputs: _History.
+    """
+    hist = _History(temps_prev=None, h_prev=dt_s, states=cn.sw_initial)
+    if controller is not None:
+        controller.control.check(cn.n)
+        hist.latched = np.zeros(controller.control.n_rules, dtype=np.bool_)
+    return hist
+
+
 def solve_transient(
     net: Network,
     schedule: LoadSchedule,
@@ -635,6 +786,7 @@ def solve_transient(
     t_end_s: float,
     dt_s: float,
     cfg: IntegratorConfig,
+    controller: Controller | None = None,
 ) -> TransientResult:
     """Integrate the network in time from t = 0 to t_end_s.
 
@@ -644,16 +796,21 @@ def solve_transient(
             by the prescribed values.
         t_end_s (float): end time, s. dt_s (float): largest step, s.
         cfg (IntegratorConfig): Newton and BDF2 settings of a time step.
+        controller (Controller | None): a control scheme that adds the power of the mode
+            it chooses to the loads of every step (module notes).
     Outputs: TransientResult with output at every step (t = 0 included),
-    ``converged=True``, ``orbits_run=0``, ``cycle_error_k=0.0``.
+    ``converged=True``, ``orbits_run=0``, ``cycle_error_k=0.0``; ``mode`` and ``rule``
+    are set with a controller.
     Notes: variable-step BDF2 with backward-Euler restarts (see the module notes).
-    Switches start at ``initial_on`` and are updated after each accepted step.
+    Switches start at ``initial_on`` and are updated after each accepted step. Latches
+    start cleared.
     """
     cn, start = _prepare(net, schedule, start_k)
     grid = _time_grid(schedule, t_end_s, dt_s)
     loads = loads_at_times(schedule, grid)
-    hist = _History(temps_prev=None, h_prev=dt_s, states=cn.sw_initial)
-    temps, states = _integrate(cn, schedule, grid, loads, start, hist, cfg)
+    hist = _new_history(cn, dt_s, controller)
+    ctl = _step_control(controller, grid)
+    temps, states = _integrate(cn, schedule, grid, loads, start, hist, cfg, ctl)
     return TransientResult(
         node_names=cn.names,
         t_s=grid,
@@ -662,6 +819,8 @@ def solve_transient(
         converged=True,
         orbits_run=0,
         cycle_error_k=0.0,
+        mode=None if ctl is None else ctl.modes,
+        rule=None if ctl is None else ctl.rules,
     )
 
 
@@ -673,7 +832,9 @@ def warm_up(cfg: IntegratorConfig) -> bool:
         test hook set), in which case nothing is integrated.
     Notes: a three-step transient of one node with a conductor and a radiation link to a
         boundary node: the argument types of the kernel are those of every production
-        call, so no later call compiles again.
+        call, with or without a control scheme, so no later call compiles again. One
+        direct call of ``decide`` follows, because the Python steps (a network with
+        switches) call it outside the kernel.
     """
     if accel.kernel_name() != accel.KERNEL_COMPILED:
         return False
@@ -684,6 +845,12 @@ def warm_up(cfg: IntegratorConfig) -> bool:
     )
     schedule = LoadSchedule(np.array([0.0]), np.array([[1.0, 0.0]]), None)
     solve_transient(net, schedule, np.array([300.0, 290.0]), 30.0, 10.0, cfg)
+    c = empty_control(2)
+    decide(
+        np.array([300.0, 290.0]), True, np.zeros(0, dtype=np.bool_), c.rule_start, c.sense_node,
+        c.trip_k, c.reset_k, c.rule_hot, c.rule_when, c.rule_mode, c.default_sunlit,
+        c.default_eclipse,
+    )  # fmt: skip
     return True
 
 
@@ -695,11 +862,16 @@ class OrbitSegment:
         t_s (FloatArray (S + 1,)): s from the start of this orbit; row 0 is 0.
         temps_k (FloatArray (S + 1, N)): temperatures, K; row 0 is the start state.
         switch_on (BoolArray (S + 1, K)): switch states after each step.
+        mode, rule (IntArray (S + 1,) | None): with a control scheme, the power mode of
+            the step ending at each row and the rule that commands it (-1 for a default
+            mode); row 0 repeats row 1. None without a scheme.
     """
 
     t_s: FloatArray  # np.ndarray[float64, (S + 1,)]
     temps_k: FloatArray  # np.ndarray[float64, (S + 1, N)]
     switch_on: BoolArray  # np.ndarray[bool, (S + 1, K)]
+    mode: IntArray | None = None  # np.ndarray[int64, (S + 1,)]
+    rule: IntArray | None = None  # np.ndarray[int64, (S + 1,)]
 
 
 class OrbitStepper:
@@ -711,12 +883,14 @@ class OrbitStepper:
         start_k (FloatArray (N,)): start temperatures, K; boundary entries are replaced.
         dt_s (float): largest step, s.
         cfg (IntegratorConfig): Newton and BDF2 settings of a time step.
+        controller (Controller | None): a control scheme (module notes of ``tcs.solve``).
     Notes:
         - The period grid and its loads are built once. Every ``step`` uses the same
           grid, so the arithmetic of each orbit is the same as in ``solve_cyclic``.
-        - The BDF2 history (previous state and step) and the switch states carry over
-          from one call to the next, as in one long ``solve_transient``. The history
-          starts empty (backward Euler first) with ``h_prev = dt_s``.
+        - The BDF2 history (previous state and step), the switch states, the latches and
+          the last power mode carry over from one call to the next, as in one long
+          ``solve_transient``. The history starts empty (backward Euler first) with
+          ``h_prev = dt_s`` and cleared latches.
         - ``step_to(t_s)`` with ``t_s`` below the period ends the stepper; any further
           ``step`` or ``step_to`` raises ValueError.
     """
@@ -733,6 +907,7 @@ class OrbitStepper:
         "_temps",
         "_orbits",
         "_finished",
+        "_controller",
     )
 
     def __init__(
@@ -742,6 +917,7 @@ class OrbitStepper:
         start_k: FloatArray,
         dt_s: float,
         cfg: IntegratorConfig,
+        controller: Controller | None = None,
     ) -> None:
         """Validate, compile, and build the period grid and its loads.
 
@@ -757,7 +933,8 @@ class OrbitStepper:
         self._period: float = schedule.period_s
         self._grid = _time_grid(schedule, self._period, dt_s)  # np.ndarray[float64, (S + 1,)]
         self._loads = loads_at_times(schedule, self._grid)  # np.ndarray[float64, (S + 1, N)]
-        self._hist = _History(temps_prev=None, h_prev=dt_s, states=cn.sw_initial)
+        self._hist = _new_history(cn, dt_s, controller)
+        self._controller = controller
         self._temps: FloatArray = start  # np.ndarray[float64, (N,)]
         self._orbits = 0
         self._finished = False
@@ -790,11 +967,18 @@ class OrbitStepper:
         """
         if self._finished:
             raise ValueError("the stepper ended with a part orbit; it cannot go on")
+        ctl = _step_control(self._controller, grid)
         temps, states = _integrate(
-            self._cn, self._schedule, grid, loads, self._temps, self._hist, self._cfg
+            self._cn, self._schedule, grid, loads, self._temps, self._hist, self._cfg, ctl
         )
         self._temps = temps[-1].copy()
-        return OrbitSegment(t_s=grid.copy(), temps_k=temps, switch_on=states)
+        return OrbitSegment(
+            t_s=grid.copy(),
+            temps_k=temps,
+            switch_on=states,
+            mode=None if ctl is None else ctl.modes,
+            rule=None if ctl is None else ctl.rules,
+        )
 
     def step(self) -> OrbitSegment:
         """Integrate one whole period from the current state.
@@ -900,6 +1084,288 @@ def solve_cyclic(
         converged=converged,
         orbits_run=stepper.orbits_done,
         cycle_error_k=drifts[-1],
+    )
+
+
+@dataclass(slots=True, frozen=True)
+class ControlledOrbit:
+    """The repeating orbit of a controlled problem (``solve_cyclic_controlled``).
+
+    Inputs (fields):
+        result (TransientResult): the last orbit of the hot-start run, ``t_s`` from 0 to
+            the period, with ``mode`` and ``rule``; ``converged`` is ``settled``,
+            ``orbits_run`` the orbits of that run, ``cycle_error_k`` its last drift.
+        window_orbits (int): W, the last orbits of each run that the results below are
+            taken over; at least the settle window K, more when the mode shares of single
+            orbits differ.
+        t_max_k, t_min_k (FloatArray (N,)): the largest and the smallest temperature of
+            every node over the last W orbits of both runs, K.
+        share (FloatArray (M,)): time share of every mode, the mean of those orbits.
+        share_min, share_max (FloatArray (M,)): the smallest and the largest share of
+            one orbit among them.
+        switches_per_orbit (float): mode changes per orbit, the mean of those orbits.
+        settled (bool): the stop test was met.
+        gap_k (FloatArray (N,)): the largest remaining difference of the temperature
+            test per node, K (infinite when fewer than 2 K orbits were run).
+        gap_share (float): the remaining difference of the share test.
+        orbit_share (FloatArray (O, M)): share of every mode in every orbit of the
+            hot-start run. orbit_switches (IntArray (O,)): its mode changes per orbit.
+    """
+
+    result: TransientResult
+    window_orbits: int
+    t_max_k: FloatArray  # np.ndarray[float64, (N,)]
+    t_min_k: FloatArray  # np.ndarray[float64, (N,)]
+    share: FloatArray  # np.ndarray[float64, (M,)]
+    share_min: FloatArray  # np.ndarray[float64, (M,)]
+    share_max: FloatArray  # np.ndarray[float64, (M,)]
+    switches_per_orbit: float
+    settled: bool
+    gap_k: FloatArray  # np.ndarray[float64, (N,)]
+    gap_share: float
+    orbit_share: FloatArray  # np.ndarray[float64, (O, M)]
+    orbit_switches: IntArray  # np.ndarray[int64, (O,)]
+
+
+def mode_shares(segment: OrbitSegment, n_modes: int) -> FloatArray:
+    """Time share of every mode in one segment.
+
+    Inputs: segment (OrbitSegment) with ``mode``; n_modes (int).
+    Outputs: FloatArray (M,), the shares add up to 1.
+    Notes: the mode of a step holds over the whole step. Raises ValueError without modes.
+    """
+    if segment.mode is None:
+        raise ValueError("the segment has no modes; it was integrated without a controller")
+    h = np.diff(segment.t_s)  # np.ndarray[float64, (S,)]
+    out: FloatArray = np.bincount(segment.mode[1:], weights=h, minlength=n_modes) / float(
+        segment.t_s[-1] - segment.t_s[0]
+    )
+    return out
+
+
+class _BracketRun:
+    """One of the two runs of ``solve_cyclic_controlled``: a stepper and its orbit records.
+
+    Inputs (constructor): stepper (OrbitStepper) with a controller; n_modes (int).
+    """
+
+    __slots__ = ("stepper", "n_modes", "maxs", "mins", "shares", "switches", "segment", "_last")
+
+    def __init__(self, stepper: OrbitStepper, n_modes: int) -> None:
+        """Store the stepper and empty records. Inputs: see the class. Outputs: None."""
+        self.stepper = stepper
+        self.n_modes = n_modes
+        self.maxs: list[FloatArray] = []
+        self.mins: list[FloatArray] = []
+        self.shares: list[FloatArray] = []
+        self.switches: list[int] = []
+        self.segment: OrbitSegment | None = None
+        self._last: int | None = None
+
+    def step(self) -> None:
+        """Integrate one orbit and record its peaks, mode shares and mode changes.
+
+        Outputs: None.
+        """
+        seg = self.stepper.step()
+        assert seg.mode is not None
+        self.maxs.append(np.max(seg.temps_k, axis=0))
+        self.mins.append(np.min(seg.temps_k, axis=0))
+        self.shares.append(mode_shares(seg, self.n_modes))
+        modes = seg.mode[1:]
+        changes = int(np.count_nonzero(modes[1:] != modes[:-1]))
+        if self._last is not None and int(modes[0]) != self._last:
+            changes += 1
+        self.switches.append(changes)
+        self._last = int(modes[-1])
+        self.segment = seg
+
+    def envelope(self, start: int, stop: int | None) -> tuple[FloatArray, FloatArray]:
+        """Largest and smallest temperature of the orbits ``[start:stop]`` (negative
+        indices).
+
+        Inputs: start (int); stop (int | None). Outputs: tuple (max (N,), min (N,)).
+        """
+        return (
+            np.max(np.array(self.maxs[start:stop]), axis=0),
+            np.min(np.array(self.mins[start:stop]), axis=0),
+        )
+
+
+def _bracket_gap(runs: Sequence[_BracketRun], k: int) -> FloatArray:
+    """The temperature differences the stop test of ``solve_cyclic_controlled`` compares.
+
+    Inputs: runs (the two runs, each with at least 2 k orbits); k (int), window length.
+    Outputs: FloatArray (N,): per node the largest difference of a window peak (largest
+    or smallest temperature) between the two runs and between the last two windows of
+    each run, K.
+    """
+    last = [run.envelope(-k, None) for run in runs]
+    prev = [run.envelope(-2 * k, -k) for run in runs]
+    pairs = [(last[0], last[1]), (last[0], prev[0]), (last[1], prev[1])]
+    gap_k = np.zeros_like(last[0][0])  # np.ndarray[float64, (N,)]
+    for a, b in pairs:
+        gap_k = np.maximum(gap_k, np.maximum(np.abs(a[0] - b[0]), np.abs(a[1] - b[1])))
+    return gap_k
+
+
+def _share_gap(runs: Sequence[_BracketRun], w: int) -> float:
+    """The difference the share test of ``solve_cyclic_controlled`` compares.
+
+    Inputs: runs (the two runs, each with at least w orbits); w (int), the orbits the
+    shares are averaged over.
+    Outputs: float: the larger of (a) the difference of the mean share of a mode over the
+    last w orbits between the two runs and (b) in either run, the spread of the share of
+    a mode from orbit to orbit, divided by w.
+    Notes: (b) is the error of the mean. A latch that runs free of the orbit is cut at a
+    different point of its cycle by every orbit end, so the share of one orbit changes
+    while the pattern is settled; over w orbits the cut parts add up to at most about
+    one dwell, which is the spread of one orbit, so the mean is good to spread / w. A
+    pattern that repeats every orbit has no spread and needs no averaging.
+    """
+    shares = [np.array(run.shares[-w:]) for run in runs]  # each np.ndarray[float64, (w, M)]
+    between = float(np.max(np.abs(shares[0].mean(axis=0) - shares[1].mean(axis=0))))
+    spread = max(float(np.max(np.ptp(s, axis=0))) for s in shares)
+    return max(between, spread / w)
+
+
+def solve_cyclic_controlled(
+    net: Network,
+    schedule: LoadSchedule,
+    controller: Controller,
+    dt_s: float,
+    settle_orbits: int,
+    settle_tol_k: float,
+    settle_share_tol: float,
+    max_orbits: int,
+    steady: SteadyConfig,
+    integrator: IntegratorConfig,
+) -> ControlledOrbit:
+    """Integrate whole periods of a controlled problem until its pattern repeats.
+
+    Inputs:
+        net (Network); schedule (LoadSchedule) with ``period_s`` set: the loads without
+            the power of the modes.
+        controller (Controller): the control scheme.
+        dt_s (float): largest step, s.
+        settle_orbits (int): K, the length of the settle window in orbits, >= 1.
+        settle_tol_k (float): tolerance of the window peaks, K.
+        settle_share_tol (float): tolerance of the mean mode shares.
+        max_orbits (int): largest number of periods of each run, >= 2 K.
+        steady (SteadyConfig): settings of the two start solves.
+        integrator (IntegratorConfig): Newton and BDF2 settings of a time step.
+    Outputs: ControlledOrbit.
+    Notes:
+        - Why not the test of ``solve_cyclic``. Switching moves the end state of an
+          orbit by a small amount that does not contract, so the drift ratio never
+          settles and ``d / (1 - rho)`` is not an estimate. A plain "the peaks repeat"
+          test would pass while a slow node is still far from settled, because its drift
+          per orbit is small.
+        - Bracket. Two runs are integrated side by side. The hot run starts from the
+          steady state of the mean loads plus, on every node, the largest power any mode
+          gives it, raised by ``BRACKET_OFFSET_K``; the cold run from the same with the
+          smallest power, lowered by it. The power the controller applies always lies
+          between the two, so a slow node approaches the pattern from above in one run
+          and from below in the other, and the offset separates the two starts also on a
+          node that no power reaches. A start solve that does not converge is replaced
+          by the node default temperatures.
+        - Temperature test, after at least 2 K orbits: for every node the largest and
+          the smallest temperature over the last K orbits agree to ``settle_tol_k``
+          between the two runs and, in each run, with the K orbits before. It says the
+          thermal state has arrived.
+        - Share test, while the temperature test holds: the mean share of every mode
+          over the last W orbits agrees to ``settle_share_tol`` between the two runs,
+          and the spread of the share from orbit to orbit, divided by W, is within it
+          (``_share_gap``). W starts as K at the first orbit that meets the temperature
+          test and grows by one per orbit; an orbit that fails the temperature test
+          starts it again. So a pattern that repeats every orbit stops at once, and a
+          latch that runs free of the orbit (no eclipse) is averaged over as many orbits
+          as its share needs. The two runs can fall into step, so their agreement alone
+          does not show that the mean is good; the spread term does.
+        - The run stops when both tests hold. The reported peaks are the envelope of the
+          last W orbits of both runs, so they contain what is left of the bracket; the
+          shares are the mean over the same orbits. Without a stop W is K.
+        - Limits. Two runs that end in different patterns never meet the test;
+          ``gap_k`` and ``gap_share`` then show how far apart. A latch cycle that is
+          close to a whole fraction of the period changes its share slowly over many
+          orbits; the spread seen in W orbits is then smaller than the real one and the
+          mean can be off by up to half the real spread. ``share_min`` and
+          ``share_max`` of the hot-start run over all orbits (``orbit_share``) show it.
+        - Latches start cleared in both runs. Raises ValueError without a period or with
+          ``max_orbits`` below 2 K.
+    """
+    if schedule.period_s is None:
+        raise ValueError("solve_cyclic_controlled needs a periodic schedule")
+    k = settle_orbits
+    if k < 1 or max_orbits < 2 * k:
+        raise ValueError("settle_orbits must be at least 1 and max_orbits at least twice it")
+    validate(net)
+    cn0 = compile_network(net)
+    control = controller.control
+    control.check(cn0.n)
+    base = steady_loads(schedule)  # np.ndarray[float64, (N,)]
+    extremes = (
+        (BRACKET_OFFSET_K, np.max(control.mode_power_w, axis=0)),
+        (-BRACKET_OFFSET_K, np.min(control.mode_power_w, axis=0)),
+    )
+    runs: list[_BracketRun] = []
+    for offset, power in extremes:
+        first = _steady_compiled(cn0, base + power, cn0.sw_initial, None, steady)
+        start = np.array(first.temps_k if first.converged else cn0.node_temp_k, dtype=np.float64)
+        start[cn0.free_idx] = start[cn0.free_idx] + offset
+        stepper = OrbitStepper(net, schedule, start, dt_s, integrator, controller)
+        runs.append(_BracketRun(stepper, control.n_modes))
+    settled = False
+    gap_k = np.full(cn0.n, math.inf)  # np.ndarray[float64, (N,)]
+    gap_share = math.inf
+    w = k
+    held = 0  # orbits in a row that met the temperature test
+    while True:
+        for run in runs:
+            run.step()
+        done = runs[0].stepper.orbits_done
+        if done >= 2 * k:
+            gap_k = _bracket_gap(runs, k)
+            held = held + 1 if float(np.max(gap_k)) <= settle_tol_k else 0
+            w = k + max(held - 1, 0)
+            gap_share = _share_gap(runs, w)
+            if held > 0 and gap_share <= settle_share_tol:
+                settled = True
+                break
+        if done >= max_orbits:
+            break
+    if not settled:
+        w = k
+    hot, cold = runs
+    win_hot, win_cold = hot.envelope(-w, None), cold.envelope(-w, None)
+    shares = np.array(hot.shares[-w:] + cold.shares[-w:])  # np.ndarray[float64, (2 W, M)]
+    segment = hot.segment
+    assert segment is not None
+    result = TransientResult(
+        node_names=hot.stepper.node_names,
+        t_s=segment.t_s,
+        temps_k=segment.temps_k,
+        switch_on=segment.switch_on,
+        converged=settled,
+        orbits_run=hot.stepper.orbits_done,
+        cycle_error_k=float(np.max(np.abs(segment.temps_k[-1] - segment.temps_k[0]))),
+        mode=segment.mode,
+        rule=segment.rule,
+    )
+    return ControlledOrbit(
+        result=result,
+        window_orbits=w,
+        t_max_k=np.maximum(win_hot[0], win_cold[0]),
+        t_min_k=np.minimum(win_hot[1], win_cold[1]),
+        share=np.mean(shares, axis=0),
+        share_min=np.min(shares, axis=0),
+        share_max=np.max(shares, axis=0),
+        switches_per_orbit=float(np.mean(hot.switches[-w:] + cold.switches[-w:])),
+        settled=settled,
+        gap_k=gap_k,
+        gap_share=gap_share,
+        orbit_share=np.array(hot.shares),
+        orbit_switches=np.array(hot.switches, dtype=np.int64),
     )
 
 
