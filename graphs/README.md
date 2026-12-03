@@ -33,15 +33,20 @@ equal to `name`. `baseline.json` is the example.
 | `poses` | map id -> `{}` (as written), or one rotation (`group`, `axis`, `angle_deg`, optional `pivot_m`, default the origin), or `moves`: a list of such rotations |
 | `power` | list of `{"node", "w": {mode: watts}, tag}`. A mode is any name in a `w` map; a node without that mode has 0 W in it. `off` is reserved: every node 0 W |
 | `controls` | optional. Map id -> control scheme (see "Control schemes") |
-| `mount` | optional: `{"node", "footprint": {"id": "mount_footprint", "x_m", "y_m", "z_m", tag}}`; `footprint` is optional |
+| `mount` | optional: `{"node", "footprint": {"id": "mount_footprint", "x_m", "y_m", "z_m", tag}}`; `node` and `footprint` are optional. `node` and mount legs exclude each other (see "Mount legs") |
 | `nodes` | required. List of nodes |
 | `conductors` | list of conductors |
+| `fasteners` | optional. Map id -> `{"material", "mass_kg", tag}` (see "Joints") |
+| `joints` | optional. List of bolted joints (see "Joints") |
 
 ## Node
 
-`{"id", "label", "group", "view_xy": [col, row], "mass": [...], "limits": {...}, "surfaces": [...]}`
+`{"id", "label", "group", "view_xy": [col, row], "at_m": [x, y, z], "mass": [...], "limits": {...}, "surfaces": [...]}`
 
-- `id` is required; `label`, `group`, `view_xy`, `mass`, `limits` and `surfaces` are optional.
+- `id` is required; `label`, `group`, `view_xy`, `at_m`, `mass`, `limits` and `surfaces` are optional.
+- `at_m` (optional): a point of the node in the body frame, 3 finite numbers (S2). A
+  pose moves it with the node's `group`. The resolved file writes it in the site frame,
+  and only on the nodes that have it.
 - Mass item: `{"what", "material", "mass_kg"}` or `{"what", "material", "size_m": [a, b, c]}`
   (mass = density x volume). Write one of `mass_kg` and `size_m`. `what` is optional.
 - `limits` (optional): any of `cold_survival_c`, `cold_operating_c`,
@@ -93,6 +98,48 @@ Close the ends with disc surfaces. Holes in a cylinder are not supported.
   rest in the launch lock only when stowed). Left out, the conductor exists in every
   pose. The resolved file of a pose and the solved network hold only the conductors of
   that pose. The topology rules (T1, T3, T4) and S7 count a conductor of any pose.
+
+## Mount legs
+
+A conductor whose `b` is `mount` is a mount leg: it carries heat from `a` to the
+environment's `mount.to`, with its own parts or switch. `mount` as `a` is rule S4. A
+graph has either `mount.node` (one lumped conductor `mount` of the environment's
+`mount.g_w_per_k`) or legs, never both (S4 on `mount.node`). With legs the
+environment's `mount.g_w_per_k` is not used, on every environment that has a mount
+(transfer and worksite alike; rule T5 says so). On an environment without a mount the
+legs are left out. `q_mount` is the sum of the legs at each time; its mean and max are
+those of the sum. The resolved file writes a leg with `b` = `mount.to` and
+`"mount": true`.
+
+## Joints
+
+A bolted joint is written once and expanded when the graph loads:
+
+```json
+"fasteners": {"m4": {"material": "ss304", "mass_kg": 0.002, "tag": "ASSUMED"}},
+"joints": [
+  {"id": "kp", "fastener": "m4", "tag": "ASSUMED",
+   "head": [parts], "thread": [parts], "contact": [parts], "poses": ["p"],
+   "bolts": [{"at_m": [x, y, z], "a": "plate", "b": "port"}]}
+]
+```
+
+- `id`, `fastener`, `head`, `thread` and `bolts` are required; `contact` and `poses`
+  are optional. `head`, `thread` and `contact` are lists of conductor parts (in series,
+  as in a conductor).
+- Bolt n (1-based) of joint `J` becomes node `J_n` (label "J bolt n", the `group` of
+  `a`, `at_m` of the bolt, one mass item of the fastener's material and mass), conductor
+  `J_n_head` from `a` to `J_n` (`head` parts) and `J_n_thread` from `J_n` to `b`
+  (`thread` parts).
+- With `contact`: one conductor `J_contact_k` per distinct (a, b) pair of the bolts,
+  in order of first use, with every part `count` times the number of bolts of that pair
+  (that many contacts in parallel).
+- `poses` of the joint is copied to every conductor it makes.
+- `b` of a bolt may be `mount`: the thread and the contact are then mount legs.
+- Generated ids must not equal a written id (J3). Rules J1 and J2 check the joint as
+  written; the bolt nodes have no surfaces, so T4 reports the joint once.
+- The resolved file and the solve see the generated nodes and conductors; `fmt` and
+  `diff` see the joint as written.
 
 ## Control schemes
 

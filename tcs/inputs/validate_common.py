@@ -11,16 +11,23 @@ Non-obvious behaviour:
       a severity themselves.
     - A tag is required on ``mission_window`` (a physical input of the study) as on the
       orbit and the flux sets.
+    - ``graph_prov`` lists a joint once: the fastener (tag required), the joint record
+      and each of its ``head``, ``thread`` and ``contact`` parts (tag required). The
+      nodes and conductors ``expand_joints`` made from it (``origin`` set) are skipped,
+      so S6, P1 and P2 do not repeat a joint per bolt.
+    - ``check_parts`` checks one list of conductor parts (S4, S5); conductors and the
+      parts of a joint share it.
 
 Satisfies: spec 5.2, 5.14 (thermal tool redesign).
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from ..types import Finding, Severity
 from .env_schema import Environment, EnvNodeKind
-from .graph_schema import ConductorDef, Graph, Provenance
+from .graph_schema import ConductorDef, ConductorPart, Graph, Material, Provenance
 from .study_schema import Study
 
 ID_PATTERN = re.compile(r"[a-z][a-z0-9_]*")
@@ -35,7 +42,8 @@ SEVERITY: dict[str, Severity] = {
     "S9": Severity.ERROR, "T1": Severity.ERROR, "T2": Severity.ERROR, "T3": Severity.ERROR,
     "T4": Severity.INFO, "M1": Severity.WARN, "M2": Severity.WARN, "M3": Severity.WARN,
     "K1": Severity.ERROR, "K2": Severity.ERROR, "K3": Severity.INFO, "O1": Severity.INFO,
-    "O3": Severity.INFO, "P1": Severity.INFO, "P2": Severity.WARN,
+    "O3": Severity.INFO, "P1": Severity.INFO, "P2": Severity.WARN, "J1": Severity.ERROR,
+    "J2": Severity.WARN, "J3": Severity.ERROR, "T5": Severity.INFO,
 }  # fmt: skip
 
 
@@ -82,6 +90,44 @@ def check_unique(out: Out, entries: list[tuple[str, str]], what: str) -> None:
         seen.add(value)
 
 
+def check_parts(
+    out: Out, base: str, parts: Sequence[ConductorPart], materials: dict[str, Material]
+) -> None:
+    """S4 and S5 of a list of conductor parts.
+
+    Inputs: out (Out); base (str): path of the list (``conductors[x].parts``,
+        ``joints[j].head``); parts; materials (may be empty). Outputs: None.
+    Notes: ``count`` 1 or more; ``g_w_per_k``, ``length_m`` and both ``section_m`` values
+        above 0; a bar names a material with ``k_w_per_m_k``.
+    """
+    for i, part in enumerate(parts):
+        ppath = f"{base}[{i}]"
+        if part.count < 1:
+            out.add("S5", f"{ppath}.count", "count must be 1 or more.")
+        values = [("g_w_per_k", part.g_w_per_k), ("length_m", part.length_m)]
+        if part.section_m is not None:
+            values += [("section_m", min(part.section_m))]
+        for name, value in values:
+            if value is not None and value <= 0.0:
+                out.add("S5", f"{ppath}.{name}", f"{name} must be above 0.")
+        if part.g_w_per_k is None:
+            material = materials.get(part.material or "")
+            if material is None:
+                out.add(
+                    "S4",
+                    f"{ppath}.material",
+                    f"material '{part.material}' is not "
+                    "defined; add it to 'materials' or correct the name.",
+                )
+            elif material.k_w_per_m_k is None:
+                out.add(
+                    "S4",
+                    f"{ppath}.material",
+                    f"material '{part.material}' has no "
+                    "k_w_per_m_k; add it or give the part a g_w_per_k.",
+                )
+
+
 @dataclass(slots=True, frozen=True)
 class ProvRecord:
     """A record that carries provenance.
@@ -118,6 +164,8 @@ def graph_prov(graph: Graph) -> list[ProvRecord]:
     if graph.mount is not None and graph.mount.footprint is not None:
         records.append(ProvRecord("mount.footprint", graph.mount.footprint.prov, True))
     for node in graph.nodes:
+        if node.origin is not None:
+            continue
         base = f"nodes[{node.id}]"
         records.append(ProvRecord(base, node.prov, False))
         records += [ProvRecord(f"{base}.mass[{i}]", m.prov, True) for i, m in enumerate(node.mass)]
@@ -125,7 +173,20 @@ def graph_prov(graph: Graph) -> list[ProvRecord]:
             records.append(ProvRecord(f"{base}.limits", node.limits.prov, True))
         records += [ProvRecord(f"{base}.surfaces[{s.id}]", s.prov, True) for s in node.surfaces]
     for cond in graph.conductors:
-        records += _conductor_prov(cond, "conductors")
+        if cond.origin is None:
+            records += _conductor_prov(cond, "conductors")
+    records += [ProvRecord(f"fasteners.{k}", f.prov, True) for k, f in graph.fasteners.items()]
+    for joint in graph.joints:
+        base = f"joints[{joint.id}]"
+        records.append(ProvRecord(base, joint.prov, False))
+        for key, parts in (
+            ("head", joint.head),
+            ("thread", joint.thread),
+            ("contact", joint.contact),
+        ):
+            records += [
+                ProvRecord(f"{base}.{key}[{i}]", p.prov, True) for i, p in enumerate(parts or ())
+            ]
     return records
 
 

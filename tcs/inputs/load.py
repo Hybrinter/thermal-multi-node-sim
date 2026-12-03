@@ -16,6 +16,8 @@ Non-obvious behaviour:
     - ``load_cases`` keeps the full path in ``CaseFile.source`` (a relative
       ``state_file`` is relative to its folder); ``cases_from_text`` keeps the name only.
     - ``*_c`` values become kelvin; ``max_rate_c_per_min`` K/s.
+    - A graph that loaded has its joints expanded (``expand.expand_joints``) before it is
+      returned, so every later step sees the bolts as nodes and conductors.
 
 Satisfies: spec 4.1, 5.2, rules S1, S2, S8, S9 (thermal tool redesign).
 """
@@ -28,6 +30,7 @@ from pathlib import Path
 from ..types import Finding, Severity
 from .case_schema import CaseFile
 from .env_schema import Environment
+from .expand import expand_joints
 from .fmt import is_canonical
 from .graph_schema import Graph
 from .load_cases import read_cases
@@ -105,7 +108,9 @@ def graph_from_text(text: str, file_name: str) -> Loaded[Graph]:
         return Loaded(None, tuple(sink.findings))
     graph = read_graph(sink, raw)
     _check_name(sink, graph.name, file_name)
-    return Loaded(None if sink.failed else graph, tuple(sink.findings))
+    if sink.failed:
+        return Loaded(None, tuple(sink.findings))
+    return Loaded(expand_joints(graph), tuple(sink.findings))
 
 
 def environment_from_text(text: str, file_name: str) -> Loaded[Environment]:

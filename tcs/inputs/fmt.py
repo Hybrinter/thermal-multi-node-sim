@@ -8,11 +8,14 @@ Layout rules:
       keys the order does not know follow in written order.
     - A top-level list of objects, or a top-level map whose values are all objects, is
       written one record per line (materials, finishes, poses, power rows, nodes,
-      conductors, sky regions, cases, flux sets, schedules). Other top-level values stay
-      on one line.
-    - Inside a record, a non-empty ``mass``, ``surfaces``, ``parts`` or ``rules`` list is
-      expanded one item per line, three columns deeper than the record; the keys before
-      the first expanded list share the record's first line.
+      conductors, fasteners, joints, sky regions, cases, flux sets, schedules). Other
+      top-level values stay on one line.
+    - Inside a record, a non-empty ``mass``, ``surfaces``, ``parts`` or ``rules`` list
+      (and in a joint ``head``, ``thread``, ``contact`` and ``bolts``) is expanded one
+      item per line, three columns deeper than the record; the keys before the first
+      expanded list share the record's first line. A joint record reads ``id``,
+      ``fastener``, ``poses``, provenance, then the four lists; a bolt ``a``, ``b``,
+      ``at_m``.
     - Keys of nested objects follow one global order (``HEAD`` then unknown keys in
       written order then ``TAIL``), so provenance comes last on every line. ``HEAD``
       holds the record orders of every file kind as subsequences: a case record
@@ -40,7 +43,7 @@ from .load_json import Json, JsonObject, parse_json
 TOP_ORDER: dict[str, tuple[str, ...]] = {
     "tcs-graph/1": (
         "schema", "name", "description", "frame", "totals", "materials", "finishes",
-        "poses", "power", "controls", "mount", "nodes", "conductors",
+        "poses", "power", "controls", "mount", "nodes", "conductors", "fasteners", "joints",
     ),
     "tcs-env/1": (
         "schema", "name", "description", "frame", "attitude", "poses", "placement", "mount",
@@ -78,14 +81,14 @@ TOP_ORDER: dict[str, tuple[str, ...]] = {
 }  # fmt: skip
 
 HEAD: tuple[str, ...] = (
-    "id", "node", "to", "what", "label", "title", "color", "kind", "set", "shape", "group",
-    "a", "b", "poses", "default", "sunlit", "eclipse",
+    "id", "fastener", "node", "to", "what", "label", "title", "color", "kind", "set", "shape",
+    "group", "a", "b", "poses", "default", "sunlit", "eclipse",
     "environment", "pose", "attitude", "orientation", "mode",
     "beta_search_deg", "beta_deg", "flux", "schedule", "control", "life", "like",
     "start", "end",
     "uniform_c", "state_file", "default_c", "end_of", "duration_h", "duration_orbits",
     "until_settled", "reference", "max_orbits", "history", "heatflow", "x", "z", "view_xy",
-    "heat_capacity_j_per_k", "temp_c", "high", "low", "origin_m", "rotate", "corner_m",
+    "at_m", "heat_capacity_j_per_k", "temp_c", "high", "low", "origin_m", "rotate", "corner_m",
     "edge_u_m", "edge_v_m", "center_m", "normal", "toward", "axis", "pivot_m", "angle_deg",
     "moves", "x_m", "y_m", "z_m", "radius_m", "az_deg", "el_deg", "half_angle_deg", "side",
     "masked_by", "finish", "footprint", "material", "mass_kg", "size_m", "section_m",
@@ -99,8 +102,13 @@ HEAD: tuple[str, ...] = (
     "visibility_directions", "visibility_points_per_surface", "flux_steps_per_orbit",
     "switch",
 )  # fmt: skip
-TAIL: tuple[str, ...] = ("tag", "src", "note", "mass", "limits", "surfaces", "parts", "rules")
-EXPANDED: frozenset[str] = frozenset({"mass", "surfaces", "parts", "rules"})
+TAIL: tuple[str, ...] = (
+    "tag", "src", "note", "mass", "limits", "surfaces", "parts", "rules", "head", "thread",
+    "contact", "bolts",
+)  # fmt: skip
+EXPANDED: frozenset[str] = frozenset(
+    {"mass", "surfaces", "parts", "rules", "head", "thread", "contact", "bolts"}
+)
 _HEAD_RANK = {key: i for i, key in enumerate(HEAD)}
 _TAIL_RANK = {key: i for i, key in enumerate(TAIL)}
 
