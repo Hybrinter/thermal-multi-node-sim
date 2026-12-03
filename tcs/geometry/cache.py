@@ -4,7 +4,9 @@ visibility map.
 Key: SHA-256 (hex) over the canonical text of the placed geometry and the settings that
 change the numbers. Per surface, in order: id, shape kind, every shape number rounded to
 1e-9 m (as an integer count of nanometres; unit vectors as integers of 1e-9), cylinder
-side, holes in order with the same rounding, the ``receive_only`` flag. Then rays per
+side, holes in order with the same rounding, the ``receive_only`` flag. A triangle is
+``TRI;corner;edge_u;edge_v``; the texts of the other kinds are those from before the
+triangle, so their keys did not change. Then rays per
 surface, seed, direction count, visibility points per surface (the setting; 36 gives the
 same text, and so the same key, as before it was a setting), sectors per cylinder and
 ``TRACE_VERSION`` (3 since the compiled row kernels: a new version changes every key, so
@@ -109,10 +111,14 @@ def _shape_text(shape: Shape) -> str:
         return f"RECT;{_nm(shape.corner)};{_nm(shape.edge_u)};{_nm(shape.edge_v)}"
     if shape.kind is ShapeKind.DISC:
         return f"DISC;{_nm(shape.center)};{_nm(shape.normal)};{_nm(shape.radius_m)}"
-    return (
-        f"CYLINDER;{_nm(shape.center)};{_nm(shape.axis)};{_nm(shape.radius_m)};"
-        f"{_nm(shape.length_m)};{shape.side.value}"
-    )
+    if shape.kind is ShapeKind.CYLINDER:
+        return (
+            f"CYLINDER;{_nm(shape.center)};{_nm(shape.axis)};{_nm(shape.radius_m)};"
+            f"{_nm(shape.length_m)};{shape.side.value}"
+        )
+    if shape.kind is ShapeKind.TRI:
+        return f"TRI;{_nm(shape.corner)};{_nm(shape.edge_u)};{_nm(shape.edge_v)}"
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def canonical_text(surfaces: tuple[Surface, ...], settings: GeometrySettings) -> str:
