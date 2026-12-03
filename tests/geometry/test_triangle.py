@@ -342,6 +342,9 @@ def test_edge_rays_use_the_exact_path_and_equal_numpy() -> None:
     k_hit, k_front, stats = _cast_with_stats(surfs, p, d)
     assert np.array_equal(hit, k_hit) and np.array_equal(front, k_front)
     assert stats[0] > 0
+    # the diagonal, vertex and outer-edge rays alone (no hole rim, no in-plane ray)
+    _, _, edge_stats = _cast_with_stats(surfs, p[:28], d[:28])
+    assert edge_stats[0] > 0
     assert np.all(hit[0:12] >= 0)  # onto the diagonal from above and from below
 
 
