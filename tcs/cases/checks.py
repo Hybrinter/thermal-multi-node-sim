@@ -588,6 +588,16 @@ def _mode_power(graph: Graph, mode: str, names: tuple[str, ...]) -> FloatArray:
     return node_power(graph, mode, names)
 
 
+def _env_power(problem: Problem | None, zero: FloatArray) -> FloatArray:
+    """Environment power of a problem (``Problem.env_power_w``), zeros when it has none.
+
+    Inputs: problem (Problem | None); zero (FloatArray (N,)). Outputs: FloatArray (N,), W.
+    """
+    if problem is None or problem.env_power_w is None:
+        return zero
+    return problem.env_power_w
+
+
 def _boundary_reason(bound: Network, case: Network, hot: bool) -> str | None:
     """Why the boundary temperatures of the bound do not dominate, None when they do.
 
@@ -613,7 +623,10 @@ def _power_reason(
     Inputs: bound (BoundSolution); solution (Timed); graph (Graph); study (Study);
         hot (bool). Outputs: str | None.
     Notes: the modes of the case are those of its schedule, or with a control scheme
-        every mode the scheme can command (``ControlDef.modes``).
+        every mode the scheme can command (``ControlDef.modes``). The environment power
+        (``Problem.env_power_w``, the side of each one's flux set) is compared first: it
+        is the same in every mode and lies on environment nodes only, where the graph
+        has no power, so the two tests are separate.
     """
     names = _names(solution.problem.network)
     mode = bound.case.mode if bound.case.mode is not None else OFF_MODE
@@ -629,6 +642,16 @@ def _power_reason(
         if schedule is None:
             return f"schedule '{solution.point.schedule}' is not in the study"
         case_modes, owner = schedule.modes(), f"schedule '{schedule.id}'"
+    zero = np.zeros(len(names), dtype=np.float64)  # np.ndarray[float64, (N,)]
+    e_bound = _env_power(bound.solves[0].problem if bound.solves else None, zero)
+    e_case = _env_power(solution.problem, zero)
+    bad_env = e_bound < e_case if hot else e_bound > e_case  # np.ndarray[bool, (N,)]
+    if bool(np.any(bad_env)):
+        i = int(np.flatnonzero(bad_env)[0])
+        word = "below" if hot else "above"
+        return (f"on node '{names[i]}' the environment power of the bound "
+                f"({float(e_bound[i]):g} W) is {word} that of the case "
+                f"({float(e_case[i]):g} W)")  # fmt: skip
     for case_mode in case_modes or (OFF_MODE,):
         p_case = _mode_power(graph, case_mode, names)  # np.ndarray[float64, (N,)]
         bad = p_bound < p_case if hot else p_bound > p_case
@@ -686,10 +709,11 @@ def rule_b1(
           are tested in this order: attitude and orientation; (hot) the case beta is one
           of the bound's betas within ``BETA_TOL_DEG``; at least one flux set of the bound
           dominates the case's; the boundary temperatures of the bound's side dominate
-          on every boundary node; the power of the bound's mode dominates every mode of
-          the case's schedule, or of its control scheme (the two defaults and every
-          rule mode), on every node. The first that fails gives one INFO
-          (``B1_SKIPPED``) and no comparison.
+          on every boundary node; the environment power (``power_w``) of the bound's
+          side dominates that of the case's side on every node; the power of the
+          bound's mode dominates every mode of the case's schedule, or of its control
+          scheme (the two defaults and every rule mode), on every node. The first that
+          fails gives one INFO (``B1_SKIPPED``) and no comparison.
         - Each dominating flux set is compared on its own, with branch 0 of its steady
           state; a flux set whose branch 0 did not converge is skipped (E2 reports it).
         - ERROR for each diffusion node whose peak is above the hot bound, or below the

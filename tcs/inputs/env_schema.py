@@ -8,13 +8,16 @@ Non-obvious behaviour:
     - Temperatures are kelvin (``temp_c`` -> ``BoundaryTemp.temps_k``).
     - ``BoundaryTemp.temps_k`` is keyed by ``Side`` (file keys ``high`` and ``low``).
       Other keys written under ``temp_c`` are kept by name in ``other_keys`` so that
-      rule S4 can report them; they are not a load failure.
+      rule S4 can report them; they are not a load failure. ``EnvPower.w`` (``power_w``
+      of a node) is read the same way.
+    - ``EnvNode.power`` and ``EnvNode.near_exchange`` are optional (None and False when
+      not written), so a file without them loads as before.
     - ``poses`` is None when the file leaves it out (every pose of the graph can occur).
     - A sky region is a tagged union: ``SkyCap`` or ``SkyPatch``, each with a ``kind``
       property (``SkyKind``).
 
 Classes: AttitudeKind, AttitudeSpec, Placement, EnvMount, EnvNodeKind, BoundaryTemp,
-EnvNode, SkyKind, SkyCap, SkyPatch, SkyRegion, ReferenceLoads, Environment.
+EnvPower, EnvNode, SkyKind, SkyCap, SkyPatch, SkyRegion, ReferenceLoads, Environment.
 
 Satisfies: spec 5.1, 5.4 (thermal tool redesign).
 """
@@ -93,6 +96,20 @@ class BoundaryTemp:
 
 
 @dataclass(slots=True, frozen=True)
+class EnvPower:
+    """Constant power dissipated in an environment node, per side.
+
+    Inputs: w (dict[Side, float]): W per side (file keys ``high`` and ``low``);
+        other_keys (tuple[str, ...]): keys of ``power_w`` that are not a side (rule S4);
+        prov (Provenance).
+    """
+
+    w: dict[Side, float]
+    other_keys: tuple[str, ...]
+    prov: Provenance
+
+
+@dataclass(slots=True, frozen=True)
 class EnvNode:
     """An environment node.
 
@@ -102,7 +119,11 @@ class EnvNode:
         temp (BoundaryTemp | None): set for a boundary node only;
         heat_capacity_j_per_k (float | None): set for a diffusion node only;
         surfaces (tuple[Surface, ...]): near surfaces in the site frame;
-        prov (Provenance): node-level tag/src/note.
+        prov (Provenance): node-level tag/src/note;
+        power (EnvPower | None): ``power_w``, None when not written (read on any kind;
+            rule T6 refuses it on a boundary node);
+        near_exchange (bool): ``near_exchange``; True traces the rows of the node's
+            surfaces (not receive-only), so they exchange with every surface.
     """
 
     id: str
@@ -113,6 +134,8 @@ class EnvNode:
     heat_capacity_j_per_k: float | None
     surfaces: tuple[Surface, ...]
     prov: Provenance
+    power: EnvPower | None = None
+    near_exchange: bool = False
 
 
 class SkyKind(enum.Enum):
