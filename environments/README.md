@@ -23,7 +23,7 @@ one (Aegis cannot supply the carrier temperature), and the sky regions of
 | `attitude` | required. `{"kind": "station"}` (each case names a station attitude) or `{"kind": "free", "set": "axis_aligned_24"}` (each case names one of the 24 axis-aligned orientations) |
 | `poses` | optional: the graph poses that can occur in this place, for example `["stowed"]`. Left out: every pose of the graph. A case that names another pose is an ERROR (S4) |
 | `placement` | optional: `origin_m` (where the body origin goes; default the origin), `rotate` (rotations `{"axis", "angle_deg"}` with optional `pivot_m`, applied in order), tag |
-| `mount` | optional: `{"to": <environment node>, "g_w_per_k", tag}`. Left out: no conduction to the environment |
+| `mount` | optional: `{"to": <environment node>, "g_w_per_k", tag}`. Left out: no conduction to the environment. A graph with mount legs ties them to `to` with their own conductance; `g_w_per_k` is then not used (INFO T5) |
 | `finishes` | map id -> `absorptance`, `emittance`, optional `min_temp_c`, tag; the same record as in a graph file. Every near surface names one |
 | `nodes` | required. List of environment nodes |
 | `conductors` | list of conductors between environment nodes (same record as in a graph file) |
