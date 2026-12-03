@@ -8,7 +8,8 @@ Under ``run_dir = runs/<graph>/<cases>/`` (the temporary folder while the run wr
         orbit: ``history.csv`` (the last orbit) and ``state.json`` (end state);
         transient: ``peaks.csv``, ``state.json`` and, with ``"history": true``,
         ``history.csv``; bound: nothing (the heat-flow page is written elsewhere);
-        a failed case: nothing;
+        a failed case: nothing; an orbit or transient with a control scheme also
+        ``duty.csv`` and ``modes.csv``;
     - ``input/``: ``graph.json``, ``study.json``, ``cases.json``,
       ``environments/<name>.json`` and ``configs/<file>.json``, exact byte copies under
       fixed names.
@@ -22,12 +23,20 @@ Non-obvious behaviour:
     - ``peaks.csv``: one row per orbit and output node, orbits 1-based; a last part
       orbit of a set duration is a row. ``d_max_k``, ``d_min_k`` and ``settled`` are
       written only for ``until_settled``.
+    - ``duty.csv`` (``duty_table``): one row per orbit: ``orbit`` (1-based),
+      ``sunlit_fraction``, ``switches``, then ``share_<mode>`` per mode of the scheme in
+      its mode order; which orbits is in ``duty`` (orbit: the settle window of the
+      hot-start run; transient: every orbit, a last part orbit as the last row).
+    - ``modes.csv`` (``mode_rows``): one row per mode change: ``orbit``, ``t_s`` (orbit:
+      within the last orbit from orbit noon; transient: from the start of the run),
+      ``mode`` (the new mode), ``rule`` (the rule that commands it, empty for a default
+      mode), ``node`` and ``temp_c`` (``mode_events``; empty between two default modes).
     - ``findings.md``: a plain table (rule, severity, object, message), ERROR rows first,
       then WARN, then INFO, each group in the order found; exact duplicates once. A ``|``
       in a cell is written ``\\|``.
 
-Classes: InputFiles. Functions: orbit_history, transient_history, peak_rows,
-write_case_files, copy_inputs, findings_md, write_run_files.
+Classes: InputFiles. Functions: orbit_history, transient_history, peak_rows, duty_table,
+mode_rows, write_case_files, copy_inputs, findings_md, write_run_files.
 
 Satisfies: spec 3.3 (output without the full history), 3.4, 5.8, 6.
 """
@@ -37,28 +46,38 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..control import NO_RULE
 from ..inputs.load_config import CONFIG_FILES
 from ..report.tables import (
+    DutyRow,
+    DutyTable,
     History,
     HistoryRow,
     MarginRow,
+    ModeRow,
     PeakRow,
     SummaryRow,
     case_dir,
+    duty_path,
     history_path,
     input_dir,
     margins_path,
+    modes_path,
     peaks_path,
     state_path,
     summary_path,
+    write_duty,
     write_history,
     write_margins,
+    write_modes,
     write_peaks,
     write_summary,
 )
 from ..report.validation_md import unique_findings
 from ..types import ZERO_C_K, Finding, FloatArray, IntArray, Severity, k_to_c
 from .assemble import Problem
+from .duty import DutyResult, duty_of
+from .mode_events import NO_NODE
 from .schedule import sunlit_at
 from .solve_case import CaseSolution, OrbitSolution, TransientSolution
 from .state import state_of, write_state
@@ -173,6 +192,34 @@ def peak_rows(solution: TransientSolution) -> list[PeakRow]:
     return out
 
 
+def duty_table(duty: DutyResult) -> DutyTable:
+    """``duty.csv`` of a controlled case (``duty.duty_of``).
+
+    Inputs: duty (DutyResult). Outputs: DutyTable, columns in ``mode_names`` order.
+    """
+    rows = tuple(DutyRow(o.orbit, o.sunlit_fraction, o.switches, o.shares) for o in duty.orbits)
+    return DutyTable(duty.mode_names, rows)
+
+
+def mode_rows(duty: DutyResult, problem: Problem) -> list[ModeRow]:
+    """Rows of ``modes.csv`` of a controlled case: its events with names.
+
+    Inputs: duty (DutyResult); problem (Problem): rule ids and node names.
+    Outputs: list[ModeRow] in time order.
+    """
+    control = problem.control
+    if control is None:
+        return []
+    nodes = problem.network.nodes
+    out: list[ModeRow] = []
+    for e in duty.events:
+        rule = None if e.rule == NO_RULE else control.rule_ids[e.rule]
+        node = None if e.node == NO_NODE else nodes[e.node].name
+        temp = None if e.node == NO_NODE else k_to_c(e.temp_k)
+        out.append(ModeRow(e.orbit, e.t_s, control.mode_names[e.mode], rule, node, temp))
+    return out
+
+
 def write_case_files(run_dir: Path, solution: CaseSolution, graph: tuple[str, str]) -> list[Path]:
     """The files of one case folder (see module notes).
 
@@ -182,6 +229,11 @@ def write_case_files(run_dir: Path, solution: CaseSolution, graph: tuple[str, st
     """
     folder = case_dir(run_dir, solution.case.id)
     written: list[Path] = []
+    duty = duty_of(solution)
+    if duty is not None and isinstance(solution, OrbitSolution | TransientSolution):
+        write_duty(duty_path(folder), duty_table(duty))
+        write_modes(modes_path(folder), mode_rows(duty, solution.problem))
+        written += [duty_path(folder), modes_path(folder)]
     history: History | None = None
     if isinstance(solution, OrbitSolution):
         history = orbit_history(solution)

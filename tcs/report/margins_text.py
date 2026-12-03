@@ -16,21 +16,29 @@ Non-obvious behaviour:
       two margins; a group with no margin last) and a last line says how many more are
       in ``margins.csv``.
     - No rows at all gives one line that says so.
+    - ``duty_block``: the lines ``run`` prints after the margins block, one per case with
+      a control scheme in ``summary.csv`` order:
+      ``  <case id>  duty 0.37 [0.35-0.39]  <control id>`` (``duty``, ``duty_min``,
+      ``duty_max`` to two decimals, rounded from the text of the table cell), or
+      ``  <case id>  duty n/a  <control id>`` when the duty cell is empty (a transient
+      without a whole orbit). No header; no line for a case without a scheme. A pure
+      function of the summary rows, so it can be made again from ``summary.csv``.
 
-Classes: GroupMargins. Functions: group_margins, margin_block.
+Classes: GroupMargins. Functions: group_margins, margin_block, duty_block.
 
-Satisfies: speed-up spec 6 item 1.
+Satisfies: speed-up spec 6 item 1; closed-loop duty plan, "Outputs".
 """
 
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .table_rows import MarginRow
+from .table_rows import SUMMARY_COLUMNS, MarginRow, SummaryRow
 
 MAX_LINES = 12
 HEADER = "margins, K (smallest per environment and regime, from margins.csv):"
 _NODE, _MAX_CASE, _MIN_CASE, _COLD, _HOT = 2, 6, 8, 11, 12
+_DUTY = SUMMARY_COLUMNS.index("duty")
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,4 +142,33 @@ def margin_block(rows: Sequence[MarginRow], max_lines: int = MAX_LINES) -> list[
         lines.append(f"  {g.environment} {g.regime}: {sides}")
     if more:
         lines.append(f"  ... {more} more environment and regime groups in margins.csv")
+    return lines
+
+
+def _two(cell: str) -> str:
+    """A share cell to two decimals. Inputs: cell (str): not empty. Outputs: str."""
+    return f"{float(cell):.2f}"
+
+
+def duty_block(rows: Sequence[SummaryRow]) -> list[str]:
+    """The duty lines ``run`` prints (module notes).
+
+    Inputs: rows (Sequence[SummaryRow]): the rows of ``summary.csv``.
+    Outputs: list[str]: one line per case with a control scheme, without line ends.
+    """
+    lines: list[str] = []
+    seen: set[str] = set()
+    for row in rows:
+        if row.control is None or row.case in seen:
+            continue
+        seen.add(row.case)
+        cells = row.cells()
+        duty, low, high = cells[_DUTY], cells[_DUTY + 1], cells[_DUTY + 2]
+        if duty == "":
+            lines.append(f"  {row.case}  duty n/a  {row.control}")
+        elif low == "" or high == "":
+            lines.append(f"  {row.case}  duty {_two(duty)}  {row.control}")
+        else:
+            span = f"[{_two(low)}-{_two(high)}]"
+            lines.append(f"  {row.case}  duty {_two(duty)} {span}  {row.control}")
     return lines

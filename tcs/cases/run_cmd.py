@@ -21,7 +21,8 @@ Order of a run (``execute_run``):
        fewer than ``runner.POOL_MIN_CASES`` cases or ``--workers`` is 1, else in a spawn
        pool of ``--workers`` processes (``runner.solve_processes``).
     5. Rows, the check rules of the cases, the files (``outputs.write_run_files``), the
-       margins block printed and flushed (``margins_text.margin_block``), the heat-flow
+       margins block and after it the duty lines of the controlled cases printed and
+       flushed (``margins_text.margin_block``, ``margins_text.duty_block``), the heat-flow
        tables and pages of the bound and ``orbit`` cases with ``"heatflow": true``
        (``flows.write_heatflow_files``), ``run.json`` and, without ``--no-charts``, the
        charts (``draw_charts``), all in ``<target>.tmp-<pid>-<random>``.
@@ -98,7 +99,7 @@ from ..cli import workers_of
 from ..inputs.load_config import DEFAULT_CONFIG_DIR
 from ..inputs.validate import has_error
 from ..report.heatflow_page import PageSource
-from ..report.margins_text import margin_block
+from ..report.margins_text import duty_block, margin_block
 from ..report.tables import margin_rows
 from ..report.validation_md import count_by_severity, unique_findings
 from ..types import Finding, Severity
@@ -284,7 +285,7 @@ def _solve_and_write(run: _Checked) -> int:
         margins = margin_rows(rows)
         graph_id = (graph.name, file_sha256(req.graph))
         write_run_files(tmp, solutions, rows, margins, found, graph_id, files)
-        print("\n".join(margin_block(margins)), flush=True)
+        print("\n".join([*margin_block(margins), *duty_block(rows)]), flush=True)
         pages = PageSource(tuple(geo.results), ci.report, ci.inputs, tuple(every))
         write_heatflow_files(
             tmp, heatflow_solutions(solutions), setups, pages, None,

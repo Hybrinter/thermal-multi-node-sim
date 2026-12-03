@@ -5,16 +5,25 @@ from pathlib import Path
 import numpy as np
 import pytest
 from matplotlib.axes import Axes
+from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 from matplotlib.text import Text
 
 from tcs.report.chart_limits import DrawnLimit, add_kind_labels
-from tcs.report.chart_orbit import orbit_figure, true_spans
+from tcs.report.chart_orbit import orbit_figure, step_spans, true_spans
 from tcs.report.limits import LimitKind
 from tcs.report.plot import load_run_view
-from tcs.report.style import FADED_ALPHA, FADED_WIDTH, LIMIT_WIDTH, new_figure
+from tcs.report.style import (
+    ECLIPSE_COLOR,
+    FADED_ALPHA,
+    FADED_WIDTH,
+    LIMIT_WIDTH,
+    MODE_LANE,
+    mode_shade,
+    new_figure,
+)
 from tcs.report.tables import History, HistoryRow, case_dir, history_path, read_history
 from tests.report.chart_text import (
     JUDGING,
@@ -94,7 +103,7 @@ def _spans(ax: Axes, gid: str) -> list[tuple[float, float]]:
 
 
 def test_orbit_case(synthetic_run_inputs: Path) -> None:
-    """Panels, eclipse spans, both limit sets, orbit-mean state, no mode bar, titles."""
+    """Panels, eclipse spans, both limit sets, orbit-mean state, the mode lane, titles."""
     fig = _figure(synthetic_run_inputs, ORBIT_HOT)
     assert _titles(fig) == LABELS
     history = history_of(ORBIT_HOT)
@@ -107,7 +116,8 @@ def test_orbit_case(synthetic_run_inputs: Path) -> None:
         node = NODE_OF[ax.get_title("left")]
         spans = _spans(ax, "eclipse")
         assert len(spans) == 1 and spans[0] == pytest.approx(expected[0])
-        assert not _spans(ax, "mode")
+        assert not _spans(ax, "mode:imaging")
+        assert len(_spans(ax, "mode:idle")) == 2 and len(_spans(ax, "mode:cameras_on")) == 1
         limits = _limits(ax)
         applied = sorted(value for value, on in limits.values() if on)
         assert applied == pytest.approx(sorted([rows[node].limit_cold_c, rows[node].limit_hot_c]))
@@ -121,10 +131,71 @@ def test_orbit_case(synthetic_run_inputs: Path) -> None:
     lines = subtitle(fig).split("\n")
     assert lines[0] == f"graph {GRAPH}, cases {CASES}"
     assert " ".join(lines[1:]) == (
-        f"{ORBIT_HOT} | operating | beta=75 | flux=high_combined | life=eol"
+        f"{ORBIT_HOT} | operating | beta=75 | flux=high_combined | control=latch | "
+        "duty=0.64 out | life=eol"
     )
     assert not JUDGING.search(texts(fig))
     assert_text_fits(fig)
+
+
+def _lane(ax: Axes) -> dict[str, list[Rectangle]]:
+    """The mode lane bands of an axes by mode name."""
+    out: dict[str, list[Rectangle]] = {}
+    for patch in ax.patches:
+        gid = str(patch.get_gid())
+        if gid.startswith("mode:") and isinstance(patch, Rectangle):
+            out.setdefault(gid.removeprefix("mode:"), []).append(patch)
+    return out
+
+
+def _legend(fig: Figure) -> list[str]:
+    """Texts of the figure legend."""
+    return [t.get_text() for legend in fig.legends for t in legend.get_texts()]
+
+
+def test_mode_lane(synthetic_run_inputs: Path) -> None:
+    """A controlled case: a band along the top edge per run of a mode other than the
+    sunlit default (step semantics: a band starts at the row before its first row), one
+    shade per mode in scheme order, a legend entry per mode drawn; eclipse bands kept."""
+    fig = _figure(synthetic_run_inputs, ORBIT_HOT)
+    history = history_of(ORBIT_HOT)
+    x = np.array([row.t_s for row in history.rows]) / 60.0
+    modes = [row.mode for row in history.rows]
+    for name in ("idle", "cameras_on"):
+        mask = np.array([m == name for m in modes])
+        expected = step_spans(x, mask)
+        first = int(np.flatnonzero(mask[1:])[0]) + 1
+        assert expected[0][0] == pytest.approx(x[first - 1])
+        for ax in fig.axes:
+            drawn = _spans(ax, f"mode:{name}")
+            assert np.allclose(np.array(drawn), np.array(expected), rtol=0.0, atol=1e-9)
+    for ax in fig.axes:
+        lane = _lane(ax)
+        assert set(lane) == {"idle", "cameras_on"}
+        shades = {name: {to_hex(p.get_facecolor()) for p in bands} for name, bands in lane.items()}
+        assert shades == {"idle": {mode_shade(0)}, "cameras_on": {mode_shade(1)}}
+        assert mode_shade(0) != mode_shade(1)
+        assert ECLIPSE_COLOR not in (mode_shade(0), mode_shade(1))
+        for bands in lane.values():
+            for band in bands:
+                # axvspan: y in axes units, so the band is the top MODE_LANE of the panel
+                top = (band.get_y(), band.get_y() + band.get_height())
+                assert top == pytest.approx((1.0 - MODE_LANE, 1.0))
+        assert len(_spans(ax, "eclipse")) == 1
+    legend = _legend(fig)
+    assert "mode idle" in legend and "mode cameras_on" in legend and "eclipse" in legend
+    assert "mode imaging" not in legend
+    assert legend.index("mode idle") < legend.index("mode cameras_on")
+
+
+def test_no_lane_without_a_scheme_or_graph(synthetic_run_inputs: Path, synthetic_run: Path) -> None:
+    """A case without a control scheme has no lane even though its mode column is filled;
+    without the graph copy the sunlit default is not known and there is no lane."""
+    fig = _figure(synthetic_run_inputs, ORBIT_COLD)
+    assert all(not _lane(ax) for ax in fig.axes)
+    assert not any(label.startswith("mode ") for label in _legend(fig))
+    bare = _figure(synthetic_run, ORBIT_HOT)
+    assert all(not _lane(ax) for ax in bare.axes)
 
 
 def test_both_sets_and_kind_labels(synthetic_run_inputs: Path) -> None:
@@ -268,3 +339,11 @@ def test_true_spans() -> None:
     x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
     mask = np.array([True, True, False, True, True])
     assert true_spans(x, mask) == [(0.0, 2.0), (3.0, 4.0)]
+
+
+def test_step_spans() -> None:
+    """Row i is the step from x[i - 1] to x[i]; row 0 is not read."""
+    x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    assert step_spans(x, np.array([True, True, False, True, True])) == [(0.0, 1.0), (2.0, 4.0)]
+    assert step_spans(x, np.array([True, False, False, False, False])) == []
+    assert step_spans(x, np.array([False, False, True, False, False])) == [(1.0, 2.0)]

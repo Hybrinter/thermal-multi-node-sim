@@ -13,6 +13,9 @@ Files, under ``run_dir = runs/<graph>/<cases>/``:
     ``charts/margins_<environment>.png``  the margins chart of an environment
     ``cases/<case id>/history.csv``       ``History`` / ``HistoryRow``
     ``cases/<case id>/peaks.csv``         ``PeakRow`` (transient)
+    ``cases/<case id>/duty.csv``          ``DutyTable`` / ``DutyRow`` (controlled orbit,
+                                          transient)
+    ``cases/<case id>/modes.csv``         ``ModeRow`` (controlled orbit, transient)
     ``cases/<case id>/state.json``        end state (orbit, transient)
     ``cases/<case id>/flows.csv``         ``FlowRow`` (orbit, transient); a bound case
                                           has ``flows_<flux>.csv``, one per flux set
@@ -27,7 +30,8 @@ Non-obvious behaviour:
       the file order of ``summary.csv``).
     - A reader checks the header against the expected columns and raises ValueError
       naming the file when they differ; a history header must start with the three fixed
-      columns, the node ids follow.
+      columns, the node ids follow; a duty header with its three fixed columns, then one
+      ``share_<mode>`` column per mode.
     - The path functions only join names; they create nothing. The writers create the
       parent folders.
 
@@ -41,13 +45,19 @@ from .flow_rows import FLOW_COLUMNS, FlowKind, FlowRow, flow_kind_word, parse_fl
 from .table_cells import FloatKind, fmt_float
 from .table_margins import margin_rows
 from .table_rows import (
+    DUTY_FIXED_COLUMNS,
     HISTORY_FIXED_COLUMNS,
     MARGIN_COLUMNS,
+    MODE_COLUMNS,
     PEAK_COLUMNS,
+    SHARE_PREFIX,
     SUMMARY_COLUMNS,
+    DutyRow,
+    DutyTable,
     History,
     HistoryRow,
     MarginRow,
+    ModeRow,
     PeakRow,
     SummaryRow,
     case_kind_word,
@@ -56,22 +66,29 @@ from .table_rows import (
 from .table_summary import sorted_summary
 
 __all__ = [
+    "DUTY_FIXED_COLUMNS",
     "FLOW_COLUMNS",
     "HISTORY_FIXED_COLUMNS",
     "MARGIN_COLUMNS",
+    "MODE_COLUMNS",
     "PEAK_COLUMNS",
+    "SHARE_PREFIX",
     "SUMMARY_COLUMNS",
+    "DutyRow",
+    "DutyTable",
     "FloatKind",
     "FlowKind",
     "FlowRow",
     "History",
     "HistoryRow",
     "MarginRow",
+    "ModeRow",
     "PeakRow",
     "SummaryRow",
     "case_charts_dir",
     "case_dir",
     "case_kind_word",
+    "duty_path",
     "flow_kind_word",
     "flows_path",
     "fmt_float",
@@ -80,21 +97,26 @@ __all__ = [
     "input_dir",
     "margin_rows",
     "margins_path",
+    "modes_path",
     "parse_case_kind",
     "parse_flow_kind",
     "peaks_path",
+    "read_duty",
     "read_flows",
     "read_history",
     "read_margins",
+    "read_modes",
     "read_peaks",
     "read_summary",
     "run_charts_dir",
     "sorted_summary",
     "state_path",
     "summary_path",
+    "write_duty",
     "write_flows",
     "write_history",
     "write_margins",
+    "write_modes",
     "write_peaks",
     "write_summary",
 ]
@@ -139,6 +161,16 @@ def history_path(case: Path) -> Path:
 def peaks_path(case: Path) -> Path:
     """``<case dir>/peaks.csv``. Inputs: case (Path): ``case_dir``. Outputs: Path."""
     return case / "peaks.csv"
+
+
+def duty_path(case: Path) -> Path:
+    """``<case dir>/duty.csv``. Inputs: case (Path): ``case_dir``. Outputs: Path."""
+    return case / "duty.csv"
+
+
+def modes_path(case: Path) -> Path:
+    """``<case dir>/modes.csv``. Inputs: case (Path): ``case_dir``. Outputs: Path."""
+    return case / "modes.csv"
 
 
 def state_path(case: Path) -> Path:
@@ -272,6 +304,48 @@ def read_peaks(path: Path) -> list[PeakRow]:
     header, lines = _read(path)
     _check_header(path, header, PEAK_COLUMNS)
     return [PeakRow.from_cells(cells) for cells in lines]
+
+
+def write_duty(path: Path, table: DutyTable) -> None:
+    """Write ``duty.csv``.
+
+    Inputs: path (Path); table (DutyTable). Outputs: None.
+    Notes: raises ValueError when a row has a different number of shares than
+    ``table.modes``.
+    """
+    width = len(table.modes)
+    for row in table.rows:
+        if len(row.shares) != width:
+            raise ValueError(f"duty '{path}': a row has {len(row.shares)} shares, {width} modes.")
+    header = [*DUTY_FIXED_COLUMNS, *(SHARE_PREFIX + mode for mode in table.modes)]
+    _write(path, header, [row.cells() for row in table.rows])
+
+
+def read_duty(path: Path) -> DutyTable:
+    """Read ``duty.csv``. Inputs: path (Path). Outputs: DutyTable."""
+    header, lines = _read(path)
+    fixed = len(DUTY_FIXED_COLUMNS)
+    _check_header(path, header[:fixed], DUTY_FIXED_COLUMNS)
+    shares = header[fixed:]
+    if not shares or not all(name.startswith(SHARE_PREFIX) for name in shares):
+        raise ValueError(
+            f"table '{path}' has the columns {header}, expected {list(DUTY_FIXED_COLUMNS)} "
+            f"and '{SHARE_PREFIX}<mode>' columns; run the case again."
+        )
+    modes = tuple(name[len(SHARE_PREFIX) :] for name in shares)
+    return DutyTable(modes, tuple(DutyRow.from_cells(cells) for cells in lines))
+
+
+def write_modes(path: Path, rows: Sequence[ModeRow]) -> None:
+    """Write ``modes.csv``. Inputs: path (Path); rows (Sequence[ModeRow]): in time order."""
+    _write(path, MODE_COLUMNS, [row.cells() for row in rows])
+
+
+def read_modes(path: Path) -> list[ModeRow]:
+    """Read ``modes.csv``. Inputs: path (Path). Outputs: list[ModeRow]."""
+    header, lines = _read(path)
+    _check_header(path, header, MODE_COLUMNS)
+    return [ModeRow.from_cells(cells) for cells in lines]
 
 
 def write_flows(path: Path, rows: Sequence[FlowRow]) -> None:

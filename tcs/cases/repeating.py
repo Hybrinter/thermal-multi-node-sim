@@ -17,8 +17,12 @@ Non-obvious behaviour:
       met; ``series`` is the last orbit of the hot-start run. The orbit-mean state is
       solved after the orbit, with the mean power the scheme applied (the mode shares
       times the mode powers) added to the mean environment loads.
+    - The start-to-end drift of one orbit means nothing for a controlled orbit (a latch
+      pattern need not repeat orbit by orbit), so its ``series.cycle_error_k`` is the
+      largest temperature gap of the bracket over the diffusion nodes
+      (``bracket_gap_k``: ``max(gap_k)``), None when that is not finite.
 
-Classes: RepeatingOrbit. Functions: repeating_orbit.
+Classes: RepeatingOrbit. Functions: repeating_orbit, bracket_gap_k.
 
 Satisfies: spec 3.2; closed-loop duty plan, "Solver".
 """
@@ -100,6 +104,21 @@ def repeating_orbit(problem: Problem, configs: Configs) -> RepeatingOrbit:
     )
 
 
+def bracket_gap_k(problem: Problem, found: ControlledOrbit) -> float | None:
+    """The cycle error of a controlled orbit: the largest temperature gap of the bracket.
+
+    Inputs: problem (Problem); found (ControlledOrbit).
+    Outputs: float | None: the largest ``gap_k`` over the diffusion nodes, K; None when
+        it is not finite (fewer than 2 K orbits were run) or there is no diffusion node.
+    """
+    free = np.array([not n.boundary for n in problem.network.nodes], dtype=np.bool_)  # (N,)
+    gaps = found.gap_k[free]  # np.ndarray[float64, (n,)]
+    if gaps.size == 0:
+        return None
+    largest = float(np.max(gaps))
+    return largest if np.isfinite(largest) else None
+
+
 def _controlled_orbit(problem: Problem, configs: Configs) -> RepeatingOrbit:
     """Repeating orbit of a problem with a control scheme (module notes).
 
@@ -123,9 +142,12 @@ def _controlled_orbit(problem: Problem, configs: Configs) -> RepeatingOrbit:
     )
     mean_power = found.share @ controller.control.mode_power_w  # np.ndarray[float64, (N,)]
     mean_problem = dataclasses.replace(problem, mean_loads_w=problem.mean_loads_w + mean_power)
+    series = dataclasses.replace(
+        make_series(problem, found.result, True), cycle_error_k=bracket_gap_k(problem, found)
+    )
     return RepeatingOrbit(
         branches=steady_branches(mean_problem, configs.steady),
-        series=make_series(problem, found.result, True),
+        series=series,
         t_max_k=found.t_max_k,
         t_min_k=found.t_min_k,
         orbits=found.result.orbits_run,

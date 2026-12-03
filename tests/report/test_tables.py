@@ -9,37 +9,46 @@ import pytest
 from tcs.inputs.case_schema import CaseKind
 from tcs.report.limits import Regime
 from tcs.report.tables import (
+    DutyRow,
+    DutyTable,
     FloatKind,
     FlowKind,
     FlowRow,
     History,
     HistoryRow,
     MarginRow,
+    ModeRow,
     PeakRow,
     SummaryRow,
     case_charts_dir,
     case_dir,
     case_kind_word,
+    duty_path,
     flows_path,
     fmt_float,
     heatflow_page_path,
     history_path,
     input_dir,
     margins_path,
+    modes_path,
     parse_case_kind,
     peaks_path,
+    read_duty,
     read_flows,
     read_history,
     read_margins,
+    read_modes,
     read_peaks,
     read_summary,
     run_charts_dir,
     sorted_summary,
     state_path,
     summary_path,
+    write_duty,
     write_flows,
     write_history,
     write_margins,
+    write_modes,
     write_peaks,
     write_summary,
 )
@@ -49,8 +58,11 @@ SUMMARY_HEADER = (
     "beta_deg,schedule,mode,node,t_max_c,t_min_c,t_mean_c,t_orbit_mean_c,"
     "max_rate_c_per_min,limit_cold_c,limit_hot_c,margin_cold_k,margin_hot_k,converged,"
     "orbits,settle_orbit,settle_time_h,energy_imbalance,q_mount_mean_w,q_mount_max_w,"
-    "envelope_load_w,envelope_beta_deg,envelope_angle_deg"
+    "envelope_load_w,envelope_beta_deg,envelope_angle_deg,control,duty,duty_min,duty_max,"
+    "duty_of_sunlit,switches_per_orbit"
 )
+DUTY_HEADER = "orbit,sunlit_fraction,switches,share_imaging,share_idle,share_cameras_on"
+MODES_HEADER = "orbit,t_s,mode,rule,node,temp_c"
 MARGINS_HEADER = (
     "environment,regime,node,bound_hot_c,bound_cold_c,peak_max_c,peak_max_case,peak_min_c,"
     "peak_min_case,limit_cold_c,limit_hot_c,margin_cold_k,margin_hot_k"
@@ -96,7 +108,12 @@ def test_summary_round_trip(tmp_path: Path) -> None:
         margin_hot_k=None, envelope_load_w=None, envelope_beta_deg=None,
         envelope_angle_deg=None,
     )  # fmt: skip
-    rows = [_bound_row("high_olr", "jetson"), cold, _orbit_row("tr_off_cold", "jetson"), settle]
+    controlled = replace(
+        _orbit_row("of_imaging_hot", "jetson"), schedule=None, control="latch", duty=0.375,
+        duty_min=0.25, duty_max=0.5, duty_of_sunlit=1.125, switches_per_orbit=4.5,
+    )  # fmt: skip
+    rows = [_bound_row("high_olr", "jetson"), cold, _orbit_row("tr_off_cold", "jetson"), settle,
+            controlled]  # fmt: skip
     path = summary_path(tmp_path)
     write_summary(path, rows)
     assert read_summary(path) == rows
@@ -113,6 +130,39 @@ def test_summary_round_trip(tmp_path: Path) -> None:
     assert orbit[columns.index("orientation")] == "x=ram z=nadir"
     assert orbit[columns.index("attitude")] == ""
     assert orbit[columns.index("orientation_index")] == "0"
+    assert orbit[-6:] == [""] * 6
+    assert text.splitlines()[5].split(",")[-6:] == [
+        "latch", "0.375000", "0.250000", "0.500000", "1.125000", "4.5",
+    ]  # fmt: skip
+
+
+def test_duty_and_modes_round_trip(tmp_path: Path) -> None:
+    """duty.csv keeps its share columns in mode order; modes.csv has empty rule, node and
+    temperature cells for a change between default modes."""
+    table = DutyTable(("imaging", "idle", "cameras_on"), (
+        DutyRow(7, 0.625, 4, (0.5, 0.375, 0.125)), DutyRow(8, 0.625, 3, (0.5, 0.5, 0.0)),
+    ))  # fmt: skip
+    case = case_dir(tmp_path, "of_imaging_hot")
+    write_duty(duty_path(case), table)
+    assert read_duty(duty_path(case)) == table
+    assert _header(duty_path(case)) == DUTY_HEADER
+    lines = duty_path(case).read_text("utf-8").splitlines()
+    assert lines[1] == "7,0.625000,4,0.500000,0.375000,0.125000"
+    rows = [
+        ModeRow(8, 1234.5, "idle", "vis_hot", "vis_camera", 41.25),
+        ModeRow(8, 2000.0, "imaging", None, "vis_camera", 37.5),
+        ModeRow(8, 2500.25, "idle", None, None, None),
+    ]
+    write_modes(modes_path(case), rows)
+    assert read_modes(modes_path(case)) == rows
+    assert _header(modes_path(case)) == MODES_HEADER
+    assert modes_path(case).read_text("utf-8").splitlines()[3] == "8,2500.250,idle,,,"
+    with pytest.raises(ValueError, match="shares"):
+        write_duty(duty_path(case), DutyTable(("a",), (DutyRow(1, 1.0, 0, (0.5, 0.5)),)))
+    bad = tmp_path / "bad.csv"
+    bad.write_text("orbit,sunlit_fraction,switches,imaging\n1,1.0,0,1.0\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="columns"):
+        read_duty(bad)
 
 
 def test_margins_round_trip(tmp_path: Path) -> None:
@@ -184,6 +234,8 @@ def test_paths() -> None:
     assert history_path(case) == case / "history.csv"
     assert peaks_path(case) == case / "peaks.csv"
     assert state_path(case) == case / "state.json"
+    assert duty_path(case) == case / "duty.csv"
+    assert modes_path(case) == case / "modes.csv"
     assert flows_path(case, None) == case / "flows.csv"
     assert flows_path(case, "high_olr") == case / "flows_high_olr.csv"
     assert heatflow_page_path(case, None) == case / "heatflow.html"
@@ -192,7 +244,8 @@ def test_paths() -> None:
 
 
 @pytest.mark.parametrize(
-    "reader", [read_summary, read_margins, read_peaks, read_flows, read_history]
+    "reader",
+    [read_summary, read_margins, read_peaks, read_flows, read_history, read_duty, read_modes],
 )
 def test_wrong_header_raises(tmp_path: Path, reader: Callable[[Path], object]) -> None:
     """A table with other columns is refused."""

@@ -9,7 +9,11 @@ Non-obvious behaviour:
       matplotlib version); Agg writes no creation time. Same figure, same bytes.
     - Palette (checked for colour-vision deficiency as a set): primary ink for headlines
       and data, secondary ink for every other text and for the mode bar and the
-      repeating-orbit range. Temperature data is always neutral (temperature line and
+      repeating-orbit range. The mode lane of a history chart takes its shades from
+      ``MODE_SHADES`` (secondary ink, primary ink, the light axis grey: greys only, so
+      they stay apart from the limit colours and above the lighter eclipse band), one
+      per mode drawn in the order of the scheme (``mode_shade``); a band is
+      ``MODE_LANE`` of the axes high. Temperature data is always neutral (temperature line and
       bound marks primary ink, range bar secondary ink); colour is kept for the limits,
       hot red and cold blue, and for the settling reference (green, with a light wash of
       the same hue as its tolerance band). The guideline (legend ``Aegis guidelines``)
@@ -31,7 +35,7 @@ Non-obvious behaviour:
     - Every artist a test needs to find carries a ``gid``; the gids are listed in each
       chart module.
 
-Classes: Stat, ChartTitle. Functions: stat_linestyle, limit_color, limit_look,
+Classes: Stat, ChartTitle. Functions: stat_linestyle, mode_shade, limit_color, limit_look,
 guideline_style, panel_grid, default_left, axes_width_in, new_figure, style_axes,
 panel_axes, wrap_text, panel_title, run_line, chart_title, title_height_in, draw_title,
 legend_layout, legend_height_in, text_width_in, save_figure.
@@ -84,6 +88,8 @@ ECLIPSE_COLOR = "#eeeeee"
 MODE_COLOR = INK_2
 GRID_COLOR = "#e7e7e7"
 AXIS_COLOR = "#c2c2c2"
+MODE_SHADES: tuple[str, ...] = (MODE_COLOR, INK, AXIS_COLOR)
+MODE_LANE = 0.05
 
 LIMIT_WIDTH = 1.4
 FADED_WIDTH = 1.0
@@ -135,6 +141,12 @@ def stat_linestyle(stat: Stat) -> LineStyle:
     if stat is Stat.MEAN_STATE:
         return ":"
     return "-"
+
+
+def mode_shade(index: int) -> str:
+    """Shade of the mode lane for the index-th mode drawn (0-based), repeating after
+    ``MODE_SHADES``. Inputs: index (int). Outputs: str."""
+    return MODE_SHADES[index % len(MODE_SHADES)]
 
 
 def limit_color(hot: bool) -> str:

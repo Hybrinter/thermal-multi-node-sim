@@ -39,7 +39,8 @@ Rules (severity from ``SEVERITY``; limits from ``ChecksConfig`` or the constants
       its ``cold_operating_c`` (``settle.switch_on_min_k``). A switch-on is a step that
       gives the node power after a step that gave it none; the temperature is the one
       at the start of that step. Orbit: only the last orbit of the hot-start run is
-      kept, and its first step follows its own last step (the orbit repeats).
+      kept; its first step follows the last step of the orbit before it in that run
+      (``ControlledOrbit.step_before``), or, after one orbit only, the unpowered start.
       Transient: the whole run, which starts unpowered. One finding per node.
     - E12 WARN (orbit with a control scheme): one rule commanded the mode at every step
       of the last orbit, so it never released. The message names the mode it holds and
@@ -479,14 +480,15 @@ def _on_min_k(solution: CaseSolution) -> FloatArray | None:
 
     Inputs: solution (CaseSolution).
     Outputs: FloatArray (N,) | None, K: orbit: from the last orbit of the hot-start run,
-        its first step following its own last step; transient: ``run.on_min_k``; None
-        without a control scheme.
+        its first step following the last step of the orbit before it (unpowered after
+        one orbit only); transient: ``run.on_min_k``; None without a control scheme.
     """
     if isinstance(solution, OrbitSolution):
         series, control = solution.result.series, solution.problem.control
-        if series.mode is None or control is None or series.mode.size < 2:
+        found = solution.result.controlled
+        if series.mode is None or control is None or found is None or series.mode.size < 2:
             return None
-        before = int(series.mode[-1])
+        before = None if found.step_before is None else found.step_before[0]
         return switch_on_min_k(series.temps_k, series.mode, control.mode_power_w, before)
     if isinstance(solution, TransientSolution):
         return solution.run.on_min_k

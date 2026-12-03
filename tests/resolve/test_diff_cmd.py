@@ -1,6 +1,7 @@
 """Tests of the ``diff`` command: stale resolved graphs, the check it runs, the results."""
 
 import argparse
+import dataclasses
 import hashlib
 import json
 import re
@@ -233,6 +234,24 @@ def test_results_matched_by_flux_set(setup: Setup, tmp_path: Path) -> None:
     assert "env1 / cold / low_combined: no change" in text
     assert "### env1 / cold / low_solar (1 changed, 0 added, 0 removed)" in text
     assert "`t_max_c`: -25.000 C -> -24.000 C  (+1.000 K)" in text
+
+
+def test_results_compare_the_duty(setup: Setup, tmp_path: Path) -> None:
+    """Two run folders that differ in the achieved duty: one (case) item per case with
+    the duty and the changed scheme; the rule line names the duty floor."""
+    a, b, runs, env_dir = setup
+    ctl_a = dataclasses.replace(_row("low_combined", -20.0), control="latch", duty=0.62)
+    ctl_b = dataclasses.replace(ctl_a, control="latch_wide", duty=0.5)
+    same = dataclasses.replace(_row("low_solar", -25.0), control="latch", duty=0.62)
+    _summary(runs / "parent" / "mini", [ctl_a, same])
+    _summary(runs / "child" / "mini", [ctl_b, dataclasses.replace(same, duty=0.625)])
+    text = diff_report(a, b, runs, env_dir, _cases(tmp_path), None)
+    assert "control whenever it differs, duty when it moved by 0.01 or more." in text
+    assert "### env1 / cold / low_combined (1 changed, 0 added, 0 removed)" in text
+    assert "- CHANGED `(case)`" in text
+    assert "`control`: latch -> latch_wide" in text
+    assert "`duty`: 0.620 -> 0.500  (-0.120)" in text
+    assert "env1 / cold / low_solar: no change" in text
 
 
 def test_results_missing_summary_says_run_it(setup: Setup, tmp_path: Path) -> None:

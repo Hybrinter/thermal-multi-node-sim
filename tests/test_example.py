@@ -97,6 +97,15 @@ def _cases() -> list[dict[str, Any]]:
     return cases
 
 
+def _control(case_id: str) -> str | None:
+    """The control scheme of a case as written or inherited through ``like`` (a case
+    that writes a schedule or a control takes neither from its ``like``)."""
+    case = next(c for c in _cases() if c["id"] == case_id)
+    if "schedule" in case or "control" in case:
+        return case.get("control")
+    return _control(case["like"]) if "like" in case else None
+
+
 def _sides() -> dict[str, list[str]]:
     """The flux set ids of each side of the installed study."""
     sets = _json(STUDY)["flux_sets"]
@@ -239,6 +248,8 @@ def test_run_folder_tree(run_dir: Path) -> None:
     sides = _sides()
     for case in _cases():
         folder = f"cases/{case['id']}"
+        if case["kind"] in ("orbit", "transient") and _control(case["id"]) is not None:
+            expected |= {f"{folder}/duty.csv", f"{folder}/modes.csv"}
         if case["kind"] == "orbit":
             expected |= {f"{folder}/{n}" for n in ("history.csv", "state.json")}
             expected.add(f"{folder}/charts/history.png")
@@ -260,7 +271,10 @@ def test_run_folder_tree(run_dir: Path) -> None:
 def test_run_record(run_dir: Path) -> None:
     """run.json: schema, phase seconds, config hashes, solved kinds, bound loads, findings."""
     record = _json(run_dir / "run.json")
-    assert record["schema"] == "tcs-run/3"
+    assert record["schema"] == "tcs-run/4"
+    controlled = {c["id"] for c in _cases() if _control(c["id"]) is not None}
+    assert {c["id"] for c in record["case_results"] if c["control"] is not None} == controlled
+    assert "of_imaging_settle" in controlled and "of_power_loss" not in controlled
     seconds = record["seconds"]
     assert set(seconds) == {"total", "trace", "solve", "report"}
     assert all(value >= 0.0 for value in seconds.values())

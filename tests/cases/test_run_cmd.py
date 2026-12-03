@@ -38,7 +38,7 @@ from tcs.cli import build_parser, main
 from tcs.inputs.load import load_study
 from tcs.inputs.load_config import CONFIG_FILES, DEFAULT_CONFIG_DIR
 from tcs.report.heatflow_page import PageSource
-from tcs.report.margins_text import HEADER, MAX_LINES
+from tcs.report.margins_text import HEADER, MAX_LINES, duty_block
 from tcs.report.tables import MARGIN_COLUMNS, SUMMARY_COLUMNS, read_summary
 from tcs.types import Side
 from tests.cases.conftest import CORNER_ENV, CORNER_GRAPH, study_dict, write_run_bench
@@ -158,6 +158,8 @@ def test_run_writes_the_tree(base: Base) -> None:
         "cases/o/history.csv", "cases/o/state.json",
         "cases/settle/peaks.csv", "cases/settle/state.json",
         "cases/warm/peaks.csv", "cases/warm/state.json",
+        *(f"cases/{case}/{name}" for case in ("o", "settle", "warm")
+          for name in ("duty.csv", "modes.csv")),
     }  # fmt: skip
     assert _files(base.run_dir) == expected
     graph_dir = base.out / "chain"
@@ -196,7 +198,7 @@ def _sha256(path: Path) -> str:
 def test_run_json(base: Base) -> None:
     """run.json: schema, hashes, seven config hashes, seconds, cases, load totals."""
     data = json.loads((base.run_dir / "run.json").read_text("utf-8"))
-    assert data["schema"] == "tcs-run/3"
+    assert data["schema"] == "tcs-run/4"
     assert data["graph"] == {
         "name": "chain", "file": base.bench.graph.name, "sha256": _sha256(base.bench.graph),
     }  # fmt: skip
@@ -222,10 +224,15 @@ def test_run_json(base: Base) -> None:
     assert list(by_id) == ["hot", "cold", "o", "settle", "warm"]
     assert all(c["status"] == "solved" for c in by_id.values())
     assert by_id["settle"]["stopped"] == "settled" and by_id["settle"]["settle_orbit"] >= 1
-    assert by_id["warm"] == {
+    warm = by_id["warm"]
+    assert {key: warm[key] for key in list(warm)[:6]} == {
         "id": "warm", "kind": "transient", "environment": "bench", "status": "solved",
         "orbits": 2, "stopped": "duration",
     }  # fmt: skip
+    assert list(warm)[6:] == ["control", "duty", "duty_min", "duty_max", "duty_of_sunlit",
+                              "switches_per_orbit", "mode_share"]  # fmt: skip
+    assert warm["control"] == "day_night" and warm["switches_per_orbit"] == 2.0
+    assert by_id["hot"]["control"] is None and by_id["hot"]["mode_share"] is None
     study = load_study(base.bench.study).value
     assert study is not None
     loads = data["bound_loads"]
@@ -596,11 +603,24 @@ def test_request_of_the_command_line(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _block(printed: str) -> list[str]:
-    """The margins block of the printed text of a run."""
+    """The margins block of the printed text of a run (the duty lines after it, which
+    have no ``: ``, are not part of it)."""
     lines = printed.splitlines()
     first = lines.index(HEADER)
-    end = next(i for i in range(first + 1, len(lines)) if not lines[i].startswith("  "))
+    end = next(
+        i for i in range(first + 1, len(lines))
+        if not lines[i].startswith("  ") or ": " not in lines[i]
+    )  # fmt: skip
     return lines[first:end]
+
+
+def test_duty_lines_follow_the_margins_block(base: Base) -> None:
+    """The duty lines of the controlled cases come right after the margins block."""
+    lines = base.printed.splitlines()
+    end = lines.index(HEADER) + len(_block(base.printed))
+    assert lines[end : end + 3] == duty_block(read_summary(base.run_dir / "summary.csv"))
+    assert [line.split()[0] for line in lines[end : end + 3]] == ["o", "settle", "warm"]
+    assert lines[end + 2].endswith("  day_night") and " duty 0." in lines[end + 2]
 
 
 def _expected_block(margins_csv: Path) -> list[str]:

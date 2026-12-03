@@ -31,7 +31,10 @@ class Series:
 
     Inputs: t_s (FloatArray, (T,)); temps_k (FloatArray, (T, N)); switch_on (BoolArray,
         (T, K)); converged (bool);
-        orbits (int): periods run (0 for a transient); cycle_error_k (float | None);
+        orbits (int): periods run (0 for a transient); cycle_error_k (float | None): the
+            drift of the last orbit of a repeating orbit, K, None for a transient; for a
+            controlled repeating orbit the largest temperature gap of the bracket
+            (``repeating.bracket_gap_k``, set by ``repeating_orbit``);
         imbalance (float): E1; t_mean_k (FloatArray, (N,)); rate_k_per_min (FloatArray,
         (N,)); q_mount_w (tuple[float, float] | None): mean and largest mount flow;
         mode, rule (IntArray, (T,) | None): with a control scheme, the power mode of the

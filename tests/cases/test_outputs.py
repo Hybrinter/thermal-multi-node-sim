@@ -57,8 +57,9 @@ def _names(folder: Path) -> set[str]:
 
 
 def test_case_files_per_kind(tray_setup: EnvSetup, configs: Configs, tmp_path: Path) -> None:
-    """Orbit: history and state; transient: peaks and state, history on request; bound
-    and failed: nothing."""
+    """Orbit: history and state; transient: peaks and state, history on request; with a
+    control scheme (every case here but the bound) also duty and modes; bound and
+    failed: nothing."""
     sols = _solve(
         tray_setup, configs, ORBIT,
         {**PLACE, "id": "cold", "kind": "bound_cold", "mode": "off"},
@@ -71,9 +72,10 @@ def test_case_files_per_kind(tray_setup: EnvSetup, configs: Configs, tmp_path: P
     for sol in sols.values():
         write_case_files(tmp_path, sol, GRAPH)
     cases = tmp_path / "cases"
-    assert _names(cases / "o") == {"history.csv", "state.json"}
-    assert _names(cases / "d") == {"peaks.csv", "state.json"}
-    assert _names(cases / "h") == {"peaks.csv", "state.json", "history.csv"}
+    duty = {"duty.csv", "modes.csv"}
+    assert _names(cases / "o") == {"history.csv", "state.json", *duty}
+    assert _names(cases / "d") == {"peaks.csv", "state.json", *duty}
+    assert _names(cases / "h") == {"peaks.csv", "state.json", "history.csv", *duty}
     assert not (cases / "cold").exists() and not (cases / "f").exists()
     hist = read_history(cases / "o" / "history.csv")
     assert hist.nodes == ("a", "b", "tray")

@@ -1113,6 +1113,9 @@ class ControlledOrbit:
         gap_share (float): the remaining difference of the share test.
         orbit_share (FloatArray (O, M)): share of every mode in every orbit of the
             hot-start run. orbit_switches (IntArray (O,)): its mode changes per orbit.
+        step_before (tuple[int, int] | None): mode and rule of the last step of the orbit
+            before ``result`` in the hot-start run, the step its first step follows; None
+            when that run made one orbit only.
     """
 
     result: TransientResult
@@ -1128,6 +1131,7 @@ class ControlledOrbit:
     gap_share: float
     orbit_share: FloatArray  # np.ndarray[float64, (O, M)]
     orbit_switches: IntArray  # np.ndarray[int64, (O,)]
+    step_before: tuple[int, int] | None
 
 
 def mode_shares(segment: OrbitSegment, n_modes: int) -> FloatArray:
@@ -1194,6 +1198,9 @@ class _BracketRun:
     """One of the two runs of ``solve_cyclic_controlled``: a stepper and its orbit records.
 
     Inputs (constructor): stepper (OrbitStepper) with a controller; n_modes (int).
+    Notes: ``before`` is the mode and rule of the last step of the orbit before
+        ``segment`` (None after one orbit); its mode is the one ``mode_changes`` compared
+        the first step of ``segment`` with.
     """
 
     __slots__ = (
@@ -1205,6 +1212,7 @@ class _BracketRun:
         "bins",
         "switches",
         "segment",
+        "before",
         "_last",
     )
 
@@ -1218,6 +1226,7 @@ class _BracketRun:
         self.bins: list[FloatArray] = []
         self.switches: list[int] = []
         self.segment: OrbitSegment | None = None
+        self.before: tuple[int, int] | None = None
         self._last: int | None = None
 
     def step(self) -> None:
@@ -1232,6 +1241,10 @@ class _BracketRun:
         self.bins.append(mode_bins(seg, self.n_modes, SHARE_BINS))
         self.shares.append(np.sum(self.bins[-1], axis=0))
         self.switches.append(mode_changes(seg, self._last))
+        if self.segment is not None:
+            old = self.segment
+            assert old.mode is not None and old.rule is not None
+            self.before = (int(old.mode[-1]), int(old.rule[-1]))
         self._last = int(seg.mode[-1])
         self.segment = seg
 
@@ -1432,6 +1445,7 @@ def solve_cyclic_controlled(
         gap_share=gap_share,
         orbit_share=np.array(hot.shares),
         orbit_switches=np.array(hot.switches, dtype=np.int64),
+        step_before=hot.before,
     )
 
 

@@ -6,7 +6,8 @@ tables. Nothing here solves or traces.
 Run folder read (``runs/<graph>/<cases>/``)::
 
     run.json                       ``graph.name`` and ``cases.name`` only (may be absent)
-    input/graph.json               labels and limits of the nodes (may be absent)
+    input/graph.json               labels and limits of the nodes, the modes of the
+                                   control schemes (mode lane) (may be absent)
     input/study.json               guideline (may be absent)
     input/cases.json               cases (like applied) and order (may be absent)
     input/environments/*.json      labels of the environment nodes (may be absent)
@@ -14,6 +15,10 @@ Run folder read (``runs/<graph>/<cases>/``)::
     summary.csv  margins.csv       required
     cases/<case id>/history.csv    chart (b)
     cases/<case id>/peaks.csv      chart (c)
+
+``duty.csv`` and ``modes.csv`` of a controlled case are tables only: no chart reads them
+(the mode lane of chart (b) comes from the ``mode`` column of ``history.csv``, the duty
+tag from ``summary.csv``), and ``plot`` neither reads nor deletes them.
 
 Written: ``charts/margins_<environment>.png`` per environment of ``margins.csv`` and, per
 case folder, ``charts/history.png`` and ``charts/peaks.png`` when the table exists.

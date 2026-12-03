@@ -1,9 +1,9 @@
-"""``run.json`` of a run folder, schema ``tcs-run/3`` (spec 6; spec 3.1 load totals;
-speed-up spec 6 item 2).
+"""``run.json`` of a run folder, schema ``tcs-run/4`` (spec 6; spec 3.1 load totals;
+speed-up spec 6 item 2; closed-loop duty plan, "Outputs").
 
 Layout (keys in this order)::
 
-    schema        "tcs-run/3"
+    schema        "tcs-run/4"
     graph         {name, file, sha256}
     cases         {name, file, sha256}
     study         {file, sha256}
@@ -22,7 +22,8 @@ Layout (keys in this order)::
     solved        {bound_hot, bound_cold, orbit, transient}: cases with a solution
     findings      {ERROR, WARN, INFO}: every finding of the run, duplicates once
     case_results  [{id, kind, environment, status, orbits?, stopped?, settle_orbit?,
-                    settle_time_h?}]: every case in file order
+                    settle_time_h?, control, duty, duty_min, duty_max, duty_of_sunlit,
+                    switches_per_orbit, mode_share}]: every case in file order
     bound_loads   [{case, flux, envelope_total_w, instant_total_w}]: every hot bound
                   and flux set
     charts_drawn  bool: false for ``run --no-charts`` (``plot`` draws them later)
@@ -45,6 +46,13 @@ Non-obvious behaviour:
     - ``tool_sha256`` hashes every ``tcs/**/*.py`` in sorted order with its relative
       path, ``\\r\\n`` read as ``\\n``, so a Windows checkout gives the same value.
     - File hashes are those of ``check_cmd.file_sha256``.
+    - ``control`` to ``mode_share`` (every entry; null for a bound, a failed case and a
+      case without a control scheme): the scheme id and the values of the duty columns
+      of ``summary.csv`` (``duty.duty_of``), and ``mode_share``, the share of every mode
+      by name: orbit, the mean over the settle window of both bracket runs; transient,
+      the last whole orbit (so ``mode_share`` of the sunlit default mode is ``duty``;
+      null without a whole orbit).
+    - ``tcs-run/4`` added those seven keys to ``case_results``.
     - ``tcs-run/3`` added ``charts_drawn``, ``solve_processes`` and ``kernels`` to the
       layout of ``tcs-run/2``. ``kernels`` is an object so that other kernels can be
       recorded beside ``solve``; ``trace`` was added so, without a new schema tag.
@@ -72,11 +80,12 @@ from ..inputs.load_config import CONFIG_FILES
 from ..report.tables import case_kind_word
 from ..report.validation_md import count_by_severity, unique_findings
 from ..types import Finding
+from .duty import duty_of
 from .outputs import InputFiles
 from .settle import Stopped
 from .solve_case import BoundSolution, CaseSolution, Failed, OrbitSolution, TransientSolution
 
-RUN_SCHEMA = "tcs-run/3"
+RUN_SCHEMA = "tcs-run/4"
 SECONDS_PER_HOUR: float = 3600.0
 SECONDS_DECIMALS = 3
 
@@ -178,6 +187,16 @@ def case_entry(solution: CaseSolution) -> dict[str, object]:
             entry["settle_orbit"] = run.settle_orbit_all if settled else None
             hours = run.settle_time_s / SECONDS_PER_HOUR if run.settle_time_s else None
             entry["settle_time_h"] = hours if settled else None
+    duty = duty_of(solution)
+    entry["control"] = None if duty is None else duty.control
+    entry["duty"] = None if duty is None else duty.duty
+    entry["duty_min"] = None if duty is None else duty.duty_min
+    entry["duty_max"] = None if duty is None else duty.duty_max
+    entry["duty_of_sunlit"] = None if duty is None else duty.duty_of_sunlit
+    entry["switches_per_orbit"] = None if duty is None else duty.switches_per_orbit
+    entry["mode_share"] = None
+    if duty is not None and duty.mode_share is not None:
+        entry["mode_share"] = dict(zip(duty.mode_names, duty.mode_share, strict=True))
     return entry
 
 

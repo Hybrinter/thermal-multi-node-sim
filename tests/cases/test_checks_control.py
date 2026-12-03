@@ -39,7 +39,7 @@ from tcs.cases.solve_case import (
 from tcs.inputs.case_schema import CaseDef, resolve_cases
 from tcs.inputs.load import cases_from_text
 from tcs.settings import Configs
-from tcs.types import Finding, Severity
+from tcs.types import Finding, Severity, k_to_c
 from tests.cases.conftest import CHAIN_ENV, CHAIN_GRAPH, T, setup_of, study_dict, write_bench
 
 SRC = "t.json"
@@ -169,7 +169,7 @@ def test_switch_on_min_k_from_an_unpowered_start() -> None:
     np.testing.assert_array_equal(got, [10.0, 22.0, 30.0, np.inf])
 
 
-def test_switch_on_min_k_wraps_with_the_mode_before() -> None:
+def test_switch_on_min_k_with_the_mode_before() -> None:
     """A powered mode before the first step: step 1 is no switch-on for what it powered."""
     np.testing.assert_array_equal(
         switch_on_min_k(TEMPS, MODES, POWER, 1), [12.0, 22.0, 32.0, np.inf]
@@ -180,9 +180,6 @@ def test_switch_on_min_k_wraps_with_the_mode_before() -> None:
     np.testing.assert_array_equal(
         switch_on_min_k(TEMPS, MODES, POWER, 0), [10.0, 22.0, 30.0, np.inf]
     )
-    # an orbit that starts in its own last mode (1, a and c on): only step 3 switches on
-    wrap = switch_on_min_k(TEMPS, MODES, POWER, int(MODES[-1]))
-    np.testing.assert_array_equal(wrap, [12.0, 22.0, 32.0, np.inf])
 
 
 def test_switch_on_min_k_more_power_is_no_switch_on() -> None:
@@ -302,13 +299,20 @@ def test_e10_cold_rule_cannot_hold(benches: Benches, configs: Configs) -> None:
 
 def test_e11_orbit(benches: Benches, configs: Configs) -> None:
     """The cold rule switches a on at about -5 C (E11, the lowest temperature named); the
-    gentle rule at about 2 C (silent)."""
+    gentle rule at about 2 C (silent). The switch-on named is one inside the last orbit,
+    not at its first step."""
     sols = _solve(benches.cold, configs, _orbit_case("warmup"), _orbit_case("gentle", "g"))
     e11 = _of(_check(benches.cold, sols, configs), "E11")
     assert [(f.severity, f.obj) for f in e11] == [(Severity.INFO, f"{SRC}:cases[o]")]
     msg = e11[0].message
     assert "node 'a'" in msg and "switched on at -5.0" in msg and "in the last orbit" in msg
     assert "cold_operating_c 0.00 C" in msg
+    o = _orbit(sols["o"])
+    series, control = o.result.series, o.problem.control
+    assert series.mode is not None and control is not None
+    inside = switch_on_min_k(series.temps_k[1:], series.mode[1:], control.mode_power_w,
+                             int(series.mode[1]))  # fmt: skip
+    assert k_to_c(float(inside[0])) == pytest.approx(-5.0, abs=0.1)
 
 
 def test_e11_transient_start_is_a_switch_on(benches: Benches, configs: Configs) -> None:

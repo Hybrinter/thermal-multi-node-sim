@@ -24,9 +24,12 @@ Non-obvious behaviour:
       largest over the nodes, 0 when any node is not settled; the settling time is the
       end time of that orbit.
     - With a control scheme (``problem.control``) the latches start cleared and are
-      carried from orbit to orbit. The run records the time share of every mode and the
-      mode changes of each orbit; the full history holds the mode and the rule of every
-      step.
+      carried from orbit to orbit. The run records the time share of every mode, the
+      mode changes and the sunlit share (``mode_events.sunlit_share``) of each orbit and
+      every mode change as an event (``mode_events.mode_events``), collected while the
+      run steps, so also without the full history; the full history holds the mode and
+      the rule of every step. The first step of the run is not a change (nothing ran
+      before it).
     - Switch-on temperature (rule E11): a node is switched on by a step whose mode gives
       it power above 0 while the step before gave it exactly 0; the temperature that
       counts is the one at the start of that step. The run starts unpowered, so its
@@ -53,6 +56,7 @@ from ..solve import OrbitSegment, OrbitStepper, mode_changes, mode_shares
 from ..types import BoolArray, FloatArray
 from .accumulate import Accumulator, RunTotals
 from .assemble import Problem, controller_of
+from .mode_events import ModeEvent, mode_events, sunlit_share
 
 IntArray = npt.NDArray[np.int64]
 WHOLE_TOL_S: float = 1.0e-9
@@ -145,6 +149,10 @@ class TransientRun:
         on_min_k (FloatArray (N,) | None): with a control scheme, the lowest switch-on
             temperature of every node over the run (``switch_on_min_k``), K; ``inf``
             for a node that was never switched on.
+        orbit_sunlit (FloatArray (O,) | None): with a control scheme, the sunlit share
+            of each orbit (a last part orbit: of the part run).
+        mode_events (tuple[ModeEvent, ...] | None): with a control scheme, every mode
+            change of the run in time order, times from the start of the run.
     """
 
     node_names: tuple[str, ...]
@@ -167,6 +175,8 @@ class TransientRun:
     orbit_share: FloatArray | None = None  # np.ndarray[float64, (O, M)]
     orbit_switches: IntArray | None = None  # np.ndarray[int64, (O,)]
     on_min_k: FloatArray | None = None  # np.ndarray[float64, (N,)]
+    orbit_sunlit: FloatArray | None = None  # np.ndarray[float64, (O,)]
+    mode_events: tuple[ModeEvent, ...] | None = None
 
 
 def switch_on_min_k(
@@ -180,8 +190,8 @@ def switch_on_min_k(
             step (it repeats row 1) and is not read.
         mode_power_w (FloatArray (M, N)): power of every node in every mode, W.
         before (int | None): the mode of the step before step 1; None when nothing was
-            powered before (the start of a run). A repeating orbit passes its own last
-            mode, since the orbit repeats.
+            powered before (the start of a run). A repeating orbit passes the mode of the
+            last step of the orbit before it (``ControlledOrbit.step_before``).
     Outputs: FloatArray (N,): the lowest temperature at the start of a step that
         switches the node on (power above 0 after exactly 0 in the step before), K;
         ``inf`` where the node is never switched on.
@@ -247,7 +257,7 @@ def _whole_and_part(seconds: float, period: float) -> tuple[int, float]:
 
 class _Run:
     """Mutable bookkeeping of one run: peaks, accumulation, last orbit, history, mode
-    shares and changes, and the lowest switch-on temperatures.
+    shares, changes and events, sunlit shares, and the lowest switch-on temperatures.
 
     Inputs (constructor): problem (Problem); keep_history (bool).
     """
@@ -264,10 +274,15 @@ class _Run:
         "n_modes",
         "shares",
         "switches",
+        "sunlit",
+        "events",
         "mode_parts",
         "rule_parts",
         "_mode",
+        "_rule",
         "_power",
+        "_control",
+        "_controller",
         "on_min",
     )
 
@@ -284,10 +299,15 @@ class _Run:
         self.n_modes = 0 if problem.control is None else problem.control.n_modes
         self.shares: list[FloatArray] = []
         self.switches: list[int] = []
+        self.sunlit: list[float] = []
+        self.events: list[ModeEvent] = []
         self.mode_parts: list[IntArray] = []
         self.rule_parts: list[IntArray] = []
         self._mode: int | None = None
+        self._rule: int | None = None
         control = problem.control
+        self._control = control
+        self._controller = controller_of(problem)
         n = len(problem.network.nodes)
         # np.ndarray[float64, (M, N)] and np.ndarray[float64, (N,)], None without a scheme
         self._power: FloatArray | None = None if control is None else control.mode_power_w
@@ -312,6 +332,17 @@ class _Run:
             if self._power is not None and self.on_min is not None:
                 on = switch_on_min_k(segment.temps_k, segment.mode, self._power, self._mode)
                 self.on_min = np.minimum(self.on_min, on)
+            if segment.rule is not None and self._control is not None:
+                before = None
+                if self._mode is not None and self._rule is not None:
+                    before = (self._mode, self._rule)
+                self.events += mode_events(
+                    segment.t_s, segment.temps_k, segment.mode, segment.rule, self._control,
+                    before, len(self.shares), offset_s,
+                )  # fmt: skip
+                self._rule = int(segment.rule[-1])
+            if self._controller is not None:
+                self.sunlit.append(sunlit_share(self._controller.sunlit, segment.t_s))
             self._mode = int(segment.mode[-1])
         if self.keep:
             first = 0 if not self.t_parts else 1
@@ -486,4 +517,6 @@ def _result(
         orbit_share=np.array(run.shares) if run.shares else None,
         orbit_switches=np.array(run.switches, dtype=np.int64) if run.shares else None,
         on_min_k=run.on_min,
+        orbit_sunlit=np.array(run.sunlit) if run.sunlit else None,
+        mode_events=tuple(run.events) if run.shares and problem.control is not None else None,
     )
