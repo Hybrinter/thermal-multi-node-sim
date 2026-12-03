@@ -3,8 +3,9 @@
 The page data is one JSON object (top-level keys, in this order): ``schema``
 (``tcs-view/2``), ``title`` (graph name), ``lives`` (``bol``, ``eol``: the life selector
 picks ``absorbed.bol`` or ``absorbed.eol`` of the reference loads), ``meta`` (``graph``
-and ``environments``: what the resolved graph does not carry: grid cells, mass items,
-conductor parts, provenance, finish values, sky region shapes), ``scenes`` (one per
+and ``environments``: what the resolved graph does not carry: the description and frame
+text, grid cells, mass items, conductor parts, provenance, every surface shape as written,
+finish values, sky region shapes), ``scenes`` (one per
 environment and pose: the resolved graph as written to ``resolved/<pose>.json`` plus
 ``pairs``), ``validation`` (counts, the finish table, findings, provenance) and, on a
 heat-flow page only, ``flows`` (see ``html_view.flows_block``).
@@ -19,11 +20,15 @@ Non-obvious behaviour:
       (symmetric part between real surfaces, one-sided to a sink), so the entries of one
       link add up to at most its ``ea_m2``. They need the finish values (emittance does
       not change with life), so they are empty without the inputs.
+    - ``written`` of a surface is its shape as written in the file: the body frame for a
+      payload surface, the site frame for a near surface. The resolved graph holds the
+      placed shape (site frame, after the pose and the placement), so the page shows the
+      two side by side and a reader can compare the picture with what the file says.
     - Every float that is not already rounded by the resolved graph is rounded with
       ``sig`` (6 significant digits), so the same inputs give the same bytes.
 
-Functions: prov_record, finish_records, graph_meta, env_meta, link_pairs, scene_record,
-validation_record.
+Functions: prov_record, finish_records, written_shape, graph_meta, env_meta, link_pairs,
+scene_record, validation_record.
 
 Satisfies: spec 5.10 (data of the view), 5.14 (findings and tables in the viewer), 6
 (no finish selector).
@@ -36,6 +41,15 @@ import numpy as np
 from ..inputs.derive import item_mass_kg, part_g_w_per_k
 from ..inputs.env_schema import AttitudeKind, Environment, EnvNodeKind, SkyCap
 from ..inputs.graph_schema import ConductorDef, Finish, Graph, Material, Provenance, Surface
+from ..inputs.shape_schema import (
+    AlignedRect,
+    Coord,
+    CylinderSide,
+    Direction,
+    Disc,
+    Shape,
+    TiltedRect,
+)
 from ..inputs.validate import ValidationReport
 from ..inputs.validate_tables import ProvenanceRow
 from ..resolve.build import BuildResult
@@ -89,11 +103,63 @@ def finish_records(finishes: dict[str, Finish]) -> JsonObj:
     return out
 
 
+def _direction(direction: Direction) -> JsonValue:
+    """A direction as written. Inputs: direction. Outputs: the axis name, else the vector."""
+    if direction.axis is not None:
+        return direction.axis
+    return [sig(v) for v in direction.vector]
+
+
+def _coord(coord: Coord) -> JsonValue:
+    """One coordinate of an aligned rectangle. Inputs: coord. Outputs: plane value or span."""
+    return [sig(v) for v in coord] if isinstance(coord, tuple) else sig(coord)
+
+
+def written_shape(shape: Shape) -> JsonObj:
+    """A surface shape as written in its file (metres; no pose and no placement applied).
+
+    Inputs: shape (Shape): the written form.
+    Outputs: dict with ``form`` (``aligned``, ``tilted``, ``disc`` or ``cylinder``) and the
+    keys of that form as in the file; a normal or axis is its axis name when one was
+    written, else the vector.
+    """
+    if isinstance(shape, AlignedRect):
+        return {
+            "form": "aligned",
+            "normal": _direction(shape.normal),
+            "x_m": _coord(shape.x_m),
+            "y_m": _coord(shape.y_m),
+            "z_m": _coord(shape.z_m),
+        }
+    if isinstance(shape, TiltedRect):
+        return {
+            "form": "tilted",
+            "corner_m": [sig(v) for v in shape.corner_m],
+            "edge_u_m": [sig(v) for v in shape.edge_u_m],
+            "edge_v_m": [sig(v) for v in shape.edge_v_m],
+        }
+    if isinstance(shape, Disc):
+        return {
+            "form": "disc",
+            "center_m": [sig(v) for v in shape.center_m],
+            "normal": _direction(shape.normal),
+            "radius_m": sig(shape.radius_m),
+        }
+    return {
+        "form": "cylinder",
+        "center_m": [sig(v) for v in shape.center_m],
+        "axis": _direction(shape.axis),
+        "radius_m": sig(shape.radius_m),
+        "length_m": sig(shape.length_m),
+        "side": "out" if shape.side is CylinderSide.OUT else "in",
+    }
+
+
 def _surfaces(surfaces: Sequence[Surface]) -> JsonObj:
-    """Surface provenance and holes as written. Inputs: surfaces. Outputs: dict id -> record."""
+    """Shape, holes and provenance as written. Inputs: surfaces. Outputs: dict id -> record."""
     out: JsonObj = {}
     for s in surfaces:
-        rec: JsonObj = {"masked_by": list(s.masked_by)}
+        rec: JsonObj = {"masked_by": list(s.masked_by), "written": written_shape(s.shape)}
         rec.update(prov_record(s.prov))
         out[s.id] = rec
     return out
@@ -129,9 +195,10 @@ def _conductor(cond: ConductorDef, materials: dict[str, Material]) -> JsonObj:
 def graph_meta(graph: Graph) -> JsonObj:
     """What the viewer needs from the graph file beyond the resolved graph.
 
-    Inputs: graph (Graph). Outputs: dict with ``nodes`` (label, group, view_xy, mass items
-    with mass and provenance, limits and power provenance), ``conductors`` (parts),
-    ``surfaces`` (holes, provenance), ``finishes``, ``mount``.
+    Inputs: graph (Graph). Outputs: dict with ``description``, ``frame`` (the text of the
+    file), ``nodes`` (label, group, view_xy, mass items with mass and provenance, limits
+    and power provenance), ``conductors`` (parts), ``surfaces`` (shape as written, holes,
+    provenance), ``finishes``, ``mount``.
     Notes: a mass item whose mass cannot be derived has ``mass_kg`` None.
     """
     nodes: JsonObj = {}
@@ -161,6 +228,8 @@ def graph_meta(graph: Graph) -> JsonObj:
     if graph.mount is not None:
         mount = {"node": graph.mount.node}
     return {
+        "description": graph.description,
+        "frame": graph.frame,
         "nodes": nodes,
         "conductors": {c.id: _conductor(c, graph.materials) for c in graph.conductors},
         "surfaces": surfaces,
@@ -191,8 +260,9 @@ def env_meta(env: Environment, materials: dict[str, Material]) -> JsonObj:
     """What the viewer needs from an environment file beyond the resolved graph.
 
     Inputs: env (Environment); materials (of the graph, for bar parts of environment
-    conductors). Outputs: dict with ``description``, ``attitude`` (``station`` | ``free``),
-    ``nodes``, ``conductors``, ``surfaces``, ``finishes``, ``sky``, ``mount``.
+    conductors). Outputs: dict with ``description``, ``frame`` (the text of the file),
+    ``attitude`` (``station`` | ``free``), ``nodes``, ``conductors``, ``surfaces``,
+    ``finishes``, ``sky``, ``mount``.
     """
     nodes: JsonObj = {}
     for e in env.nodes:
@@ -209,6 +279,7 @@ def env_meta(env: Environment, materials: dict[str, Material]) -> JsonObj:
         mount.update(prov_record(env.mount.prov))
     return {
         "description": env.description,
+        "frame": env.frame,
         "attitude": "free" if env.attitude.kind is AttitudeKind.FREE else "station",
         "nodes": nodes,
         "conductors": {c.id: _conductor(c, materials) for c in env.conductors},

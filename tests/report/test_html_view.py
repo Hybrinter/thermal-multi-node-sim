@@ -472,4 +472,4 @@ def test_browser_real_example(
     assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-4000:]
     summary = json.loads(run.stdout.strip().splitlines()[-1])
     assert summary["errors"] == [] and summary["failed_requests"] == []
-    assert summary["scenes"] == 4 and summary["panels"] >= 4
+    assert summary["scenes"] == 6 and summary["panels"] >= 4

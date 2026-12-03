@@ -5,78 +5,127 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thermal view</title>
 <style>
-:root { --ink:#1d2430; --mute:#5c6675; --line:#d5dae1; --bg:#ffffff; --soft:#f3f5f8; --acc:#0b62c4;
-  --cond:#2b3a4f; --rad:#c0671a; --err:#b3261e; --warn:#9a6700; --info:#3b5b8a; }
+:root { color-scheme:light dark;
+  --ink:#191919; --mute:#666666; --line:#d9d9d9; --bg:#ffffff; --soft:#f5f5f5; --acc:#1b64be; --acc-ink:#ffffff; --hover:#e9f1fc;
+  --cond:#333b47; --rad:#c0671a; --err:#b3261e; --warn:#8a5c00; --info:#3b5b8a; --flowbar:#fff4e5; --flowline:#f0d9b5;
+  --g1:#257de0; --g2:#f47230; --g3:#00b894; --g0:#8c93a0; --genv:#c2c7ce; --back:#e3e5e8; --stage:#fbfbfb; }
+@media (prefers-color-scheme: dark) { :root {
+  --ink:#efefef; --mute:#9c9c9c; --line:#3d3d3d; --bg:#191919; --soft:#232323; --acc:#84b9f3; --acc-ink:#0b0b0b; --hover:#26323f;
+  --cond:#c9ced6; --rad:#e08a3c; --err:#f08a8a; --warn:#fbb315; --info:#9dc8f7; --flowbar:#3a2c14; --flowline:#5c4520;
+  --g1:#338ced; --g2:#e76624; --g3:#00a888; --g0:#7b828e; --genv:#4d525a; --back:#34383e; --stage:#141414; } }
 * { box-sizing:border-box; }
-body { margin:0; font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--ink); background:var(--bg); }
-header { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); padding:8px 14px; display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; }
+[hidden] { display:none !important; }
+html, body { height:100%; }
+body { margin:0; display:flex; flex-direction:column; font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+header { flex:none; background:var(--bg); border-bottom:1px solid var(--line); padding:8px 14px; display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; }
 header h1 { font-size:15px; margin:0 8px 0 0; }
 header label { color:var(--mute); }
-select { font:inherit; padding:2px 4px; }
-.tabs button, .subtabs button { font:inherit; border:1px solid var(--line); background:var(--soft); padding:4px 12px; cursor:pointer; border-radius:4px; }
-.tabs button.on, .subtabs button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
-#flowbar { padding:4px 14px; background:#fff4e5; border-bottom:1px solid #f0d9b5; }
-main { display:flex; align-items:flex-start; }
-#content { flex:1; min-width:0; padding:10px 14px; }
-#panel { width:390px; flex:none; border-left:1px solid var(--line); padding:10px 14px; position:sticky; top:52px; max-height:calc(100vh - 52px); overflow:auto; background:var(--soft); }
-#panel[hidden] { display:none; }
-#panel h2 { font-size:15px; margin:0 0 4px 0; padding-right:24px; }
+select, button, input { font:inherit; color:inherit; }
+select { padding:2px 4px; }
+button { border:1px solid var(--line); background:var(--soft); padding:3px 10px; cursor:pointer; border-radius:4px; }
+button:hover { background:var(--hover); }
+button.on { background:var(--acc); color:var(--acc-ink); border-color:var(--acc); }
+.tabs button { padding:4px 12px; }
+.seg { display:inline-flex; }
+.seg button { border-radius:0; margin-left:-1px; padding:3px 8px; }
+.seg button:first-child { border-radius:4px 0 0 4px; margin-left:0; }
+.seg button:last-child { border-radius:0 4px 4px 0; }
+#flowbar { flex:none; padding:4px 14px; background:var(--flowbar); border-bottom:1px solid var(--flowline); }
+main { flex:1; min-height:0; display:flex; }
+#content { flex:1; min-width:0; min-height:0; overflow:auto; padding:10px 14px; }
+#panel { width:380px; flex:none; border-left:1px solid var(--line); padding:10px 14px; position:relative; overflow:auto; background:var(--soft); }
+#panel h2 { font-size:15px; margin:0 0 4px 0; padding-right:24px; overflow-wrap:anywhere; }
 #panel h3 { font-size:13px; margin:12px 0 4px 0; }
-#panel .close { position:absolute; right:12px; top:8px; border:0; background:none; font-size:18px; cursor:pointer; }
+#panel .close { position:absolute; right:10px; top:6px; border:0; background:none; font-size:18px; padding:0 6px; }
+#panel .jump { margin:2px 0 6px 0; }
+#panel details > summary { cursor:pointer; font-weight:600; margin:12px 0 4px 0; }
 .page { display:none; }
 .page.on { display:block; }
+#page-geometry.on, #page-tables.on { display:flex; flex-direction:column; height:100%; min-height:380px; }
 .note { color:var(--mute); margin:4px 0; }
-.scroll { overflow:auto; border:1px solid var(--line); background:#fff; }
+.said { margin:4px 0; padding:4px 8px; border-left:3px solid var(--line); overflow-wrap:anywhere; }
+.scroll { overflow:auto; border:1px solid var(--line); background:var(--bg); }
+#page-tables .scroll { flex:1; min-height:0; }
 table.data { border-collapse:collapse; font-size:12px; }
 table.data th, table.data td { border-bottom:1px solid var(--line); padding:2px 8px; text-align:left; white-space:nowrap; }
 table.data td.n, table.data th.n { text-align:right; font-variant-numeric:tabular-nums; }
 table.data th { background:var(--soft); position:sticky; top:0; cursor:pointer; user-select:none; }
 table.data th.s1::after { content:" ^"; } table.data th.s-1::after { content:" v"; }
-table.data tr.click:hover td { background:#e8f0fb; cursor:pointer; }
+table.data tr.click:hover td { background:var(--hover); cursor:pointer; }
 table.data td.wrap { white-space:normal; min-width:260px; }
 .ref { color:var(--acc); cursor:pointer; text-decoration:underline dotted; }
 .sev-ERROR { color:var(--err); font-weight:600; } .sev-WARN { color:var(--warn); font-weight:600; } .sev-INFO { color:var(--info); }
-.controls { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; margin:0 0 6px 0; }
+.controls { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; margin:0 0 6px 0; }
 svg text { font-family:inherit; }
-.gnode rect.box { stroke:#3a4656; stroke-width:1; cursor:pointer; }
+.gnode rect.box { stroke:var(--mute); stroke-width:1; cursor:pointer; }
 .gnode.sel rect.box { stroke:var(--acc); stroke-width:3; }
-.gnode text { pointer-events:none; }
+.gnode text { pointer-events:none; fill:var(--ink); }
+.gnode text.t1 { font-size:10px; font-weight:600; } .gnode text.t2 { font-size:9px; fill:var(--mute); }
+.gnode text.halo { paint-order:stroke; stroke:var(--bg); stroke-width:3px; }
+.gnode.virt rect.box { fill:var(--ink); } .gnode.virt text { fill:var(--bg); stroke:none; }
+.gnode text.ont { fill:#191919; stroke:#ffffff; }
 .link { cursor:pointer; }
 .link .hit { stroke:transparent; fill:none; stroke-width:10; }
 .link.cond .vis { stroke:var(--cond); fill:none; }
-.link.rad .vis { stroke:var(--rad); fill:none; stroke-dasharray:6 4; }
-.link:hover .vis, .link.sel .vis { stroke:var(--acc); }
+.link.rad .vis { stroke:var(--rad); fill:none; stroke-dasharray:6 4; opacity:0.55; }
+.link:hover .vis, .link.sel .vis { stroke:var(--acc); opacity:1; }
+.link .sw { fill:var(--bg); stroke:var(--cond); stroke-width:1.5; }
+.arrow { fill:var(--ink); }
 svg.dim .link:not(.on) { opacity:0.1; }
 svg.dim .lab:not(.on) { opacity:0.1; }
-.lab { font-size:10px; paint-order:stroke; stroke:#fff; stroke-width:3px; pointer-events:none; }
-.lab.cond { fill:var(--cond); } .lab.rad { fill:var(--rad); } .lab.flow { fill:#7a1f00; font-weight:600; }
-.badge text { font-size:8px; font-weight:700; fill:#fff; pointer-events:none; }
-.views { display:grid; grid-template-columns:repeat(2, minmax(300px, 1fr)); gap:10px; }
-.view { border:1px solid var(--line); background:#fff; }
-.view .vt { padding:2px 8px; background:var(--soft); border-bottom:1px solid var(--line); }
-.view svg { display:block; width:100%; height:auto; }
-.face { stroke:#222; stroke-width:0.6; cursor:pointer; }
-.face.back { fill-opacity:0.28; stroke-opacity:0.5; }
-.hlo { fill:none; stroke:#000; stroke-width:2.5; pointer-events:none; }
-.hlo.hid { stroke-dasharray:4 3; }
-.legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin:8px 0; }
-.chip { display:inline-block; width:12px; height:12px; border:1px solid #333; vertical-align:-2px; margin-right:4px; }
-#status { min-height:18px; color:var(--mute); }
+.lab { font-size:10px; paint-order:stroke; stroke:var(--bg); stroke-width:3px; pointer-events:none; fill:var(--ink); }
+.lab.flow { font-weight:600; }
+.badge circle { fill:var(--mute); stroke:var(--bg); }
+.badge text { font-size:8px; font-weight:700; fill:var(--bg); pointer-events:none; }
+#hatch rect { fill:var(--soft); } #hatch line { stroke:var(--mute); stroke-width:2; opacity:0.6; }
+.chip { display:inline-block; width:11px; height:11px; border-radius:2px; vertical-align:-1px; margin-right:6px; }
 dl.kv { display:grid; grid-template-columns:max-content 1fr; gap:1px 10px; margin:4px 0; }
-dl.kv dt { color:var(--mute); } dl.kv dd { margin:0; }
+dl.kv dt { color:var(--mute); } dl.kv dd { margin:0; overflow-wrap:anywhere; }
 #panel table.data { width:100%; }
 #panel table.data th { position:static; cursor:default; }
 #panel table.data td, #panel table.data th { white-space:normal; padding:2px 4px; }
 #panel .scroll { overflow:visible; }
-.refpt { margin:6px 0; padding:4px 6px; background:#fff; border:1px solid var(--line); }
-.tag { font-size:10px; padding:0 4px; border-radius:3px; background:#e4e8ee; color:#334; margin-left:4px; }
+.refpt { margin:6px 0; padding:4px 6px; background:var(--bg); border:1px solid var(--line); }
+.tag { font-size:10px; padding:0 4px; border-radius:3px; background:var(--line); color:var(--ink); margin-left:4px; }
+.geo-main { flex:1; min-height:0; display:grid; grid-template-columns:230px minmax(0, 1fr); gap:10px; }
+.geo-list { overflow:auto; border:1px solid var(--line); background:var(--bg); padding:4px 0; }
+.geo-list .gh { padding:6px 8px 2px 8px; font-weight:600; }
+.geo-list .hint { padding:2px 8px 4px 8px; color:var(--mute); font-size:12px; }
+.part, .surf { display:flex; align-items:center; gap:6px; padding:2px 8px; cursor:pointer; }
+.part:hover, .surf:hover { background:var(--hover); }
+.part.sel, .surf.sel { background:var(--acc); color:var(--acc-ink); }
+.part.nb .pid { font-weight:600; }
+.part.v2 .pid, .part.none .pid { color:var(--mute); }
+.part.sel .pid, .part.sel .pn, .surf.sel .pn { color:inherit; }
+.part .pid, .surf .pid { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.part .pn, .surf .pn { color:var(--mute); font-size:11px; white-space:nowrap; }
+.surf { padding-left:30px; font-size:12px; }
+.vb { flex:none; width:14px; height:14px; padding:0; border-radius:50%; border:2px solid currentColor; background:currentColor; }
+.vb:hover { background:currentColor; opacity:0.7; }
+.vb.v1 { background:transparent; }
+.vb.v2 { background:transparent; border-style:dotted; opacity:0.6; }
+.vb:disabled { visibility:hidden; }
+.geo-stage { position:relative; min-height:260px; border:1px solid var(--line); background:var(--stage); overflow:hidden; outline-offset:-2px; }
+.geo-stage canvas { position:absolute; left:0; top:0; width:100%; height:100%; display:block; }
+#geo-o { touch-action:none; cursor:grab; }
+#geo-tip { position:absolute; z-index:2; pointer-events:none; max-width:300px; padding:4px 8px; border:1px solid var(--line); border-radius:4px; background:var(--bg); box-shadow:0 2px 8px rgba(0,0,0,0.18); font-size:12px; }
+#geo-tip b { display:block; }
+#geo-frame { margin:0 0 6px 0; }
+#geo-frame summary { cursor:pointer; color:var(--mute); }
+@media (max-width: 900px) {
+  main { flex-direction:column; }
+  #content { flex:1 1 58%; }
+  #panel { width:auto; flex:0 1 42%; border-left:0; border-top:1px solid var(--line); }
+}
+@media (max-width: 900px), (max-height: 720px) { .geo-key { display:none; } .geo-list .hint { display:none; } }
+@media (max-width: 640px) { .geo-main { grid-template-columns:minmax(0, 1fr); grid-template-rows:130px minmax(0, 1fr); } }
 </style>
 </head>
 <body>
 <svg id="defs" width="0" height="0" style="position:absolute">
   <defs>
     <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="7" height="7" fill="#eceff3"></rect><line x1="0" y1="0" x2="0" y2="7" stroke="#8792a2" stroke-width="2"></line>
+      <rect width="7" height="7"></rect><line x1="0" y1="0" x2="0" y2="7"></line>
     </pattern>
     <pattern id="hatchF" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
       <line x1="0" y1="0" x2="0" y2="5" stroke="#000" stroke-width="1.2" stroke-opacity="0.75"></line>
@@ -97,11 +146,11 @@ dl.kv dt { color:var(--mute); } dl.kv dd { margin:0; }
 <main>
   <div id="content">
     <section class="page" id="page-graph"></section>
-    <section class="page" id="page-geometry"></section>
+    <section class="page" id="page-geometry"><p class="note" id="geo-none" hidden></p><div id="geo-root" hidden></div></section>
     <section class="page" id="page-tables"></section>
     <section class="page" id="page-validation"></section>
   </div>
-  <aside id="panel" hidden><button class="close" id="panel-close" title="Close">x</button><div id="panel-body"></div></aside>
+  <aside id="panel" hidden><button class="close" id="panel-close" title="Close and clear the selection">x</button><div id="panel-body"></div></aside>
 </main>
 <script id="view-data" type="application/json">/*__VIEW_DATA__*/</script>
 <script>
@@ -110,9 +159,10 @@ const D = JSON.parse(document.getElementById('view-data').textContent);
 const FL = D.flows || null;
 const GM = (D.meta && D.meta.graph) || null;
 const NS = document.getElementById('defs').namespaceURI;
-const S = { env: null, pose: null, life: null, tab: 'graph', table: 'nodes',
-  minLog: -2, fit: true, sel: null, sort: {} };
+const S = { env: null, pose: null, life: null, tab: 'graph', table: 'nodes', minLog: -2, sel: null, sort: {} };
 const CW = 104, CH = 78, BW = 100, BH = 42, MG = 30;
+const MUL = String.fromCharCode(215), MID = String.fromCharCode(183);
+const NO_SCENE = 'No resolved graph in this page: the inputs had ERROR findings, so nothing was traced. See the Validation tab.';
 const LIMIT_KEYS = ['cold_survival_c', 'cold_operating_c', 'hot_operating_c', 'hot_survival_c', 'max_rate_c_per_min'];
 const $ = (id) => document.getElementById(id);
 
@@ -143,14 +193,59 @@ function num(v, p) {
   if (a >= 1e5 || a < 1e-3) return v.toExponential((p || 3) - 1);
   return String(Number(v.toPrecision(p || 3)));
 }
+function mm(v) { return String(Number((v * 1000).toFixed(2))); }
 function uniq(xs) { return xs.filter((x, i) => xs.indexOf(x) === i); }
 function ref(t, id, text) { return h('span', { class: 'ref', onclick: () => select({ t: t, id: id }) }, text || id); }
 function tagOf(p) { return p && p.tag ? h('span', { class: 'tag', title: [p.src, p.note].filter(Boolean).join('; ') }, p.tag) : null; }
+function said(p) { return p && p.note ? h('p', { class: 'said' }, [p.note, p.src ? h('span', { class: 'note' }, ' (' + p.src + ')') : null]) : null; }
 function kv(pairs) {
   const dl = h('dl', { class: 'kv' });
   for (const [k, v] of pairs) if (v !== null && v !== undefined && v !== '') add(dl, [h('dt', null, k), h('dd', null, v)]);
   return dl;
 }
+
+/* ---------- vectors and shapes ---------- */
+function vadd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+function vsub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function vmul(a, k) { return [a[0] * k, a[1] * k, a[2] * k]; }
+function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function vlen(a) { return Math.hypot(a[0], a[1], a[2]); }
+function unit(a) { const n = vlen(a) || 1; return vmul(a, 1 / n); }
+function basis(n) { const e1 = unit(cross(n, Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])); return [e1, cross(n, e1)]; }
+function dirVec(d) {
+  if (Array.isArray(d)) return unit(d);
+  const v = [0, 0, 0]; v['xyz'.indexOf(d[d.length - 1])] = d[0] === '-' ? -1 : 1; return v;
+}
+function dirText(d) {
+  if (!Array.isArray(d)) return d.length === 1 ? '+' + d : d;
+  for (let k = 0; k < 3; k += 1) if (Math.abs(Math.abs(d[k]) - 1) < 1e-6) return (d[k] > 0 ? '+' : '-') + 'xyz'[k];
+  return '[' + d.map((v) => num(v, 3)).join(', ') + ']';
+}
+function sizeText(g) {
+  if (!g) return '';
+  const f = g.form || g.shape;
+  if (f === 'aligned') return [g.x_m, g.y_m, g.z_m].filter(Array.isArray).map((c) => mm(c[1] - c[0])).join(' ' + MUL + ' ') + ' mm';
+  if (f === 'rect' || f === 'tilted') return mm(vlen(g.edge_u_m)) + ' ' + MUL + ' ' + mm(vlen(g.edge_v_m)) + ' mm';
+  if (f === 'disc') return 'dia ' + mm(2 * g.radius_m) + ' mm';
+  return 'dia ' + mm(2 * g.radius_m) + ' ' + MUL + ' ' + mm(g.length_m) + ' mm long';
+}
+/* Box [[lo, hi] x 3] in metres of a placed shape (resolved geometry) or of a shape as written. */
+function shapeBox(g) {
+  const f = g.form || g.shape;
+  if (f === 'aligned') return [g.x_m, g.y_m, g.z_m].map((c) => (Array.isArray(c) ? c : [c, c]));
+  if (f === 'rect' || f === 'tilted') {
+    const c = g.corner_m, ps = [c, vadd(c, g.edge_u_m), vadd(c, g.edge_v_m), vadd(vadd(c, g.edge_u_m), g.edge_v_m)];
+    return [0, 1, 2].map((k) => [Math.min.apply(null, ps.map((p) => p[k])), Math.max.apply(null, ps.map((p) => p[k]))]);
+  }
+  const a = dirVec(f === 'disc' ? g.normal : g.axis), hl = f === 'cylinder' ? g.length_m / 2 : 0;
+  return [0, 1, 2].map((k) => { const e = Math.abs(a[k]) * hl + g.radius_m * Math.sqrt(Math.max(0, 1 - a[k] * a[k])); return [g.center_m[k] - e, g.center_m[k] + e]; });
+}
+function boxUnion(boxes) {
+  const bs = boxes.filter(Boolean);
+  return bs.length ? [0, 1, 2].map((k) => [Math.min.apply(null, bs.map((b) => b[k][0])), Math.max.apply(null, bs.map((b) => b[k][1]))]) : null;
+}
+function span(c) { return c[0] === c[1] ? mm(c[0]) : mm(c[0]) + ' .. ' + mm(c[1]); }
 
 /* ---------- data access ---------- */
 function scene() { return D.scenes.find((x) => x.environment === S.env && x.pose === S.pose) || null; }
@@ -193,18 +288,23 @@ function allNodes(r) {
   }
   return nodes;
 }
-function nodeColor(r) {
-  const out = {}; let i = 0;
-  for (const n of allNodes(r)) {
-    if (n.origin === 'payload') { out[n.id] = 'hsl(' + Math.round((i * 137.5) % 360) + ',58%,' + (i % 2 ? 42 : 56) + '%)'; i += 1; }
-    else out[n.id] = 'hsl(210,8%,' + (62 + 9 * (Object.keys(out).length % 3)) + '%)';
-  }
-  return out;
+function groupOf(n) { const m = nodeMeta(n); return n.group || (m && m.group) || null; }
+/* Colour is by group: the first three groups of the payload take the three validated hues, any further group shares grey. */
+function groupList(r) { return uniq(r.nodes.filter((n) => n.origin === 'payload').map(groupOf).filter(Boolean)); }
+function groupVar(r, n) {
+  if (n.origin !== 'payload') return '--genv';
+  const i = groupList(r).indexOf(groupOf(n)); return i >= 0 && i < 3 ? '--g' + (i + 1) : '--g0';
 }
-const GROUP_TINT = ['#e3eefc', '#fde9d9', '#e2f4e6', '#f3e3f6', '#fff6cc', '#e0f3f5'];
-function groupTint(g) {
-  const gs = GM ? uniq(Object.values(GM.nodes).map((m) => m.group).filter(Boolean)) : [];
-  const i = gs.indexOf(g); return i < 0 ? '#f1f3f6' : GROUP_TINT[i % GROUP_TINT.length];
+function condWhat(id) {
+  const m = condMeta(id); const em = envMeta();
+  if (m && m.parts && m.parts.length) return m.parts.map((p) => p.what || '(part)').join('; ');
+  return id === 'mount' && em && em.mount ? 'mount to ' + em.mount.to : '';
+}
+function condPoses(id) { const m = condMeta(id); return m && m.poses ? m.poses : null; }
+function linkG(l, rad) {
+  if (rad) return l.g300_w_per_k || 0;
+  if (l.g_w_per_k !== undefined && l.g_w_per_k !== null) return l.g_w_per_k;
+  return l.switch ? l.switch.g_on_w_per_k : 0;
 }
 
 /* ---------- selectors, tabs, panel ---------- */
@@ -227,23 +327,45 @@ function syncSelectors() {
   fillSelect($('sel-pose'), FL ? [FL.pose] : poses, null, S.pose);
   fillSelect($('sel-life'), FL && FL.life ? [FL.life] : D.lives, null, S.life);
 }
+/* Full redraw: a tab, environment, pose or life changed. The geometry tab keeps its elements, camera and visibility. */
 function render() {
   syncSelectors();
   for (const b of document.querySelectorAll('#tabs button')) b.className = b.dataset.tab === S.tab ? 'on' : '';
   for (const p of document.querySelectorAll('.page')) p.className = 'page' + (p.id === 'page-' + S.tab ? ' on' : '');
-  const pg = $('page-' + S.tab); pg.textContent = '';
-  if (S.tab === 'validation') drawValidation(pg);
-  else if (!R()) add(pg, h('p', { class: 'note' }, 'No resolved graph in this page: the inputs had ERROR findings, so nothing was traced. See the Validation tab.'));
-  else if (S.tab === 'graph') drawGraph(pg);
-  else if (S.tab === 'geometry') drawGeometry(pg);
-  else drawTables(pg);
+  const r = R();
+  if (S.tab === 'geometry') {
+    $('geo-none').hidden = !!r; $('geo-root').hidden = !r;
+    if (r) geoShow(); else $('geo-none').textContent = NO_SCENE;
+  } else {
+    const pg = $('page-' + S.tab); pg.textContent = '';
+    if (S.tab === 'validation') drawValidation(pg);
+    else if (!r) add(pg, h('p', { class: 'note' }, NO_SCENE));
+    else if (S.tab === 'graph') drawGraph(pg);
+    else drawTables(pg);
+  }
   drawPanel();
 }
-function select(sel) { S.sel = sel; render(); }
+/* A selection changes the marks and the side panel only; the view is not rebuilt. */
+function select(sel) {
+  S.sel = sel;
+  const r = R();
+  if (r && S.tab === 'graph') {
+    const pg = $('page-graph'); const old = pg.querySelector('.scroll'); const at = old ? [old.scrollLeft, old.scrollTop] : [0, 0];
+    pg.textContent = ''; drawGraph(pg);
+    const now = pg.querySelector('.scroll'); if (now) { now.scrollLeft = at[0]; now.scrollTop = at[1]; }
+  }
+  drawPanel();
+  if (r && S.tab === 'geometry') geoUpdate();
+}
+function goTab(t) { S.tab = t; render(); }
 function drawPanel() {
   const body = $('panel-body'); body.textContent = '';
   const r = R(); const sel = S.sel;
   if (!sel || !r) { $('panel').hidden = true; return; }
+  const jump = h('div', { class: 'jump controls' });
+  if (S.tab !== 'geometry') add(jump, h('button', { onclick: () => goTab('geometry') }, 'Show in geometry'));
+  if (S.tab !== 'graph' && sel.t !== 'surf') add(jump, h('button', { onclick: () => goTab('graph') }, 'Show in graph'));
+  add(body, jump);
   let ok = false;
   if (sel.t === 'node') ok = panelNode(body, r, sel.id);
   else if (sel.t === 'cond') ok = panelCond(body, r, sel.id);
@@ -313,18 +435,15 @@ function placeLabel(B, q, text, boxes, placed) {
   return best;
 }
 function widthOf(g) { return g > 0 ? Math.max(0.7, Math.min(9, 2.0 * (Math.log10(g) + 3.3))) : 0.7; }
-function linkG(l, rad) {
-  if (rad) return l.g300_w_per_k || 0;
-  if (l.g_w_per_k !== undefined && l.g_w_per_k !== null) return l.g_w_per_k;
-  return l.switch ? l.switch.g_on_w_per_k : 0;
-}
+/* Mean temperature as a fill: blue (coldest) through grey to red (hottest), two hues and a neutral middle. */
 function tempColor(t, lo, hi) {
   const x = hi > lo ? Math.max(0, Math.min(1, (t - lo) / (hi - lo))) : 0.5;
-  return 'hsl(' + Math.round(230 - 230 * x) + ',70%,' + Math.round(80 - 12 * Math.abs(x - 0.5)) + '%)';
+  const a = x < 0.5 ? [106, 171, 241] : [240, 138, 128], k = Math.abs(x - 0.5) * 2;
+  return 'rgb(' + [0, 1, 2].map((i) => Math.round(232 + (a[i] - 232) * k)).join(',') + ')';
 }
 function arrowHead(x, y, dx, dy) {
   const L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, a = 7, b = 4;
-  return s('polygon', { points: [x + ux * a, y + uy * a, x - ux * a + uy * b, y - uy * a - ux * b, x - ux * a - uy * b, y - uy * a + ux * b].map((v) => v.toFixed(1)).join(' '), fill: '#7a1f00' });
+  return s('polygon', { class: 'arrow', points: [x + ux * a, y + uy * a, x - ux * a + uy * b, y - uy * a - ux * b, x - ux * a - uy * b, y - uy * a + ux * b].map((v) => v.toFixed(1)).join(' ') });
 }
 function drawGraph(pg) {
   const r = R(); const L = layout(r); const fs = flowSet();
@@ -334,14 +453,14 @@ function drawGraph(pg) {
   slider.addEventListener('input', () => { S.minLog = Number(slider.value); render(); });
   add(ctl, [h('label', null, ['Hide radiation links below ', slider, ' ', h('b', null, num(Math.pow(10, S.minLog)) + ' W/K')]), shown]);
   add(pg, ctl);
-  add(pg, h('p', { class: 'note' }, 'Solid: conductors, width by W/K, value on the line. Dashed: radiation links at 300 K, same width scale. Hatched: boundary nodes. Badges: P power, L limits.' + (fs ? ' Arrows: orbit-mean heat flow in W; node fill by mean temperature; P above a node: its power; Q above a node: the environmental heat (Sun, albedo, Earth infrared) that node absorbs, reflections from other surfaces included; both orbit mean.' : '')));
+  add(pg, h('p', { class: 'note' }, 'Solid: conductors, width by W/K, value on the line. Dashed, behind: radiation links at 300 K (computed from the geometry), same width scale. Fill: group. Hatched: boundary nodes. Badges: P power, L limits. Click a node to see only its links, named.' + (fs ? ' Arrows: orbit-mean heat flow in W; node fill by mean temperature; P above a node: its power; Q above a node: the environmental heat (Sun, albedo, Earth infrared) that node absorbs, reflections from other surfaces included; both orbit mean.' : '')));
   if (!GM) add(pg, h('p', { class: 'note' }, 'This page was written without the input files: automatic grid, no mass items, no conductor parts.'));
   if (L.spare.length) add(pg, h('p', { class: 'note' }, 'No view_xy, placed in the spare row: ' + L.spare.join(', ')));
   const W = L.cols * CW + 2 * MG, H = L.rows * CH + 2 * MG;
   const svg = s('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, id: 'graph-svg' });
   const cen = (id) => [MG + L.pos[id][0] * CW + CW / 2, MG + L.pos[id][1] * CH + CH / 2];
-  const gl = s('g'), gn = s('g'), gt = s('g');
-  add(svg, [gl, gn, gt]);
+  const glr = s('g'), glc = s('g'), gn = s('g'), gt = s('g');
+  add(svg, [glr, glc, gn, gt]);
   const selNode = S.sel && S.sel.t === 'node' ? S.sel.id : null;
   const selLink = S.sel && (S.sel.t === 'cond' || S.sel.t === 'rad') ? S.sel.id : null;
   if (selNode || selLink) svg.setAttribute('class', 'dim');
@@ -364,8 +483,8 @@ function drawGraph(pg) {
     const on = (selNode && (l.a === selNode || l.b === selNode)) || selLink === l.id;
     const isSel = S.sel && S.sel.t === t && S.sel.id === l.id;
     const grp = s('g', { class: 'link ' + t + (on ? ' on' : '') + (isSel ? ' sel' : ''), 'data-id': l.id, onclick: () => select({ t: t, id: l.id }) },
-      [s('title', null, l.id + ': ' + num(g) + ' W/K'), s('path', { class: 'hit', d: d }), s('path', { class: 'vis', d: d, 'stroke-width': widthOf(g).toFixed(2) })]);
-    add(gl, grp);
+      [s('title', null, l.id + ': ' + num(g) + ' W/K' + (t === 'cond' && condWhat(l.id) ? ' - ' + condWhat(l.id) : '')), s('path', { class: 'hit', d: d }), s('path', { class: 'vis', d: d, 'stroke-width': widthOf(g).toFixed(2) })]);
+    add(t === 'rad' ? glr : glc, grp);
     const fr = fs ? flowRow(t === 'rad' ? 'radiation' : 'conductor', l.id) : null;
     const labCls = 'lab ' + t + (on ? ' on' : '');
     if (fr) {
@@ -374,39 +493,34 @@ function drawGraph(pg) {
       add(grp, arrowHead(pl.at[0], pl.at[1], sgn * (x2 - x1), sgn * (y2 - y1)));
       add(gt, s('text', { class: 'lab flow' + (on ? ' on' : ''), x: pl.x, y: pl.y }, text));
     } else if (t === 'cond') {
-      const text = num(g) + (l.switch ? ' (on)' : '');
+      const text = (on ? l.id + ' ' : '') + num(g) + (l.switch ? ' (on)' : '');
       const pl = placeLabel(B, rt.q, text, nodeRects, placed);
       add(gt, s('text', { class: labCls, x: pl.x, y: pl.y }, text));
     }
-    if (l.switch) {
-      add(grp, [s('circle', { cx: mx, cy: my, r: 7, fill: '#fff', stroke: '#2b3a4f', 'stroke-width': 1.5 }),
-        s('line', { x1: mx - 4, y1: my + 3, x2: mx + 4, y2: my - 4, stroke: '#2b3a4f', 'stroke-width': 1.5 })]);
-    }
+    if (l.switch) add(grp, [s('circle', { class: 'sw', cx: mx, cy: my, r: 7 }), s('line', { class: 'sw', x1: mx - 4, y1: my + 3, x2: mx + 4, y2: my - 4 })]);
   }
   shown.textContent = 'showing ' + nShown + ' of ' + nRad + ' radiation links, all ' + r.conductors.length + ' conductors';
   let lo = Infinity, hi = -Infinity;
   if (fs) for (const k of Object.keys(fs.temps_c)) { lo = Math.min(lo, fs.temps_c[k][0]); hi = Math.max(hi, fs.temps_c[k][0]); }
-  const color = nodeColor(r);
   for (const n of L.nodes) {
     const [x, y] = [MG + L.pos[n.id][0] * CW + (CW - BW) / 2, MG + L.pos[n.id][1] * CH + (CH - BH) / 2];
-    const m = nodeMeta(n); const tmp = fs && fs.temps_c[n.id] ? fs.temps_c[n.id] : null;
-    let fill = n.kind === 'boundary' ? 'url(#hatch)' : groupTint(n.group || (m && m.group));
-    if (n.virtual) fill = '#2f3640';
-    if (tmp) fill = tempColor(tmp[0], lo, hi);
+    const tmp = fs && fs.temps_c[n.id] ? fs.temps_c[n.id] : null;
+    let fill = n.kind === 'boundary' ? 'fill:url(#hatch)' : 'fill:color-mix(in srgb, var(' + groupVar(r, n) + ') 22%, var(--bg))';
+    if (n.virtual) fill = null;
+    if (tmp) fill = 'fill:' + tempColor(tmp[0], lo, hi);
     let sub = n.kind === 'boundary' ? (n.temp_c ? Object.keys(n.temp_c).map((k) => num(n.temp_c[k])).join(' / ') + ' C' : 'black sink') : (n.c_j_per_k ? num(n.c_j_per_k, 4) + ' J/K' : '');
     if (tmp) sub = num(tmp[0], 4) + ' C' + (tmp[1] !== tmp[2] ? ' (' + num(tmp[1], 3) + '..' + num(tmp[2], 3) + ')' : '');
-    const g = s('g', { class: 'gnode' + (selNode === n.id ? ' sel' : ''), onclick: () => select({ t: 'node', id: n.id }) });
+    const g = s('g', { class: 'gnode' + (selNode === n.id ? ' sel' : '') + (n.virtual ? ' virt' : ''), 'data-id': n.id, onclick: () => select({ t: 'node', id: n.id }) });
     add(g, [s('title', null, (n.label || n.id) + ' [' + n.kind + ']'),
-      s('rect', { class: 'box', x: x, y: y, width: BW, height: BH, rx: 4, fill: fill }),
-      n.origin === 'payload' ? s('rect', { x: x, y: y, width: 5, height: BH, fill: color[n.id], 'pointer-events': 'none' }) : null,
+      s('rect', { class: 'box', x: x, y: y, width: BW, height: BH, rx: 4, style: fill }),
       tmp && n.kind === 'boundary' ? s('rect', { x: x, y: y, width: BW, height: BH, rx: 4, fill: 'url(#hatchF)', opacity: 0.3, 'pointer-events': 'none' }) : null]);
-    const halo = n.kind === 'boundary' || tmp ? { 'paint-order': 'stroke', stroke: n.virtual ? '#2f3640' : '#fff', 'stroke-width': 3 } : {};
-    add(g, s('text', Object.assign({ x: x + BW / 2 + 2, y: y + 17, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 600, fill: n.virtual ? '#fff' : '#111' }, halo), n.id));
-    add(g, s('text', Object.assign({ x: x + BW / 2 + 2, y: y + 32, 'text-anchor': 'middle', 'font-size': 9, fill: n.virtual ? '#ddd' : '#333' }, halo), sub));
+    const cls = (tmp ? ' halo ont' : (n.kind === 'boundary' ? ' halo' : ''));
+    add(g, s('text', { class: 't1' + cls, x: x + BW / 2, y: y + 17, 'text-anchor': 'middle' }, n.id));
+    add(g, s('text', { class: 't2' + cls, x: x + BW / 2, y: y + 32, 'text-anchor': 'middle' }, sub));
     const badges = [];
-    if (Object.keys(n.power_w || {}).length) badges.push(['P', '#b3261e', 'power: ' + Object.keys(n.power_w).map((k) => k + ' ' + num(n.power_w[k]) + ' W').join(', ')]);
-    if (Object.keys(n.limits || {}).length) badges.push(['L', '#0b62c4', 'limits: ' + Object.keys(n.limits).map((k) => k + ' ' + num(n.limits[k])).join(', ')]);
-    badges.forEach((b, i) => add(g, s('g', { class: 'badge' }, [s('title', null, b[2]), s('circle', { cx: x + BW - 6 - 15 * i, cy: y, r: 6.5, fill: b[1], stroke: '#fff' }), s('text', { x: x + BW - 6 - 15 * i, y: y + 3, 'text-anchor': 'middle' }, b[0])])));
+    if (Object.keys(n.power_w || {}).length) badges.push(['P', 'power: ' + Object.keys(n.power_w).map((k) => k + ' ' + num(n.power_w[k]) + ' W').join(', ')]);
+    if (Object.keys(n.limits || {}).length) badges.push(['L', 'limits: ' + Object.keys(n.limits).map((k) => k + ' ' + num(n.limits[k])).join(', ')]);
+    badges.forEach((b, i) => add(g, s('g', { class: 'badge' }, [s('title', null, b[1]), s('circle', { cx: x + BW - 6 - 15 * i, cy: y, r: 6.5 }), s('text', { x: x + BW - 6 - 15 * i, y: y + 3, 'text-anchor': 'middle' }, b[0])])));
     add(gn, g);
     const ld = nodeLoads(n.id);
     if (ld.any) {
@@ -415,119 +529,559 @@ function drawGraph(pg) {
     }
   }
   add(pg, h('div', { class: 'scroll' }, svg));
-  if (fs) add(pg, h('p', { class: 'note' }, 'Node fill: mean temperature from ' + num(lo, 4) + ' C (blue) to ' + num(hi, 4) + ' C (red).'));
+  if (fs) add(pg, h('p', { class: 'note' }, 'Node fill: mean temperature from ' + num(lo, 4) + ' C (blue) to ' + num(hi, 4) + ' C (red), grey in the middle.'));
 }
 
-/* ---------- geometry tab ---------- */
-function vadd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
-function vmul(a, k) { return [a[0] * k, a[1] * k, a[2] * k]; }
-function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
-function unit(a) { const n = Math.hypot(a[0], a[1], a[2]) || 1; return vmul(a, 1 / n); }
-function basis(n) { const e1 = unit(cross(n, Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])); return [e1, cross(n, e1)]; }
-function outline(g) {
-  if (g.shape === 'rect') { const c = g.corner_m, u = g.edge_u_m, v = g.edge_v_m; return [c, vadd(c, u), vadd(vadd(c, u), v), vadd(c, v)]; }
-  if (g.shape === 'disc') {
-    const [e1, e2] = basis(unit(g.normal)); const out = [];
-    for (let k = 0; k < 40; k += 1) { const t = 2 * Math.PI * k / 40; out.push(vadd(g.center_m, vadd(vmul(e1, g.radius_m * Math.cos(t)), vmul(e2, g.radius_m * Math.sin(t))))); }
-    return out;
-  }
-  return null;
+/* ---------- geometry tab ----------
+   One orthographic view drawn by a small renderer: every flat piece is walked over its screen box, the plane coordinates
+   (a, b) of each pixel decide inside or outside (holes included), a depth buffer keeps the nearest piece and an id buffer
+   remembers which surface it is. The id buffer gives the outlines (a neighbour pixel with another id) and exact picking.
+   See-through parts go to a second pair of buffers and are blended over the solid ones. */
+const G = { dom: null, key: '', prims: [], surfs: [], nodes: [], byId: {}, box: null, yaw: -45, pitch: 35.264, s: 0, c: [0, 0, 0],
+  vis: {}, focus: true, labels: true, links: true, auto: true, cut: '', cutT: 0.5, cw: 0, ch: 0, q: 1, ms: 0, raf: 0, low: false, idle: 0,
+  F: null, hover: -1, hits: [], bufs: {}, last: null, drag: null };
+const VIEWS = [['+x', 0, 0], ['-x', 180, 0], ['+y', 90, 0], ['-y', -90, 0], ['+z', -90, 90], ['-z', -90, -90], ['iso', -45, 35.264]];
+const VIS_TEXT = ['Shown. Click for see-through.', 'See-through. Click to hide.', 'Hidden. Click to show.'];
+
+function holeRec(o, eu, ev, hg) {
+  let ho, hu, hv, kind;
+  if (hg.shape === 'rect') { ho = hg.corner_m; hu = hg.edge_u_m; hv = hg.edge_v_m; kind = 0; }
+  else if (hg.shape === 'disc') { const e = basis(unit(hg.normal)); ho = hg.center_m; hu = vmul(e[0], hg.radius_m); hv = vmul(e[1], hg.radius_m); kind = 1; }
+  else return null;
+  const d = vsub(o, ho), uu = dot(hu, hu), vv = dot(hv, hv);
+  return [kind, dot(d, hu) / uu, dot(eu, hu) / uu, dot(ev, hu) / uu, dot(d, hv) / vv, dot(eu, hv) / vv, dot(ev, hv) / vv];
 }
-function pieces(r) {
+function ring(c, e1, e2, rad, n) {
   const out = [];
-  for (const sf of r.surfaces) {
-    const g = sf.geometry; if (!g) continue;
-    if (g.shape === 'rect' || g.shape === 'disc') {
-      const n = sf.normal ? sf.normal : (g.shape === 'rect' ? unit(cross(g.edge_u_m, g.edge_v_m)) : unit(g.normal));
-      out.push({ sf: sf, pts: outline(g), holes: (g.holes || []).map(outline).filter(Boolean), n: n });
-    } else if (g.shape === 'cylinder') {
-      const a = unit(g.axis), [e1, e2] = basis(a), N = 24, hl = g.length_m / 2, sg = g.side === 'in' ? -1 : 1;
-      const p = (t, z) => vadd(vadd(g.center_m, vmul(a, z)), vadd(vmul(e1, g.radius_m * Math.cos(t)), vmul(e2, g.radius_m * Math.sin(t))));
-      for (let k = 0; k < N; k += 1) {
-        const t0 = 2 * Math.PI * k / N, t1 = 2 * Math.PI * (k + 1) / N, tm = (t0 + t1) / 2;
-        out.push({ sf: sf, pts: [p(t0, -hl), p(t1, -hl), p(t1, hl), p(t0, hl)], holes: [], n: vmul(vadd(vmul(e1, Math.cos(tm)), vmul(e2, Math.sin(tm))), sg) });
+  for (let k = 0; k < n; k += 1) { const t = 2 * Math.PI * k / n; out.push(vadd(c, vadd(vmul(e1, rad * Math.cos(t)), vmul(e2, rad * Math.sin(t))))); }
+  return out;
+}
+/* Flat pieces of one surface (a cylinder becomes strips) and its outline loops for the marks. */
+function addSurface(si, ni, sf) {
+  const g = sf.geometry; const rec = { sf: sf, ni: ni, loops: [], pts: [], n: null };
+  const push = (o, eu, ev, n, kind, holes) => { G.prims.push({ k: G.prims.length, si: si, ni: ni, o: o, eu: eu, ev: ev, n: n, kind: kind, holes: holes }); };
+  if (g.shape === 'rect') {
+    const c = g.corner_m, u = g.edge_u_m, v = g.edge_v_m;
+    rec.n = sf.normal ? sf.normal : unit(cross(u, v));
+    rec.loops = [[c, vadd(c, u), vadd(vadd(c, u), v), vadd(c, v)]];
+    const holes = (g.holes || []).map((hg) => holeRec(c, u, v, hg)).filter(Boolean);
+    push(c, u, v, rec.n, 0, holes.length ? holes : null);
+  } else if (g.shape === 'disc') {
+    rec.n = unit(sf.normal ? sf.normal : g.normal); const e = basis(rec.n);
+    const u = vmul(e[0], g.radius_m), v = vmul(e[1], g.radius_m);
+    rec.loops = [ring(g.center_m, e[0], e[1], g.radius_m, 48)];
+    const holes = (g.holes || []).map((hg) => holeRec(g.center_m, u, v, hg)).filter(Boolean);
+    push(g.center_m, u, v, rec.n, 1, holes.length ? holes : null);
+  } else if (g.shape === 'cylinder') {
+    const a = unit(g.axis), e = basis(a), N = 36, hl = g.length_m / 2, sg = g.side === 'in' ? -1 : 1;
+    const lo = vadd(g.center_m, vmul(a, -hl)), hi = vadd(g.center_m, vmul(a, hl));
+    const r0 = ring(lo, e[0], e[1], g.radius_m, N);
+    rec.loops = [ring(lo, e[0], e[1], g.radius_m, 48), ring(hi, e[0], e[1], g.radius_m, 48)];
+    rec.cyl = { lo: lo, hi: hi, a: a, r: g.radius_m };
+    for (let k = 0; k < N; k += 1) {
+      const tm = 2 * Math.PI * (k + 0.5) / N;
+      push(r0[k], vsub(r0[(k + 1) % N], r0[k]), vmul(a, g.length_m), vmul(vadd(vmul(e[0], Math.cos(tm)), vmul(e[1], Math.sin(tm))), sg), 0, null);
+    }
+  } else return;
+  for (const lp of rec.loops) for (const p of lp) rec.pts.push(p);
+  G.surfs[si] = rec; G.nodes[ni].surfs.push(si);
+}
+function geoScene() {
+  const r = R(); const key = S.env + '/' + S.pose;
+  if (G.key === key) return;
+  const first = G.key === ''; G.key = key;
+  const groups = groupList(r);
+  G.prims = []; G.surfs = []; G.byId = {}; G.sIdx = {};
+  G.nodes = allNodes(r).map((n) => ({ id: n.id, n: n, env: n.origin !== 'payload', group: groupOf(n), cvar: groupVar(r, n), surfs: [], anchor: null, inferred: false }));
+  G.nodes.forEach((nd, i) => { G.byId[nd.id] = i; });
+  G.groups = groups;
+  r.surfaces.forEach((sf) => {
+    const ni = G.byId[sf.node]; if (ni === undefined || !sf.geometry) return;
+    const si = G.surfs.length; G.surfs.push(null); addSurface(si, ni, sf);
+    if (G.surfs[si]) G.sIdx[sf.id] = si; else G.surfs.pop();
+  });
+  G.pN = new Int32Array(G.prims.length); G.pS = new Int32Array(G.prims.length);
+  G.prims.forEach((p) => { G.pN[p.k] = p.ni; G.pS[p.k] = p.si; });
+  /* Anchor of a part: the area-weighted centre of its surfaces. A part without surfaces sits at the mean of its conductor neighbours. */
+  for (const nd of G.nodes) {
+    let w = 0, c = [0, 0, 0];
+    for (const si of nd.surfs) { const sf = G.surfs[si].sf; const a = sf.area_m2 || 1e-9; w += a; c = vadd(c, vmul(sf.center_m, a)); }
+    nd.anchor = w > 0 ? vmul(c, 1 / w) : null; nd.inferred = false;
+  }
+  for (let pass = 0; pass < 3; pass += 1) for (const nd of G.nodes) {
+    if (nd.anchor || nd.n.virtual) continue;
+    const near = r.conductors.filter((c) => c.a === nd.id || c.b === nd.id).map((c) => G.nodes[G.byId[c.a === nd.id ? c.b : c.a]]).filter((o) => o && o.anchor && !o.env);
+    if (!near.length) continue;
+    let c = [0, 0, 0]; for (const o of near) c = vadd(c, o.anchor);
+    nd.anchor = vmul(c, 1 / near.length); nd.inferred = true;
+  }
+  const mount = r.conductors.find((c) => c.id === 'mount');
+  for (const nd of G.nodes) if (nd.env && G.vis[nd.id] === undefined) G.vis[nd.id] = mount && (mount.a === nd.id || mount.b === nd.id) ? 0 : 1;
+  const own = G.surfs.filter((x) => !G.nodes[x.ni].env); const use = own.length ? own : G.surfs;
+  G.box = boxUnion(use.map((x) => shapeBox(x.sf.geometry)));
+  G.fitPts = []; for (const x of use) for (const p of x.pts) G.fitPts.push(p);
+  G.bufs = {}; G.hover = -1;
+  if (first || G.auto) G.s = 0;
+}
+function geoCam() {
+  const y = G.yaw * Math.PI / 180, p = G.pitch * Math.PI / 180;
+  const V = [Math.cos(p) * Math.cos(y), Math.cos(p) * Math.sin(y), Math.sin(p)], Rv = [-Math.sin(y), Math.cos(y), 0];
+  return { R: Rv, U: cross(V, Rv), V: V };
+}
+/* Fit the payload to the stage. The view then refits on a resize or a pose change until the reader zooms or moves it. */
+function geoFit() {
+  G.auto = true;
+  if (!G.box || !G.cw) return;
+  const c = geoCam(); G.c = G.box.map((b) => (b[0] + b[1]) / 2);
+  let mu = 1e-6, mv = 1e-6;
+  for (const p of G.fitPts) { const d = vsub(p, G.c); mu = Math.max(mu, Math.abs(dot(d, c.R))); mv = Math.max(mv, Math.abs(dot(d, c.U))); }
+  G.s = Math.min((G.cw / 2 - 46) / mu, (G.ch / 2 - 40) / mv);
+  if (!(G.s > 0)) G.s = 1000;
+}
+function geoFocus() {
+  const r = R(); const sel = S.sel; G.F = null;
+  if (!sel || !r) return;
+  const F = { sel: new Set(), nb: new Set(), surf: -1, cond: null, via: {} };
+  if (sel.t === 'node') F.sel.add(sel.id);
+  else if (sel.t === 'surf') { const si = G.sIdx[sel.id]; if (si === undefined) return; F.surf = si; F.sel.add(G.surfs[si].sf.node); }
+  else { const l = (sel.t === 'cond' ? r.conductors : r.radiation).find((x) => x.id === sel.id); if (!l) return; F.sel.add(l.a); F.sel.add(l.b); if (sel.t === 'cond') F.cond = l.id; }
+  if (sel.t === 'node' || sel.t === 'surf') {
+    const id = Array.from(F.sel)[0];
+    for (const c of r.conductors) if (c.a === id || c.b === id) { const o = c.a === id ? c.b : c.a; F.nb.add(o); (F.via[o] = F.via[o] || []).push(c); }
+  }
+  G.F = F;
+}
+/* 0 hidden, 1 see-through, 2 solid, 3 solid and joined to the selection by a conductor, 4 selected. */
+function nodeState(nd) {
+  const m = G.vis[nd.id] || 0; const F = G.F;
+  if (F && F.sel.has(nd.id)) return 4;
+  if (m === 2) return 0;
+  if (F && F.nb.has(nd.id)) return 3;
+  if (F && G.focus) return 1;
+  return m === 1 ? 1 : 2;
+}
+function cssRgb(name) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16)];
+}
+function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+function pack(c) { return ((255 << 24) | (Math.round(c[2]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[0])) >>> 0; }
+function cssCol(c, a) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + (a === undefined ? 1 : a) + ')'; }
+function geoCut() {
+  if (!G.cut || !G.box) return null;
+  const k = 'xyz'.indexOf(G.cut[1]), sg = G.cut[0] === '-' ? -1 : 1, b = G.box[k], pad = 0.002;
+  const at = sg > 0 ? b[1] + pad - G.cutT * (b[1] - b[0] + 2 * pad) : b[0] - pad + G.cutT * (b[1] - b[0] + 2 * pad);
+  return { k: k, sg: sg, thr: sg * at, at: at };
+}
+function raster(list, c, sc, W, H, zb, ib, cut) {
+  const Rv = c.R, U = c.U, V = c.V, cc = G.c;
+  for (const p of list) {
+    const o = vsub(p.o, cc);
+    const s0x = W / 2 + sc * dot(o, Rv), s0y = H / 2 - sc * dot(o, U);
+    const sux = sc * dot(p.eu, Rv), suy = -sc * dot(p.eu, U), svx = sc * dot(p.ev, Rv), svy = -sc * dot(p.ev, U);
+    const det = sux * svy - suy * svx;
+    if (Math.abs(det) < 1e-4) continue;
+    let x0, x1, y0, y1;
+    if (p.kind === 0) {
+      x0 = s0x + Math.min(0, sux) + Math.min(0, svx); x1 = s0x + Math.max(0, sux) + Math.max(0, svx);
+      y0 = s0y + Math.min(0, suy) + Math.min(0, svy); y1 = s0y + Math.max(0, suy) + Math.max(0, svy);
+    } else {
+      const ex = Math.hypot(sux, svx), ey = Math.hypot(suy, svy); x0 = s0x - ex; x1 = s0x + ex; y0 = s0y - ey; y1 = s0y + ey;
+    }
+    x0 = Math.max(0, Math.floor(x0)); x1 = Math.min(W - 1, Math.ceil(x1)); y0 = Math.max(0, Math.floor(y0)); y1 = Math.min(H - 1, Math.ceil(y1));
+    if (x0 > x1 || y0 > y1) continue;
+    /* A sheet written as two faces in one plane: the face seen from its emitting side wins by 0.02 mm. */
+    const d0 = dot(o, V) + (dot(p.n, V) > 0 ? 2e-5 : 0), du = dot(p.eu, V), dv = dot(p.ev, V), dax = svy / det, dbx = -suy / det, disc = p.kind === 1, holes = p.holes, k = p.k;
+    let w0 = 0, wu = 0, wv = 0, thr = 0;
+    if (cut) { w0 = cut.sg * p.o[cut.k]; wu = cut.sg * p.eu[cut.k]; wv = cut.sg * p.ev[cut.k]; thr = cut.thr; }
+    for (let y = y0; y <= y1; y += 1) {
+      const py = y + 0.5 - s0y, px = x0 + 0.5 - s0x;
+      let a = (px * svy - py * svx) / det, b = (py * sux - px * suy) / det, i = y * W + x0;
+      for (let x = x0; x <= x1; x += 1, i += 1, a += dax, b += dbx) {
+        if (disc ? a * a + b * b > 1 : (a < 0 || a > 1 || b < 0 || b > 1)) continue;
+        const d = d0 + a * du + b * dv;
+        if (d <= zb[i]) continue;
+        if (cut && w0 + a * wu + b * wv > thr) continue;
+        if (holes) {
+          let cutOut = false;
+          for (const hh of holes) {
+            const ha = hh[1] + a * hh[2] + b * hh[3], hb = hh[4] + a * hh[5] + b * hh[6];
+            if (hh[0] === 1 ? ha * ha + hb * hb <= 1 : (ha >= 0 && ha <= 1 && hb >= 0 && hb <= 1)) { cutOut = true; break; }
+          }
+          if (cutOut) continue;
+        }
+        zb[i] = d; ib[i] = k;
       }
     }
   }
-  return out;
 }
-function views() {
-  const V = unit([1, -1, 1]), U = unit(vadd([0, 0, 1], vmul(V, -dot([0, 0, 1], V))));
-  return [
-    { t: 'Seen from +z (x right, y up)', R: [1, 0, 0], U: [0, 1, 0], V: [0, 0, 1], ax: ['+x', '+y'] },
-    { t: 'Seen from -y (x right, z up)', R: [1, 0, 0], U: [0, 0, 1], V: [0, -1, 0], ax: ['+x', '+z'] },
-    { t: 'Seen from +x (y right, z up)', R: [0, 1, 0], U: [0, 0, 1], V: [1, 0, 0], ax: ['+y', '+z'] },
-    { t: 'Isometric, seen from (+x, -y, +z)', R: cross(U, V), U: U, V: V, iso: true },
-  ];
-}
-function drawGeometry(pg) {
-  const r = R(); const P = pieces(r); const VS = views(); const color = nodeColor(r);
-  const W = 520, H = 380, PAD = 22;
-  const ctl = h('div', { class: 'controls' });
-  const fit = h('input', { type: 'checkbox', checked: S.fit ? 'checked' : null });
-  fit.addEventListener('change', () => { S.fit = fit.checked; render(); });
-  add(ctl, [h('label', null, [fit, ' Fit to the payload (near surfaces are cut at the frame)']), h('span', { id: 'status' }, 'Hover a surface to highlight it in all views; click it for details.')]);
-  add(pg, ctl);
-  add(pg, h('p', { class: 'note' }, 'Site frame of ' + S.env + ', pose ' + S.pose + '. Faces seen from their emitting side are solid, faces seen from behind are faint. Holes are cut out. Every surface names its finish (click it for the values).'));
-  const frames = VS.map((v) => {
-    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (const p of P) {
-      if (S.fit && p.sf.origin !== 'payload') continue;
-      for (const q of p.pts) { const u = dot(q, v.R), w = dot(q, v.U); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, w); v1 = Math.max(v1, w); }
-    }
-    if (!isFinite(u0)) { u0 = -1; u1 = 1; v0 = -1; v1 = 1; }
-    return { u0: u0, u1: u1, v0: v0, v1: v1, sc: Math.min((W - 2 * PAD) / Math.max(u1 - u0, 1e-6), (H - 2 * PAD) / Math.max(v1 - v0, 1e-6)) };
-  });
-  const common = Math.min(frames[0].sc, frames[1].sc, frames[2].sc);
-  const overlays = [];
-  const grid = h('div', { class: 'views' });
-  VS.forEach((v, k) => {
-    const f = frames[k]; const sc = v.iso ? f.sc : common;
-    const cu = (f.u0 + f.u1) / 2, cv = (f.v0 + f.v1) / 2;
-    const X = (q) => (W / 2 + (dot(q, v.R) - cu) * sc).toFixed(1), Y = (q) => (H / 2 - (dot(q, v.U) - cv) * sc).toFixed(1);
-    const poly = (pts) => 'M' + pts.map((q) => X(q) + ' ' + Y(q)).join(' L') + ' Z';
-    const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H });
-    const order = P.map((p) => ({ p: p, d: p.pts.reduce((a, q) => a + dot(q, v.V), 0) / p.pts.length })).sort((a, b) => a.d - b.d);
-    const ol = s('g'); const byId = {};
-    for (const o of order) {
-      const p = o.p, sid = p.sf.id, nd = dot(p.n, v.V);
-      const d = poly(p.pts) + p.holes.map((hh) => ' ' + poly(hh)).join('');
-      (byId[sid] = byId[sid] || []).push([d, nd < -1e-9]);
-      const face = s('path', { class: 'face' + (nd < -1e-9 ? ' back' : ''), d: d, 'fill-rule': 'evenodd', fill: color[p.sf.node] || '#999', 'data-sid': sid,
-        onmouseenter: () => hover(sid), onmouseleave: () => hover(null), onclick: () => select({ t: 'surf', id: sid }) }, s('title', null, sid + ' (' + p.sf.node + ')'));
-      add(svg, face);
-    }
-    add(svg, ol); overlays.push([ol, byId]);
-    if (v.iso) {
-      const o = [52, H - 40];
-      [['x', [1, 0, 0]], ['y', [0, 1, 0]], ['z', [0, 0, 1]]].forEach(([nm, a]) => {
-        const ex = o[0] + 30 * dot(a, v.R), ey = o[1] - 30 * dot(a, v.U);
-        add(svg, [s('line', { x1: o[0], y1: o[1], x2: ex, y2: ey, stroke: '#333', 'stroke-width': 1.5 }), s('text', { x: ex + 2, y: ey - 2, 'font-size': 11 }, '+' + nm)]);
-      });
-    } else {
-      add(svg, [s('line', { x1: 14, y1: H - 14, x2: 54, y2: H - 14, stroke: '#333', 'stroke-width': 1.5 }), s('text', { x: 58, y: H - 10, 'font-size': 11 }, v.ax[0]),
-        s('line', { x1: 14, y1: H - 14, x2: 14, y2: H - 54, stroke: '#333', 'stroke-width': 1.5 }), s('text', { x: 6, y: H - 58, 'font-size': 11 }, v.ax[1])]);
-      const bar = 0.05 * sc; add(svg, [s('line', { x1: W - 20 - bar, y1: H - 14, x2: W - 20, y2: H - 14, stroke: '#333', 'stroke-width': 3 }), s('text', { x: W - 20 - bar, y: H - 20, 'font-size': 11 }, '50 mm')]);
-    }
-    add(grid, h('div', { class: 'view' }, [h('div', { class: 'vt' }, v.t), svg]));
-  });
-  geoOverlays = overlays;
-  add(pg, grid);
-  const lg = h('div', { class: 'legend' });
-  for (const n of allNodes(r)) if (r.surfaces.some((x) => x.node === n.id)) add(lg, h('span', null, [h('span', { class: 'chip', style: 'background:' + color[n.id] }), ref('node', n.id)]));
-  add(pg, lg);
-}
-let geoOverlays = [];
-function hover(sid) {
-  for (const [ol, byId] of geoOverlays) {
-    ol.textContent = '';
-    if (sid && byId[sid]) for (const [d, back] of byId[sid]) add(ol, s('path', { class: 'hlo' + (back ? ' hid' : ''), d: d, 'fill-rule': 'evenodd' }));
+function geoBuf(W, H) {
+  const key = W + 'x' + H;
+  if (!G.bufs[key]) {
+    if (Object.keys(G.bufs).length > 2) G.bufs = {};
+    const img = new ImageData(W, H);
+    G.bufs[key] = { W: W, H: H, zb: new Float32Array(W * H), ib: new Int32Array(W * H), zg: new Float32Array(W * H), ig: new Int32Array(W * H), gv: new Int32Array(W * H), img: img, px: new Uint32Array(img.data.buffer) };
   }
-  const st = $('status'); const r = R();
-  if (!st || !r) return;
-  const sf = sid ? r.surfaces.find((x) => x.id === sid) : null;
-  st.textContent = sf ? sf.id + ' - node ' + sf.node + ', ' + sf.shape + ', ' + num(sf.area_m2, 4) + ' m^2, finish ' + sf.finish : 'Hover a surface to highlight it in all views; click it for details.';
+  return G.bufs[key];
+}
+function geoPaint() {
+  G.raf = 0;
+  const d = G.dom; if (!d || S.tab !== 'geometry' || !G.cw || !G.prims.length) return;
+  const t0 = performance.now();
+  if (!(G.s > 0)) geoFit();
+  const q = G.low && G.ms > 22 ? G.q / 2 : G.q;
+  const W = Math.max(2, Math.round(G.cw * q)), H = Math.max(2, Math.round(G.ch * q));
+  const B = geoBuf(W, H), c = geoCam(), sc = G.s * W / G.cw, cut = geoCut();
+  const T = { stage: cssRgb('--stage'), ink: cssRgb('--ink'), back: cssRgb('--back'), mute: cssRgb('--mute') };
+  const cols = {}; for (const v of ['--g0', '--g1', '--g2', '--g3', '--genv']) cols[v] = cssRgb(v);
+  const st = G.nodes.map(nodeState);
+  const solid = [], ghost = [];
+  for (const p of G.prims) { if (st[p.ni] === 0) continue; (st[p.ni] === 1 ? ghost : solid).push(p); }
+  B.zb.fill(-Infinity); B.ib.fill(-1); B.zg.fill(-Infinity); B.ig.fill(-1);
+  raster(solid, c, sc, W, H, B.zb, B.ib, cut); raster(ghost, c, sc, W, H, B.zg, B.ig, cut);
+  /* Colour of every piece in this view: the group colour on the emitting side, grey on the back, shaded by its facing. */
+  const n = G.prims.length, pC = new Uint32Array(n), pD = new Uint32Array(n), pE = new Uint32Array(n), pG = new Array(n);
+  const Ld = unit(vadd(vadd(c.V, vmul(c.U, 0.45)), vmul(c.R, -0.3)));
+  const focusOn = G.F && G.focus;
+  for (const p of G.prims) {
+    const nv = dot(p.n, c.V), front = nv > 0, nd = G.nodes[p.ni];
+    let base = front ? cols[nd.cvar] : T.back;
+    /* Large faces are softened toward the paper; only the selected part keeps the full colour. */
+    if (front && st[p.ni] !== 4) base = mix(base, T.stage, st[p.ni] === 3 && focusOn ? 0.55 : 0.25);
+    const lit = Math.max(0, dot(p.n, Ld) * (front ? 1 : -1));
+    const col = mix(mix(base, T.ink, 0.22), base, 0.25 + 0.75 * lit);
+    pC[p.k] = pack(col); pD[p.k] = pack(mix(col, T.ink, 0.45)); pE[p.k] = pack(mix(col, T.ink, 0.28)); pG[p.k] = front ? cols[nd.cvar] : T.mute;
+  }
+  const pS = G.pS, pN = G.pN, ib = B.ib, zb = B.zb, ig = B.ig, zg = B.zg, gv = B.gv, px = B.px;
+  const edge = pack(mix(T.stage, T.ink, 0.85)), gEdge = pack(mix(T.stage, T.ink, 0.38));
+  const selSi = G.F ? G.F.surf : -1, sr = T.stage[0], sgn = T.stage[1], sb = T.stage[2];
+  const total = W * H;
+  for (let i = 0; i < total; i += 1) { const gk = ig[i]; gv[i] = gk >= 0 && (ib[i] < 0 || zg[i] > zb[i]) ? pS[gk] : -1; }
+  let covered = 0;
+  for (let y = 0, i = 0; y < H; y += 1) {
+    const inner = y + 1 < H;
+    for (let x = 0; x < W; x += 1, i += 1) {
+      const k = ib[i]; let col = 0; const sA = k < 0 ? -1 : pS[k];
+      if (k >= 0) { covered += 1; col = sA === selSi && ((x + y) & 7) < 2 ? pD[k] : pC[k]; }
+      const edgeable = inner && x + 1 < W;
+      if (edgeable) {
+        const kr = ib[i + 1], kd = ib[i + W], sR = kr < 0 ? -1 : pS[kr], sD = kd < 0 ? -1 : pS[kd];
+        if (sA !== sR || sA !== sD) {
+          const nA = k < 0 ? -1 : pN[k], nR = kr < 0 ? -1 : pN[kr], nD = kd < 0 ? -1 : pN[kd];
+          col = (nA !== nR || nA !== nD) ? edge : pE[k];
+        }
+      }
+      const gA = gv[i];
+      if (edgeable && (gA !== gv[i + 1] || gA !== gv[i + W])) col = gEdge;
+      else if (gA >= 0) {
+        const t = pG[ig[i]]; let r0 = sr, g0 = sgn, b0 = sb;
+        if (col !== 0) { r0 = col & 255; g0 = (col >> 8) & 255; b0 = (col >> 16) & 255; }
+        col = ((255 << 24) | (((b0 * 220 + t[2] * 36) >> 8) << 16) | (((g0 * 220 + t[1] * 36) >> 8) << 8) | ((r0 * 220 + t[0] * 36) >> 8)) >>> 0;
+      }
+      px[i] = col;
+    }
+  }
+  const cv = d.c; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  cv.getContext('2d').putImageData(B.img, 0, 0);
+  G.last = { B: B, W: W, H: H };
+  geoOverlay(c, T, cols, st);
+  G.ms = performance.now() - t0;
+  cv.dataset.scene = G.key; cv.dataset.surfaces = String(uniq(solid.concat(ghost).map((p) => p.si)).length); cv.dataset.px = String(covered); cv.dataset.ms = G.ms.toFixed(1);
+}
+function geoReq(low) {
+  G.low = !!low;
+  if (!G.raf) G.raf = requestAnimationFrame(geoPaint);
+  if (low) { clearTimeout(G.idle); G.idle = setTimeout(() => { G.low = false; if (!G.raf) G.raf = requestAnimationFrame(geoPaint); }, 180); }
+}
+function proj(c, p) { const d = vsub(p, G.c); return [G.cw / 2 + G.s * dot(d, c.R), G.ch / 2 - G.s * dot(d, c.U)]; }
+function niceMm(maxPx) { let best = 1; for (const v of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]) if (v / 1000 * G.s <= maxPx) best = v; return best; }
+/* Marks drawn over the picture: conductors between part centres, part names, the selected surface, axes and a scale bar. */
+function geoOverlay(c, T, cols, st) {
+  const d = G.dom, cv = d.o, dpr = window.devicePixelRatio || 1;
+  const w = Math.round(G.cw * dpr), hgt = Math.round(G.ch * dpr);
+  if (cv.width !== w || cv.height !== hgt) { cv.width = w; cv.height = hgt; }
+  const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, G.cw, G.ch);
+  x.font = '11px system-ui, "Segoe UI", sans-serif'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineCap = 'round';
+  const r = R(), F = G.F; G.hits = [];
+  const ink = cssCol(T.ink), mute = cssCol(T.mute), paper = cssCol(T.stage, 0.9);
+  const at = {}; for (const nd of G.nodes) if (nd.anchor && st[G.byId[nd.id]] !== 0) at[nd.id] = proj(c, nd.anchor);
+  /* A part without surfaces that has one neighbour would sit on that neighbour's dot: it moves aside on screen, so both dots and the line between them show. */
+  for (const nd of G.nodes) {
+    const p = at[nd.id]; if (!p || !nd.inferred) continue;
+    for (let k = 0; k < 6 && G.nodes.some((o) => o !== nd && at[o.id] && Math.abs(at[o.id][0] - p[0]) < 10 && Math.abs(at[o.id][1] - p[1]) < 10); k += 1) p[0] += 14;
+  }
+  /* conductors */
+  if (G.links) for (const l of r.conductors) {
+    const a = at[l.a], b = at[l.b]; if (!a || !b) continue;
+    const on = F ? (F.cond === l.id || (!F.cond && (F.sel.has(l.a) || F.sel.has(l.b)) && S.sel.t !== 'rad')) : false;
+    x.setLineDash(l.switch ? [5, 4] : []);
+    x.strokeStyle = paper; x.lineWidth = on ? 5 : 3; x.globalAlpha = F && !on ? 0.15 : 0.7;
+    x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+    x.strokeStyle = ink; x.lineWidth = on ? 2.5 : 1.25; x.globalAlpha = F && !on ? 0.22 : (on ? 1 : 0.8);
+    x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke();
+    x.globalAlpha = 1; x.setLineDash([]);
+    G.hits.push({ t: 'cond', id: l.id, a: a, b: b });
+  }
+  /* outline of the selected and of the hovered surface, through whatever hides it */
+  const outline = (si, lw, dash) => {
+    const rec = G.surfs[si]; if (!rec) return;
+    const loops = rec.loops.map((lp) => lp.map((p) => proj(c, p)));
+    if (rec.cyl) { const e = unit(cross(rec.cyl.a, c.V)); if (vlen(cross(rec.cyl.a, c.V)) > 1e-6) for (const sg of [-1, 1]) loops.push([proj(c, vadd(rec.cyl.lo, vmul(e, sg * rec.cyl.r))), proj(c, vadd(rec.cyl.hi, vmul(e, sg * rec.cyl.r)))]); }
+    for (const pass of [0, 1]) {
+      x.strokeStyle = pass ? ink : paper; x.lineWidth = pass ? lw : lw + 2.5; x.setLineDash(pass ? dash : []);
+      for (const lp of loops) { x.beginPath(); lp.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); if (lp.length > 2) x.closePath(); x.stroke(); }
+    }
+    x.setLineDash([]);
+  };
+  if (F && !G.focus && F.surf < 0) for (const id of F.sel) { const ni = G.byId[id]; if (ni !== undefined) for (const si of G.nodes[ni].surfs) outline(si, 1, []); }
+  if (G.hover >= 0 && (!F || G.hover !== F.surf)) outline(G.hover, 1.5, [4, 3]);
+  if (F && F.surf >= 0) {
+    outline(F.surf, 2.25, []);
+    /* arrow along the emitting normal */
+    const rec = G.surfs[F.surf], sf = rec.sf, p0 = proj(c, sf.center_m);
+    if (rec.n) {
+      const dx = dot(rec.n, c.R), dy = -dot(rec.n, c.U), L = Math.hypot(dx, dy);
+      x.strokeStyle = ink; x.fillStyle = ink; x.lineWidth = 2;
+      if (L > 0.25) {
+        const ux = dx / L, uy = dy / L, len = 34 * L, ex = p0[0] + ux * len, ey = p0[1] + uy * len;
+        x.beginPath(); x.moveTo(p0[0], p0[1]); x.lineTo(ex, ey); x.stroke();
+        x.beginPath(); x.moveTo(ex + ux * 7, ey + uy * 7); x.lineTo(ex - uy * 4, ey + ux * 4); x.lineTo(ex + uy * 4, ey - ux * 4); x.closePath(); x.fill();
+      } else {
+        x.beginPath(); x.arc(p0[0], p0[1], 6, 0, 7); x.stroke();
+        if (dot(rec.n, c.V) > 0) { x.beginPath(); x.arc(p0[0], p0[1], 2, 0, 7); x.fill(); }
+        else { x.beginPath(); x.moveTo(p0[0] - 4, p0[1] - 4); x.lineTo(p0[0] + 4, p0[1] + 4); x.moveTo(p0[0] + 4, p0[1] - 4); x.lineTo(p0[0] - 4, p0[1] + 4); x.stroke(); }
+      }
+    }
+  }
+  /* part centres and names */
+  const placed = [];
+  const free = (rc) => rc[0] >= 2 && rc[1] >= 2 && rc[0] + rc[2] <= G.cw - 2 && rc[1] + rc[3] <= G.ch - 2 && !placed.some((o) => rc[0] < o[0] + o[2] && o[0] < rc[0] + rc[2] && rc[1] < o[1] + o[3] && o[1] < rc[1] + rc[3]);
+  /* A name goes beside its dot. Where that is taken it moves outward, ring by ring (rings: how far it may go), and a thin line ties it to the dot. */
+  const label = (pt, lines, strong, hit, rings) => {
+    const tw = Math.max.apply(null, lines.map((t, i) => { x.font = (i === 0 && strong ? '600 ' : '') + '11px system-ui, "Segoe UI", sans-serif'; return x.measureText(t).width; })) + 10;
+    const th = 14 * lines.length + 4;
+    const near = [[9, -th / 2], [-9 - tw, -th / 2], [-tw / 2, -th - 8], [-tw / 2, 8], [9, -th - 4], [-9 - tw, 4], [9, 4], [-9 - tw, -th - 4]];
+    const away = [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [-1, 1], [1, 1], [-1, -1]];
+    for (let ring = 0; ring <= (rings || 0); ring += 1) for (let i = 0; i < 8; i += 1) {
+      const rc = [pt[0] + near[i][0] + away[i][0] * 24 * ring, pt[1] + near[i][1] + away[i][1] * 20 * ring, tw, th];
+      if (!free(rc)) continue;
+      placed.push(rc);
+      if (ring) {
+        x.strokeStyle = strong ? ink : mute; x.lineWidth = 1; x.beginPath(); x.moveTo(pt[0], pt[1]);
+        x.lineTo(Math.max(rc[0], Math.min(rc[0] + tw, pt[0])), Math.max(rc[1], Math.min(rc[1] + th, pt[1]))); x.stroke();
+      }
+      x.fillStyle = paper; x.strokeStyle = strong ? ink : cssCol(T.mute, 0.5); x.lineWidth = strong ? 1.5 : 1;
+      x.beginPath(); if (x.roundRect) x.roundRect(rc[0], rc[1], tw, th, 3); else x.rect(rc[0], rc[1], tw, th); x.fill(); x.stroke();
+      lines.forEach((t, i) => { x.font = (i === 0 && strong ? '600 ' : '') + '11px system-ui, "Segoe UI", sans-serif'; x.fillStyle = i === 0 ? ink : mute; x.fillText(t, rc[0] + 5, rc[1] + 9 + 14 * i); });
+      if (hit) G.hits.push(Object.assign({ rc: rc }, hit));
+      return true;
+    }
+    return false;
+  };
+  const order = G.nodes.filter((nd) => at[nd.id]).map((nd) => ({ nd: nd, s: st[G.byId[nd.id]] }));
+  order.sort((a, b) => (b.s - a.s) || (b.nd.n.area_m2 || 0) - (a.nd.n.area_m2 || 0));
+  for (const o of order) {
+    const nd = o.nd, p = at[nd.id], strong = o.s === 4;
+    const quiet = F ? o.s < 3 : nd.env;
+    x.beginPath(); x.arc(p[0], p[1], strong ? 5 : (quiet ? 2.5 : 4), 0, 7);
+    x.fillStyle = nd.inferred ? paper : (quiet ? mute : ink); x.strokeStyle = nd.inferred ? ink : paper; x.lineWidth = nd.inferred ? 1.5 : 2; x.globalAlpha = quiet ? 0.6 : 1;
+    x.fill(); x.stroke(); x.globalAlpha = 1;
+    G.hits.push({ t: 'node', id: nd.id, rc: [p[0] - 7, p[1] - 7, 14, 14] });
+    placed.push([p[0] - 5, p[1] - 5, 10, 10]);
+  }
+  /* Names: the selection and what it is joined to always get one; a part without surfaces comes before the others, since its name is all that tells it apart. */
+  const named = order.slice().sort((a, b) => (b.s - a.s) || ((b.nd.inferred ? 1 : 0) - (a.nd.inferred ? 1 : 0)));
+  if (G.labels) for (const o of named) {
+    const nd = o.nd; if (F ? o.s < 3 : false) continue;
+    const lines = [nd.id];
+    if (F && F.via[nd.id] && G.links) for (const l of F.via[nd.id]) lines.push(l.id + '  ' + num(linkG(l, false)) + ' W/K' + (l.switch ? ' switch' : ''));
+    label(at[nd.id], lines, o.s === 4, { t: 'node', id: nd.id }, F || nd.inferred ? 12 : 2);
+  }
+  if (F && F.cond && G.links) {
+    const l = r.conductors.find((q) => q.id === F.cond); const a = l && at[l.a], b = l && at[l.b];
+    if (a && b) label([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [l.id, num(linkG(l, false)) + ' W/K' + (l.switch ? ' switch' : '')], true, { t: 'cond', id: l.id }, 12);
+  }
+  /* axes of the site frame and a scale bar */
+  const o = [38, G.ch - 38];
+  for (const [nm, a] of [['x', [1, 0, 0]], ['y', [0, 1, 0]], ['z', [0, 0, 1]]]) {
+    const ex = o[0] + 24 * dot(a, c.R), ey = o[1] - 24 * dot(a, c.U);
+    x.strokeStyle = ink; x.lineWidth = 1.5; x.beginPath(); x.moveTo(o[0], o[1]); x.lineTo(ex, ey); x.stroke();
+    x.fillStyle = ink; x.font = '11px system-ui, "Segoe UI", sans-serif'; x.fillText('+' + nm, ex + (ex >= o[0] ? 3 : -16), ey + (ey > o[1] ? 7 : -5));
+  }
+  const bar = niceMm(120), bw = bar / 1000 * G.s;
+  x.strokeStyle = ink; x.lineWidth = 2; x.beginPath(); x.moveTo(G.cw - 16 - bw, G.ch - 16); x.lineTo(G.cw - 16, G.ch - 16); x.stroke();
+  x.fillStyle = ink; x.textAlign = 'right'; x.fillText(bar + ' mm', G.cw - 16, G.ch - 27); x.textAlign = 'left';
+  if (G.cut) { const ct = geoCut(); x.fillStyle = mute; x.fillText('cut at ' + G.cut[1] + ' = ' + mm(ct.at) + ' mm', 12, 14); }
+}
+function geoHit(px, py) {
+  for (let i = G.hits.length - 1; i >= 0; i -= 1) { const q = G.hits[i]; if (q.rc && px >= q.rc[0] && px <= q.rc[0] + q.rc[2] && py >= q.rc[1] && py <= q.rc[1] + q.rc[3]) return q; }
+  if (G.last) {
+    const L = G.last, bx = Math.floor(px * L.W / G.cw), by = Math.floor(py * L.H / G.ch);
+    if (bx >= 0 && by >= 0 && bx < L.W && by < L.H) {
+      const i = by * L.W + bx, k = L.B.ib[i];
+      const si = k >= 0 ? G.pS[k] : L.B.gv[i];
+      for (const q of G.hits) {
+        if (q.t !== 'cond' || !q.a) continue;
+        const vx = q.b[0] - q.a[0], vy = q.b[1] - q.a[1], len2 = vx * vx + vy * vy || 1;
+        const t = Math.max(0, Math.min(1, ((px - q.a[0]) * vx + (py - q.a[1]) * vy) / len2));
+        if (Math.hypot(px - q.a[0] - t * vx, py - q.a[1] - t * vy) <= (si >= 0 ? 3 : 5)) return q;
+      }
+      if (si >= 0) return { t: 'surf', id: G.surfs[si].sf.id, si: si, back: k >= 0 && dot(G.prims[k].n, geoCam().V) <= 0 };
+    }
+  }
+  return null;
+}
+function geoTip(hit, px, py) {
+  const tip = G.dom.tip, r = R();
+  if (!hit) { tip.hidden = true; return; }
+  tip.textContent = '';
+  if (hit.t === 'surf') {
+    const sf = G.surfs[hit.si].sf, rec = G.surfs[hit.si];
+    add(tip, [h('b', null, sf.id), h('span', null, 'part ' + sf.node), h('br'), h('span', null, sf.shape + ', ' + sizeText(sf.geometry)), h('br'),
+      h('span', { class: 'note' }, (rec.n ? 'emits toward ' + dirText(rec.n) : 'axis ' + dirText(sf.axis) + ', emits ' + (sf.geometry.side === 'in' ? 'inward' : 'outward')) + (hit.back ? ' ' + MID + ' seen from behind' : ''))]);
+  } else if (hit.t === 'cond') {
+    const l = r.conductors.find((q) => q.id === hit.id);
+    add(tip, [h('b', null, 'conductor ' + l.id), h('span', null, l.a + ' to ' + l.b + ', ' + num(linkG(l, false)) + ' W/K'), h('br'), h('span', { class: 'note' }, condWhat(l.id))]);
+  } else {
+    const nd = G.nodes[G.byId[hit.id]];
+    add(tip, [h('b', null, nd.id), h('span', null, nd.n.label || ''), nd.inferred ? h('span', { class: 'note' }, ' ' + MID + ' no surfaces; placed between its conductor neighbours') : null]);
+  }
+  tip.hidden = false;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.max(4, Math.min(G.cw - tw - 4, px + 14)) + 'px';
+  tip.style.top = Math.max(4, Math.min(G.ch - th - 4, py + 16)) + 'px';
+}
+function geoList() {
+  const box = G.dom.list, top = box.scrollTop, F = G.F; const act = document.activeElement;
+  const keep = act && box.contains(act) ? (act.dataset.node || act.dataset.sid || null) : null;
+  box.textContent = '';
+  add(box, h('div', { class: 'hint' }, 'Click a part to mark it and what it is joined to. The dot switches it: shown, see-through, hidden.'));
+  const sets = G.groups.map((g, i) => [g, i < 3 ? '--g' + (i + 1) : '--g0', G.nodes.filter((nd) => !nd.env && nd.group === g)]);
+  sets.push(['no group', '--g0', G.nodes.filter((nd) => !nd.env && !nd.group)]);
+  sets.push(['environment', '--genv', G.nodes.filter((nd) => nd.env && !nd.n.virtual)]);
+  for (const [name, cvar, nodes] of sets) {
+    if (!nodes.length) continue;
+    add(box, h('div', { class: 'gh' }, [h('span', { class: 'chip', style: 'background:var(' + cvar + ')' }), name]));
+    for (const nd of nodes) {
+      const v = G.vis[nd.id] || 0, has = nd.surfs.length > 0, isSel = !!(F && F.sel.has(nd.id)), isNb = !!(F && F.nb.has(nd.id));
+      const pick = () => select({ t: 'node', id: nd.id });
+      const vb = h('button', { class: 'vb v' + v, title: VIS_TEXT[v], 'aria-label': nd.id + ': ' + VIS_TEXT[v], disabled: has ? null : 'disabled',
+        onclick: (e) => { e.stopPropagation(); G.vis[nd.id] = (v + 1) % 3; geoUpdate(); } });
+      add(box, h('div', { class: 'part v' + v + (isSel ? ' sel' : '') + (isNb ? ' nb' : '') + (has ? '' : ' none'), 'data-node': nd.id, tabindex: '0', role: 'button', title: nd.n.label || nd.id,
+        onclick: pick, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } },
+        [vb, h('span', { class: 'pid' }, nd.id), h('span', { class: 'pn' }, has ? (isNb ? 'joined' : String(nd.surfs.length)) : 'no surfaces')]));
+      if (isSel && (S.sel.t === 'node' || S.sel.t === 'surf')) for (const si of nd.surfs) {
+        const sf = G.surfs[si].sf; const go = () => select({ t: 'surf', id: sf.id });
+        add(box, h('div', { class: 'surf' + (F.surf === si ? ' sel' : ''), 'data-sid': sf.id, tabindex: '0', role: 'button', onclick: go,
+          onmouseenter: () => { G.hover = si; geoReq(false); }, onmouseleave: () => { G.hover = -1; geoReq(false); },
+          onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } },
+          [h('span', { class: 'pid' }, sf.id), h('span', { class: 'pn' }, sizeText(sf.geometry).replace(' mm', ''))]));
+      }
+    }
+  }
+  box.scrollTop = top;
+  if (keep) { const e = Array.from(box.querySelectorAll('.part, .surf')).find((q) => q.dataset.node === keep || q.dataset.sid === keep); if (e) e.focus(); }
+}
+function geoResize() {
+  const d = G.dom; if (!d) return;
+  const w = d.stage.clientWidth, hgt = d.stage.clientHeight;
+  if (!w || !hgt) return;
+  if (w === G.cw && hgt === G.ch) return;
+  G.cw = w; G.ch = hgt;
+  if (G.auto) geoFit();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  G.q = Math.min(dpr, Math.sqrt(2600000 / (w * hgt)));
+  geoReq(false);
+}
+function geoUpdate() {
+  if (!G.dom) return;
+  geoFocus(); geoList();
+  for (const b of G.dom.root.querySelectorAll('button[data-view]')) { const v = VIEWS.find((q) => q[0] === b.dataset.view); b.className = Math.abs(v[1] - G.yaw) < 0.01 && Math.abs(v[2] - G.pitch) < 0.01 ? 'on' : ''; }
+  G.dom.cutT.hidden = !G.cut;
+  geoReq(false);
+}
+function geoFrame() {
+  const box = G.dom.frame, em = envMeta(); box.textContent = '';
+  add(box, h('summary', null, 'Axes: site frame of ' + S.env + ', pose ' + S.pose + ', z up on screen, sizes in mm. Frame text and mouse help here.'));
+  if (em && em.frame) add(box, h('p', { class: 'said' }, [h('b', null, 'Site frame (environment file): '), em.frame]));
+  if (GM && GM.frame) add(box, h('p', { class: 'said' }, [h('b', null, 'Body frame (graph file): '), GM.frame]));
+  if (GM && GM.description) add(box, h('p', { class: 'said' }, [h('b', null, 'Graph description: '), GM.description]));
+  add(box, h('p', { class: 'note' }, 'The picture shows the placed geometry (site frame). The graph file is written in the body frame; a surface panel gives both.'));
+  add(box, h('p', { class: 'note' }, 'Mouse: drag turns, Shift-drag or right-drag moves, the wheel zooms, a double click fits. Keys in the view: arrows turn, + and - zoom, F fits, Esc clears the selection. A part without surfaces has a hollow dot between the parts its conductors join.'));
+}
+function geoInit() {
+  const root = $('geo-root');
+  const bar = h('div', { class: 'controls geo-bar' });
+  const seg = h('span', { class: 'seg' }, VIEWS.map((v) => h('button', { 'data-view': v[0], title: v[0] === 'iso' ? 'Seen from (+x, -y, +z)' : 'Seen from ' + v[0],
+    onclick: () => { G.yaw = v[1]; G.pitch = v[2]; geoFit(); geoUpdate(); } }, v[0])));
+  const check = (text, key, title) => { const cb = h('input', { type: 'checkbox', checked: G[key] ? 'checked' : null }); cb.addEventListener('change', () => { G[key] = cb.checked; geoUpdate(); }); return h('label', { title: title }, [cb, ' ' + text]); };
+  const cutSel = h('select', { id: 'geo-cut', title: 'Remove everything beyond a plane, from the chosen side' }, [h('option', { value: '' }, 'no cut')].concat(['+x', '-x', '+y', '-y', '+z', '-z'].map((a) => h('option', { value: a }, 'cut from ' + a))));
+  const cutT = h('input', { type: 'range', min: '0', max: '1', step: '0.005', value: String(G.cutT), id: 'geo-cut-at', hidden: 'hidden', title: 'Depth of the cut' });
+  cutSel.addEventListener('change', () => { G.cut = cutSel.value; geoUpdate(); });
+  cutT.addEventListener('input', () => { G.cutT = Number(cutT.value); geoReq(true); });
+  add(bar, [h('label', null, ['Look from ', seg]), h('button', { id: 'geo-fit', onclick: () => { geoFit(); geoReq(false); } }, 'Fit'),
+    check('Conductors', 'links', 'Lines between part centres. A conductor joins two parts; the model gives it no position.'),
+    check('Names', 'labels', 'Part names at the part centres'),
+    check('Focus on the selection', 'focus', 'Parts that are not selected and not joined to the selection by a conductor become see-through'),
+    h('span', null, [cutSel, ' ', cutT]),
+    h('button', { id: 'geo-all', onclick: () => { for (const nd of G.nodes) G.vis[nd.id] = 0; G.cut = ''; cutSel.value = ''; geoUpdate(); } }, 'Show all')]);
+  const frame = h('details', { id: 'geo-frame' });
+  const key = h('p', { class: 'note geo-key' }, 'Colour: group of the part, on the emitting side of a surface. Grey: the back of a surface, which emits nothing. Lines: conductors and the mount, drawn between part centres.');
+  const list = h('div', { class: 'geo-list', id: 'geo-list' });
+  const c = h('canvas', { id: 'geo-c' }), o = h('canvas', { id: 'geo-o' }), tip = h('div', { id: 'geo-tip', hidden: 'hidden' });
+  const stage = h('div', { class: 'geo-stage', id: 'geo-stage', tabindex: '0', 'aria-label': 'Geometry view. Arrow keys turn, plus and minus zoom, F fits.' }, [c, o, tip]);
+  add(root, [bar, frame, key, h('div', { class: 'geo-main' }, [list, stage])]);
+  root.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
+  G.dom = { root: root, list: list, stage: stage, c: c, o: o, tip: tip, frame: frame, cutT: cutT };
+  const at = (e) => { const b = o.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  o.addEventListener('pointerdown', (e) => { const p = at(e); G.drag = { x: p[0], y: p[1], moved: false, pan: e.button !== 0 || e.shiftKey }; o.setPointerCapture(e.pointerId); stage.focus({ preventScroll: true }); });
+  o.addEventListener('pointermove', (e) => {
+    const p = at(e), g = G.drag;
+    if (!g) {
+      const hit = geoHit(p[0], p[1]); const si = hit && hit.t === 'surf' ? hit.si : -1;
+      o.style.cursor = hit ? 'pointer' : 'grab'; geoTip(hit, p[0], p[1]);
+      if (si !== G.hover) { G.hover = si; geoReq(false); }
+      return;
+    }
+    const dx = p[0] - g.x, dy = p[1] - g.y;
+    if (!g.moved && Math.hypot(dx, dy) < 4) return;
+    g.moved = true; g.x = p[0]; g.y = p[1]; G.dom.tip.hidden = true; o.style.cursor = 'grabbing';
+    if (g.pan) { const c2 = geoCam(); G.auto = false; G.c = vadd(G.c, vadd(vmul(c2.R, -dx / G.s), vmul(c2.U, dy / G.s))); }
+    else { G.yaw -= dx * 0.4; G.pitch = Math.max(-90, Math.min(90, G.pitch + dy * 0.4)); }
+    geoReq(true);
+  });
+  const end = (e) => {
+    const g = G.drag; G.drag = null; if (!g) return;
+    o.style.cursor = 'grab';
+    if (g.moved) { geoUpdate(); return; }
+    const p = at(e), hit = geoHit(p[0], p[1]);
+    if (hit) select({ t: hit.t, id: hit.id }); else if (S.sel) select(null);
+  };
+  o.addEventListener('pointerup', end);
+  o.addEventListener('pointercancel', () => { G.drag = null; });
+  o.addEventListener('pointerleave', () => { if (!G.drag) { G.dom.tip.hidden = true; if (G.hover >= 0) { G.hover = -1; geoReq(false); } } });
+  o.addEventListener('contextmenu', (e) => e.preventDefault());
+  o.addEventListener('dblclick', () => { geoFit(); geoReq(false); });
+  o.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = at(e), k = Math.exp(-e.deltaY * 0.0015), s1 = Math.max(20, Math.min(4e5, G.s * k)), c2 = geoCam();
+    const ox = p[0] - G.cw / 2, oy = p[1] - G.ch / 2, f = 1 / G.s - 1 / s1;
+    G.c = vadd(G.c, vadd(vmul(c2.R, ox * f), vmul(c2.U, -oy * f))); G.s = s1; G.auto = false; geoReq(true);
+  }, { passive: false });
+  stage.addEventListener('keydown', (e) => {
+    const k = e.key; let used = true;
+    if (k === 'ArrowLeft') G.yaw += 15; else if (k === 'ArrowRight') G.yaw -= 15;
+    else if (k === 'ArrowUp') G.pitch = Math.min(90, G.pitch + 15); else if (k === 'ArrowDown') G.pitch = Math.max(-90, G.pitch - 15);
+    else if (k === '+' || k === '=') { G.s *= 1.25; G.auto = false; } else if (k === '-') { G.s /= 1.25; G.auto = false; }
+    else if (k === 'f' || k === 'F') geoFit(); else if (k === 'Escape' && S.sel) { select(null); return; } else used = false;
+    if (used) { e.preventDefault(); geoUpdate(); }
+  });
+  if (window.ResizeObserver) new ResizeObserver(geoResize).observe(stage); else window.addEventListener('resize', geoResize);
+  if (window.matchMedia) { const mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', () => geoReq(false)); }
+}
+function geoShow() {
+  if (!G.dom) geoInit();
+  geoScene(); geoFrame(); geoResize(); geoUpdate();
 }
 
 /* ---------- tables tab ---------- */
@@ -564,11 +1118,13 @@ function drawTables(pg) {
     if (fs) cols.splice(5, 0, ['T mean C', (n) => (fs.temps_c[n.id] ? fs.temps_c[n.id][0] : null), 1], ['T min C', (n) => (fs.temps_c[n.id] ? fs.temps_c[n.id][1] : null), 1], ['T max C', (n) => (fs.temps_c[n.id] ? fs.temps_c[n.id][2] : null), 1]);
     t = table('nodes', cols, r.nodes, (n) => select({ t: 'node', id: n.id }));
   } else if (S.table === 'conductors') {
-    const cols = [['id', (c) => c.id], ['a', (c) => c.a], ['b', (c) => c.b], ['G W/K', (c) => (c.g_w_per_k === undefined ? null : c.g_w_per_k), 1], ['parts', (c) => (c.parts_w_per_k || []).length, 1], ['switch', (c) => (c.switch ? 'on ' + num(c.switch.g_on_w_per_k) + ' / off ' + num(c.switch.g_off_w_per_k) : '')]];
-    if (fs) cols.push(['flow W (a to b)', W('conductor'), 1]);
+    const cols = [['id', (c) => c.id], ['a', (c) => c.a], ['b', (c) => c.b], ['G W/K', (c) => (c.g_w_per_k === undefined ? null : c.g_w_per_k), 1], ['parts', (c) => (c.parts_w_per_k || []).length, 1], ['switch', (c) => (c.switch ? 'on ' + num(c.switch.g_on_w_per_k) + ' / off ' + num(c.switch.g_off_w_per_k) : '')],
+      ['only in pose', (c) => (condPoses(c.id) || []).join(', ')], ['what (parts in series)', (c) => condWhat(c.id), 0, 1]];
+    if (fs) cols.splice(6, 0, ['flow W (a to b)', W('conductor'), 1]);
     t = table('conductors', cols, r.conductors, (c) => select({ t: 'cond', id: c.id }));
   } else if (S.table === 'surfaces') {
-    t = table('surfaces', [['id', (x) => x.id], ['node', (x) => x.node], ['origin', (x) => x.origin], ['shape', (x) => x.shape], ['area m^2', (x) => x.area_m2, 1], ['holes m^2', (x) => x.holes_m2, 1],
+    t = table('surfaces', [['id', (x) => x.id], ['node', (x) => x.node], ['origin', (x) => x.origin], ['shape', (x) => x.shape], ['size mm', (x) => sizeText(x.geometry).replace(' mm', '')], ['emits toward', (x) => (x.normal ? dirText(x.normal) : (x.geometry && x.geometry.side === 'in' ? 'inward' : 'outward'))],
+      ['area m^2', (x) => x.area_m2, 1], ['holes m^2', (x) => x.holes_m2, 1],
       ['finish', (x) => x.finish], ['space', (x) => x.space_fraction, 1], ['earth view', (x) => x.earth_view, 1], ['earth view clear', (x) => x.earth_view_clear, 1], ['back hit', (x) => x.back_hit, 1],
       ['sees most', (x) => { const k = Object.keys(x.sees).filter((q) => q !== 'space'); return k.length ? k[0] + ' ' + num(x.sees[k[0]]) : ''; }]], r.surfaces, (x) => select({ t: 'surf', id: x.id }));
   } else if (S.table === 'radiation') {
@@ -596,13 +1152,14 @@ function plain(cols, rows) {
 function drawValidation(pg) {
   const V = D.validation;
   add(pg, h('p', null, ['Findings of ' + D.title + ': ', h('span', { class: 'sev-ERROR' }, V.counts.ERROR + ' ERROR'), ', ', h('span', { class: 'sev-WARN' }, V.counts.WARN + ' WARN'), ', ', h('span', { class: 'sev-INFO' }, V.counts.INFO + ' INFO'), '.']));
-  add(pg, h('h3', null, 'Payload surfaces and their finishes (O1)'));
   const ff = V.finishes;
+  const fold = h('details', { open: ff.length <= 12 ? 'open' : null }, h('summary', null, h('h3', { style: 'display:inline' }, 'Payload surfaces and their finishes (O1): ' + ff.length + ' surfaces')));
   if (ff.length) {
     const tot = { surface: 'total', node: '', finish: '', area_m2: ff.reduce((a, x) => a + x.area_m2, 0), share: ff.reduce((a, x) => a + x.share, 0) };
-    add(pg, plain([['Surface', (x) => (x.surface === 'total' ? h('b', null, 'total') : ref('surf', x.surface))], ['Node', (x) => x.node], ['Finish', (x) => x.finish], ['Area m^2', (x) => x.area_m2.toFixed(6), 1], ['Share of payload area', (x) => (100 * x.share).toFixed(2) + ' %', 1],
+    add(fold, plain([['Surface', (x) => (x.surface === 'total' ? h('b', null, 'total') : ref('surf', x.surface))], ['Node', (x) => x.node], ['Finish', (x) => x.finish], ['Area m^2', (x) => x.area_m2.toFixed(6), 1], ['Share of payload area', (x) => (100 * x.share).toFixed(2) + ' %', 1],
       ['Absorptance bol', (x) => num(x.absorptance_bol), 1], ['Absorptance eol', (x) => num(x.absorptance_eol), 1], ['Emittance', (x) => num(x.emittance), 1], ['Min temp C', (x) => num(x.min_temp_c), 1]], ff.concat([tot])));
-  } else add(pg, h('p', null, 'None.'));
+  } else add(fold, h('p', null, 'None.'));
+  add(pg, fold);
   for (const sev of ['ERROR', 'WARN', 'INFO']) {
     const fs = V.findings.filter((f) => f.severity === sev);
     add(pg, h('h3', { class: 'sev-' + sev }, sev + ' (' + fs.length + ')'));
@@ -624,16 +1181,45 @@ function linksOf(r, id) {
   for (const l of r.radiation) if (l.a === id || l.b === id) out.push(['rad', l, linkG(l, true)]);
   return out.sort((x, y) => y[2] - x[2]);
 }
+/* Extent of a set of surfaces along x, y, z: as written in the file (body frame) beside the placed one (site frame). */
+function extentTable(sfs) {
+  const placed = boxUnion(sfs.map((x) => (x.geometry ? shapeBox(x.geometry) : null)));
+  const metas = sfs.map((x) => surfMeta(x.id));
+  const written = metas.every((m) => m && m.written) ? boxUnion(metas.map((m) => shapeBox(m.written))) : null;
+  if (!placed) return null;
+  const cols = [['axis', (k) => 'xyz'[k]]];
+  if (written) cols.push(['as written', (k) => span(written[k]), 1], ['size', (k) => mm(written[k][1] - written[k][0]), 1]);
+  cols.push(['placed', (k) => span(placed[k]), 1]);
+  if (!written) cols.push(['size', (k) => mm(placed[k][1] - placed[k][0]), 1]);
+  return plain(cols, [0, 1, 2]);
+}
 function panelNode(body, r, id) {
   const n = allNodes(r).find((x) => x.id === id); if (!n) return false;
   const m = nodeMeta(n); const fs = flowSet();
-  add(body, [h('h2', null, n.label || n.id), kv([['id', n.id], ['kind', n.kind], ['origin', n.origin], ['group', n.group || (m && m.group)], ['mass', n.mass_kg !== undefined ? num(n.mass_kg, 4) + ' kg' : ''],
+  add(body, [h('h2', null, n.label || n.id), said(m && m.prov), kv([['id', n.id], ['kind', n.kind], ['origin', n.origin], ['group', n.group || (m && m.group)], ['mass', n.mass_kg !== undefined ? num(n.mass_kg, 4) + ' kg' : ''],
     ['heat capacity', n.c_j_per_k ? num(n.c_j_per_k, 5) + ' J/K' : ''], ['radiating area', num(n.area_m2, 4) + ' m^2'],
     ['temperature', n.temp_c ? Object.keys(n.temp_c).map((k) => k + ' ' + num(n.temp_c[k]) + ' C').join(', ') : ''], ['tag', m ? tagOf(m.temp_prov || m.prov) : null]])]);
   if (fs && fs.temps_c[id]) { const t = fs.temps_c[id]; const ld = nodeLoads(id); add(body, kv([['T mean / min / max', num(t[0], 4) + ' / ' + num(t[1], 4) + ' / ' + num(t[2], 4) + ' C'], ['power in', num(ld.p) + ' W'], ['environmental heat in', num(ld.q) + ' W']])); }
+  const sfs = r.surfaces.filter((x) => x.node === id);
+  if (sfs.length) {
+    add(body, h('h3', null, 'Extent of its surfaces, mm'));
+    add(body, extentTable(sfs));
+    const asWritten = sfs.every((x) => { const sm = surfMeta(x.id); return sm && sm.written; });
+    add(body, h('p', { class: 'note' }, (asWritten ? 'As written: body frame of the graph file (site frame for an environment part). ' : '') + 'Placed: site frame, this pose.'));
+  } else if (!n.virtual) add(body, h('p', { class: 'note' }, 'This part has no surfaces: it takes no part in radiation and the graph file gives it no position.'
+    + (r.conductors.some((c) => c.a === id || c.b === id) ? ' The geometry view marks it with a hollow dot between the parts it is joined to; that place is only a drawing aid.' : ' The geometry view does not show it.')));
+  const ls = linksOf(r, id); const cs = ls.filter((x) => x[0] === 'cond'), rs = ls.filter((x) => x[0] === 'rad');
+  const flowCol = (kind) => (fs ? [['flow W out', (x) => { const f = flowRow(kind, x[1].id); return f ? num(x[1].a === id ? f[4] : -f[4]) : ''; }, 1]] : []);
+  add(body, h('h3', null, 'Conductors (' + cs.length + ')'));
+  if (cs.length) add(body, plain([['to', (x) => ref('node', x[1].a === id ? x[1].b : x[1].a)],
+    ['conductor', (x) => h('span', null, [ref('cond', x[1].id, (x[1].switch ? 'switch ' : '') + x[1].id), condPoses(x[1].id) ? h('small', { class: 'note' }, ' only ' + condPoses(x[1].id).join(', ')) : null, condWhat(x[1].id) ? h('br') : null, condWhat(x[1].id) ? h('small', { class: 'note' }, condWhat(x[1].id)) : null])],
+    ['W/K', (x) => num(x[2]), 1]].concat(flowCol('conductor')), cs));
+  else add(body, h('p', { class: 'note' }, 'None.'));
+  add(body, h('h3', null, 'Surfaces (' + sfs.length + ')'));
+  if (sfs.length) add(body, plain([['Surface', (x) => ref('surf', x.id)], ['size mm', (x) => sizeText(x.geometry).replace(' mm', ''), 1], ['emits', (x) => (x.normal ? dirText(x.normal) : (x.geometry && x.geometry.side === 'in' ? 'inward' : 'outward'))], ['finish', (x) => x.finish]], sfs));
   if (n.origin === 'payload') {
     add(body, h('h3', null, 'Mass items'));
-    if (m && m.mass.length) add(body, plain([['What', (x) => h('span', null, [x.what || '(item)', h('br'), h('small', { class: 'note' }, x.material + (x.size_m ? ', ' + x.size_m.join(' x ') + ' m' : ''))])], ['kg', (x) => num(x.mass_kg, 4), 1], ['tag', (x) => tagOf(x)]], m.mass));
+    if (m && m.mass.length) add(body, plain([['What', (x) => h('span', null, [x.what || '(item)', h('br'), h('small', { class: 'note' }, x.material + (x.size_m ? ', ' + x.size_m.map(mm).join(' ' + MUL + ' ') + ' mm' : ''))])], ['kg', (x) => num(x.mass_kg, 4), 1], ['tag', (x) => tagOf(x)]], m.mass));
     else add(body, h('p', { class: 'note' }, m ? 'None.' : 'Not in this page (written without the input files).'));
     add(body, h('h3', null, 'Power by mode'));
     const pk = Object.keys(n.power_w || {});
@@ -644,28 +1230,27 @@ function panelNode(body, r, id) {
     add(body, lk.length ? kv(lk.map((k) => [k, num(n.limits[k], 4)])) : h('p', { class: 'note' }, 'None.'));
     if (lk.length && m && m.limits_prov) add(body, tagOf(m.limits_prov));
   }
-  const sfs = r.surfaces.filter((x) => x.node === id);
-  add(body, h('h3', null, 'Surfaces (' + sfs.length + ')'));
-  if (sfs.length) add(body, plain([['Surface', (x) => ref('surf', x.id)], ['m^2', (x) => num(x.area_m2, 4), 1], ['finish', (x) => x.finish]], sfs));
-  const ls = linksOf(r, id);
-  add(body, h('h3', null, 'Links (' + ls.length + '), W/K' + (ls.some((x) => x[0] === 'rad') ? '; radiation at 300 K' : '')));
-  add(body, plain([['to', (x) => { const o = x[1].a === id ? x[1].b : x[1].a; return ref('node', o); }], ['link', (x) => ref(x[0], x[1].id, x[0] === 'cond' ? (x[1].switch ? 'switch ' : 'conductor ') + x[1].id : 'radiation')], ['W/K', (x) => num(x[2]), 1]].concat(fs ? [['flow W out', (x) => { const f = flowRow(x[0] === 'cond' ? 'conductor' : 'radiation', x[1].id); return f ? num(x[1].a === id ? f[4] : -f[4]) : ''; }, 1]] : []), ls));
+  if (rs.length) add(body, h('details', null, [h('summary', null, 'Radiation links (' + rs.length + '), W/K at 300 K, computed'),
+    plain([['to', (x) => ref('node', x[1].a === id ? x[1].b : x[1].a)], ['link', (x) => ref('rad', x[1].id, 'radiation')], ['W/K', (x) => num(x[2]), 1]].concat(flowCol('radiation')), rs)]));
   return true;
 }
 function panelCond(body, r, id) {
   const c = r.conductors.find((x) => x.id === id); if (!c) return false;
-  const m = condMeta(id); const em = envMeta();
-  add(body, [h('h2', null, 'Conductor ' + c.id), kv([['ends', h('span', null, [ref('node', c.a), ' to ', ref('node', c.b)])], ['series result', c.g_w_per_k !== undefined ? num(c.g_w_per_k, 6) + ' W/K' : 'switched'], ['tag', m ? tagOf(m) : (id === 'mount' && em && em.mount ? tagOf(em.mount) : null)]])]);
+  const m = condMeta(id); const em = envMeta(); const prov = m || (id === 'mount' && em ? em.mount : null);
+  add(body, [h('h2', null, 'Conductor ' + c.id), said(prov), kv([['ends', h('span', null, [ref('node', c.a), ' to ', ref('node', c.b)])], ['series result', c.g_w_per_k !== undefined ? num(c.g_w_per_k, 6) + ' W/K' : 'switched'],
+    ['only in pose', condPoses(id) ? condPoses(id).join(', ') : ''], ['tag', prov ? tagOf(prov) : null]])]);
   const fr = flowRow('conductor', id);
   if (fr) add(body, kv([['flow a to b', num(fr[4], 4) + ' W (min ' + num(fr[5], 4) + ', max ' + num(fr[6], 4) + ')']]));
   if (c.switch) { add(body, h('h3', null, 'Switch')); add(body, kv(Object.keys(c.switch).map((k) => [k, String(c.switch[k])]))); }
   add(body, h('h3', null, 'Parts in series'));
   if (m && m.parts.length) {
-    add(body, plain([['What', (x) => h('span', null, [x.what || '(part)', x.material ? h('br') : null, x.material ? h('small', { class: 'note' }, 'bar ' + x.material + (x.section_m ? ' ' + x.section_m.join(' x ') + ' m' : '') + (x.length_m ? ', length ' + x.length_m + ' m' : '')) : null])], ['n', (x) => x.count, 1], ['W/K', (x) => num(x.g_w_per_k, 4), 1], ['tag', (x) => tagOf(x)]], m.parts));
+    add(body, plain([['What', (x) => h('span', null, [x.what || '(part)', x.material ? h('br') : null, x.material ? h('small', { class: 'note' }, 'bar ' + x.material + (x.section_m ? ' ' + x.section_m.map(mm).join(' ' + MUL + ' ') + ' mm' : '') + (x.length_m ? ', length ' + mm(x.length_m) + ' mm' : '')) : null,
+      x.note ? h('br') : null, x.note ? h('small', { class: 'note' }, x.note) : null])], ['n', (x) => x.count, 1], ['W/K', (x) => num(x.g_w_per_k, 4), 1], ['tag', (x) => tagOf(x)]], m.parts));
   } else if (c.parts_w_per_k && c.parts_w_per_k.length) {
     add(body, plain([['Part', (x) => x[0], 1], ['W/K', (x) => num(x[1], 4), 1]], c.parts_w_per_k.map((v, i) => [i + 1, v])));
     add(body, h('p', { class: 'note' }, 'Part descriptions are not in this page (written without the input files).'));
   } else add(body, h('p', { class: 'note' }, id === 'mount' ? 'One value from the environment file.' : 'None.'));
+  add(body, h('p', { class: 'note' }, 'A conductor joins two nodes and has no position. The geometry view draws it as a line between the centres of the two parts.'));
   return true;
 }
 function panelRad(body, r, id) {
@@ -682,16 +1267,27 @@ function panelRad(body, r, id) {
   return true;
 }
 function bands(b) { return num(b.solar, 4) + ' / ' + num(b.albedo, 4) + ' / ' + num(b.earth_ir, 4); }
+function writtenRows(w) {
+  if (w.form === 'aligned') return [['normal', dirText(w.normal)]].concat([['x', w.x_m], ['y', w.y_m], ['z', w.z_m]].map(([k, c]) => [k, Array.isArray(c) ? span(c) : '= ' + mm(c) + ' (the plane)']));
+  const v3 = (a) => '[' + a.map(mm).join(', ') + ']';
+  if (w.form === 'tilted') return [['corner', v3(w.corner_m)], ['edge u', v3(w.edge_u_m)], ['edge v', v3(w.edge_v_m)]];
+  if (w.form === 'disc') return [['centre', v3(w.center_m)], ['normal', dirText(w.normal)], ['radius', mm(w.radius_m)]];
+  return [['centre', v3(w.center_m)], ['axis', dirText(w.axis)], ['radius', mm(w.radius_m)], ['length', mm(w.length_m)], ['side', w.side]];
+}
 function panelSurf(body, r, id) {
   const x = r.surfaces.find((q) => q.id === id); if (!x) return false;
   const m = surfMeta(id); const fm = finishMeta(x.finish); const g = x.geometry || {};
-  const dims = g.shape === 'rect' ? num(Math.hypot.apply(null, g.edge_u_m), 4) + ' x ' + num(Math.hypot.apply(null, g.edge_v_m), 4) + ' m' : (g.shape === 'disc' ? 'radius ' + num(g.radius_m, 4) + ' m' : (g.shape === 'cylinder' ? 'radius ' + num(g.radius_m, 4) + ' m, length ' + num(g.length_m, 4) + ' m, side ' + g.side : ''));
-  add(body, [h('h2', null, 'Surface ' + x.id), kv([['node', ref('node', x.node)], ['origin', x.origin], ['shape', x.shape + (dims ? ', ' + dims : '')],
-    [x.normal ? 'normal' : 'axis', '[' + (x.normal || x.axis).join(', ') + ']'], ['centre m', '[' + x.center_m.join(', ') + ']'], ['net area', num(x.area_m2, 5) + ' m^2'],
+  add(body, [h('h2', null, 'Surface ' + x.id), said(m), kv([['node', ref('node', x.node)], ['origin', x.origin], ['shape', x.shape], ['size', sizeText(x.geometry)],
+    [x.normal ? 'emits toward' : 'axis', x.normal ? dirText(x.normal) : dirText(x.axis) + (g.side ? ', emits ' + (g.side === 'in' ? 'inward' : 'outward') : '')],
+    ['net area', num(x.area_m2, 5) + ' m^2'],
     ['holes', num(x.holes_m2, 4) + ' m^2' + ((g.holes || []).length ? ' (' + g.holes.length + ')' : '') + (m && m.masked_by.length ? ': ' + m.masked_by.join(', ') : '')],
-    ['finish', x.finish + (fm ? ' (absorptance ' + fm.absorptance.bol + ' bol, ' + fm.absorptance.eol + ' eol, emittance ' + fm.emittance + ')' : '')],
-    ['back hit', num(x.back_hit)], ['earth view', num(x.earth_view, 4) + ' (clear ' + num(x.earth_view_clear, 4) + ')'], ['tag', m ? tagOf(m) : null]])]);
+    ['finish', x.finish + (fm ? ' (absorptance ' + fm.absorptance.bol + ' bol, ' + fm.absorptance.eol + ' eol, emittance ' + fm.emittance + ')' : '')], ['tag', m ? tagOf(m) : null]])]);
+  if (m && m.written) { add(body, h('h3', null, 'As written, mm (' + (x.origin === 'payload' ? 'body frame of the graph file' : 'site frame') + ')')); add(body, kv(writtenRows(m.written))); }
+  add(body, h('h3', null, 'Placed, mm (site frame, this pose)'));
+  add(body, kv([['centre', '[' + x.center_m.map(mm).join(', ') + ']']]));
+  if (x.geometry) add(body, extentTable([x]));
   add(body, h('h3', null, 'Sees (view factor)'));
+  add(body, kv([['back hit', num(x.back_hit)], ['earth view', num(x.earth_view, 4) + ' (clear ' + num(x.earth_view_clear, 4) + ')']]));
   add(body, plain([['Target', (k) => (r.surfaces.some((q) => q.id === k) ? ref('surf', k) : k)], ['F', (k) => num(x.sees[k], 4), 1]], Object.keys(x.sees)));
   const sk = Object.keys(x.sky || {});
   if (sk.length) { add(body, h('h3', null, 'Sky regions (share of the view)')); add(body, kv(sk.map((k) => [k, num(x.sky[k], 4)]))); }
@@ -717,7 +1313,7 @@ $('sel-env').addEventListener('change', (e) => { S.env = e.target.value; S.pose 
 $('sel-pose').addEventListener('change', (e) => { S.pose = e.target.value; render(); });
 $('sel-life').addEventListener('change', (e) => { S.life = e.target.value; render(); });
 for (const b of document.querySelectorAll('#tabs button')) b.addEventListener('click', () => { S.tab = b.dataset.tab; render(); });
-$('panel-close').addEventListener('click', () => { S.sel = null; render(); });
+$('panel-close').addEventListener('click', () => select(null));
 initState();
 render();
 </script>
