@@ -643,7 +643,7 @@ thermal_multi_node_sim/
       style.py           line styles for values and limits                                60
       chart_time.py  chart_sweep.py  chart_bars.py                                  180 each
       html_view.py       view.html and heat-flow pages from the template                 220
-      view_template.html HTML, CSS, SVG and plain JavaScript                      (about 550)
+      view_template.html HTML, CSS, SVG, canvas and plain JavaScript             (about 1300)
       validation_md.py   findings to validation.md                                       120
     cli.py               the six commands                                                280
   tests/                 one test file per module; physics tests kept
@@ -1224,7 +1224,7 @@ runs/<graph>/<environment>/resolved/<pose>.view_factors.csv
 ### 5.10 The interactive view and the heat-flow map
 
 `runs/<graph>/view.html`: one self-contained file with the data embedded. Plain HTML, CSS,
-inline SVG and dependency-free JavaScript. No server, no CDN, no build step. Selectors at
+inline SVG, one canvas and dependency-free JavaScript. No server, no CDN, no build step. Selectors at
 the top: environment, pose, coating, coating life.
 
 1. **Graph tab.** Nodes as boxes on a fixed grid at their `view_xy`, so the picture does
@@ -1232,17 +1232,31 @@ the top: environment, pose, coating, coating life.
    symbol on a switched one. Radiation links dashed, width by `g300_w_per_k`, so they
    compare by eye with conductors; a slider hides weak links. Boundary nodes hatched;
    markers for power, limits and fixed finishes.
-2. **Geometry tab.** Three orthographic views and one isometric view of the payload and the
-   near surfaces, coloured by node, holes cut out, fixed finishes hatched. Hover highlights
-   a surface in all views.
+2. **Geometry tab.** One orthographic view that turns (drag), moves (Shift-drag) and zooms
+   (wheel), with buttons for the six axis views and the isometric one. It is drawn on a
+   canvas by a small renderer in the page: a depth buffer for correct hiding, holes cut
+   out, and a surface id per pixel, so every visible surface can be hovered and clicked.
+   A face is coloured by the group of its node on its emitting side and grey on its back.
+   A part list beside the picture sets each part to shown, see-through or hidden; a cut
+   plane removes one side. Selecting a part keeps it and the parts its conductors join
+   solid and makes the rest see-through. Conductors and the mount are lines between part
+   centres (a conductor has no position; a part without surfaces is a hollow dot between
+   its neighbours, a drawing aid and not a position). Colour separates the three groups
+   only: a name at each part centre, the tooltip and the list carry identity; a name that
+   has no room beside its dot moves outward on a thin line. Added 2026-12-03, replacing three orthographic
+   views and one isometric view in which half of the surfaces could not be reached.
 3. **Tables tab.** Nodes, conductors, surfaces, radiation links, sky regions; sortable.
-4. **Validation tab.** The findings, the fixed-finish table first.
+4. **Validation tab.** The findings, the fixed-finish table first (folded when it has more
+   than 12 rows, so the findings are in sight).
 
-A click opens a side panel. On a node: mass items with tags, heat capacity, power by mode,
-limits, surfaces and all of its links. On a conductor: its parts and the series result. On
+A click opens a side panel; the view is not rebuilt. On a node: the extent of its surfaces
+in mm (as written in the file beside the placed one), its conductors with the text of their
+parts, its surfaces with sizes, mass items with tags, heat capacity, power by mode, limits
+and its radiation links. On a conductor: its parts and the series result. On
 a radiation link: `ea_m2` and `g300_w_per_k` per coating and the surface pairs that
-contribute most. On a surface: shape, area, holes, finish, `sees`, reference loads with and
-without shading.
+contribute most. On a surface: its note, shape and size in mm, the side it emits from, the
+shape as written (body frame) and as placed (site frame), area, holes, finish, `sees`,
+reference loads with and without shading.
 
 **The heat-flow map reuses the page.** `runs/<graph>/<environment>/heatflow/<case>__<point>.html`
 is the same template with temperatures and watts added. The graph tab then draws an arrow

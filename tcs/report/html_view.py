@@ -2,8 +2,9 @@
 page reuses (spec 5.10, 6).
 
 One self-contained HTML file: the template ``view_template.html`` (plain HTML, CSS,
-inline SVG, dependency-free JavaScript) with the page data (``html_view_data``) embedded
-as JSON in a ``<script type="application/json">`` element. No network access of any kind.
+inline SVG, one canvas for the geometry tab, dependency-free JavaScript) with the page
+data (``html_view_data``) embedded as JSON in a ``<script type="application/json">``
+element. No network access of any kind.
 
 Entry points:
     - ``write_view_html(run_dir, results, report)``: a reduced page without the loaded

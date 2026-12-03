@@ -5,6 +5,10 @@
 // finish or coating selector exists, clicks a node, a conductor, a radiation link and a
 // surface, checks the side panel, and writes screenshots (deviceScaleFactor 1) when a
 // screenshot folder is given (none for an absent or empty argument).
+// The geometry tab is one canvas (#geo-c, with the marks on #geo-o above it). After every
+// paint #geo-c carries data-scene (environment/pose), data-surfaces (surfaces drawn) and
+// data-px (pixels covered); the part list (.part, and .surf of the selected part) is the
+// way to pick a surface without knowing where it is drawn.
 // Prints one JSON summary line; exit code 1 on any problem.
 'use strict';
 const fs = require('fs');
@@ -34,6 +38,9 @@ async function open(browser, file) {
 }
 
 async function tab(page, name) { await page.click('#tabs button[data-tab="' + name + '"]'); }
+async function painted(page, scene) {
+  await page.waitForFunction((s) => document.getElementById('geo-c').dataset.scene === s, scene);
+}
 async function panelText(page) {
   const hidden = await page.$eval('#panel', (e) => e.hidden);
   return hidden ? '' : await page.$eval('#panel-body', (e) => e.textContent);
@@ -74,7 +81,10 @@ async function mainPage(browser) {
       await tab(page, 'graph');
       check(await page.locator('.gnode').count() > 10, env + '/' + pose + ': few nodes');
       await tab(page, 'geometry');
-      check(await page.locator('.face').count() > 40, env + '/' + pose + ': few faces');
+      await painted(page, env + '/' + pose);
+      check(Number(await page.getAttribute('#geo-c', 'data-surfaces')) > 40, env + '/' + pose + ': few surfaces drawn');
+      check(Number(await page.getAttribute('#geo-c', 'data-px')) > 1000, env + '/' + pose + ': empty picture');
+      check(await page.locator('.part').count() > 10, env + '/' + pose + ': few parts in the list');
     }
   }
   await choose(page, 'sel-env', (await options(page, 'sel-env'))[0]);
@@ -96,10 +106,19 @@ async function mainPage(browser) {
   check((await panelText(page)).includes('%'), 'radiation link: no pair shares');
   await shot(page, 'graph_radiation_panel');
   await tab(page, 'geometry');
-  await page.locator('.face').nth(5).dispatchEvent('mouseenter');
-  check(await page.locator('.hlo').count() >= 4, 'hover does not highlight in all views');
+  await painted(page, (await page.inputValue('#sel-env')) + '/' + (await page.inputValue('#sel-pose')));
+  const box = await page.locator('#geo-o').boundingBox();
+  const mid = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(mid[0] - 3, mid[1] - 3);
+  await page.mouse.move(mid[0], mid[1]);
+  check(!(await page.$eval('#geo-tip', (e) => e.hidden)), 'hover in the picture shows no tooltip');
   await shot(page, 'geometry_hover');
-  await clickFirst(page, '.face', 'Reference loads', 'surface');
+  await page.mouse.click(mid[0], mid[1]);
+  check((await panelText(page)).length > 0, 'a click in the picture selects nothing');
+  await page.locator('.part:not(.none)').first().dispatchEvent('click');
+  check(await page.locator('.part.sel').count() === 1, 'a click in the part list selects no part');
+  await clickFirst(page, '.surf', 'Reference loads', 'surface');
+  check((await panelText(page)).includes('As written'), 'surface panel: no shape as written');
   for (const life of ['bol', 'eol']) {
     await choose(page, 'sel-life', life);
     const text = await panelText(page);
