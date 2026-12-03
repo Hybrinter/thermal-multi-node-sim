@@ -38,6 +38,17 @@ rules with their trip and reset temperatures in K); the solver adds the power of
 mode it chooses at every step. ``mean_loads_w`` is then the orbit mean of the environment
 loads alone, and ``Problem.mode`` is None.
 
+Environment power (``power_w`` of a diffusion node of the environment,
+``schedule.env_power`` at the side of the point's flux set, the side that also picks the
+boundary temperatures, ``schedule.flux_side``): a constant load, the same in every mode.
+It is added where the mode power is: the load schedule and the steady loads of a point
+with a schedule, ``steady_problem``, the ``power`` of ``bands_at`` and, with a control
+scheme, every row of ``CompiledControl.mode_power_w`` (so the controller, the energy of
+the modes, the bracket runs and the heat-flow power rows all hold it).
+``compiled_control`` alone gives the graph power only; ``problem`` adds the environment
+power. ``Problem.env_power_w`` keeps the vector for rule B1. An environment without
+``power_w`` adds zeros, which leaves every sum bit-for-bit as before.
+
 Constant power (``steady_problem``): the caller gives the environment loads per node and
 a graph mode; the problem has no schedule, and ``Problem.mode`` is that mode. A point
 without a schedule (a bound case) uses this path; ``flux_bands`` does not need the
@@ -106,7 +117,7 @@ from ..resolve.refloads import flux_params
 from ..settings import Configs
 from ..types import Conductor, FloatArray, Life, LoadSchedule, Network, Node, RadLink
 from .point import Point, is_free
-from .schedule import node_power, schedule_mode, sunlit_at
+from .schedule import env_power, flux_side, node_power, schedule_mode, sunlit_at
 
 _WHEN: dict[RuleWhen, int] = {
     RuleWhen.ALWAYS: WHEN_ALWAYS,
@@ -150,7 +161,10 @@ class Problem:
         ...]): indices of the nodes written to the tables; e3_error (float): largest
         relative bookkeeping error of the two bands (rule E3); period_s (float): orbit
         period; control (CompiledControl | None): the control scheme of the point, in
-        network node order; the loads then hold no power.
+        network node order; the loads then hold no power; env_power_w (FloatArray (N,)
+        | None): the power of the environment nodes (``schedule.env_power`` at the side
+        of the point's flux set), already in the loads or in every mode row of
+        ``control``; kept apart for rule B1. None is no environment power.
     """
 
     network: Network
@@ -164,6 +178,7 @@ class Problem:
     e3_error: float
     period_s: float
     control: CompiledControl | None = None
+    env_power_w: FloatArray | None = None  # np.ndarray[float64, (N,)]
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -406,6 +421,14 @@ class Assembler:
         out: FloatArray = eps * ex.areas_m2 * b[:, len(ex.ids)]
         return out
 
+    def env_power(self, point: Point) -> FloatArray:
+        """Power of the environment nodes at the side of the point's flux set.
+
+        Inputs: point (Point). Outputs: FloatArray, (N,), W (``schedule.env_power``).
+        """
+        side = flux_side(self.setup.study, point.flux)
+        return env_power(self.setup.env, side, self.names)
+
     def network(self, point: Point) -> Network:
         """Network of a point (see module notes).
 
@@ -414,7 +437,7 @@ class Assembler:
             raises ValueError when it has none.
         """
         graph, env, study = self.setup.graph, self.setup.env, self.setup.study
-        side = study.flux_sets[point.flux].side
+        side = flux_side(study, point.flux)
         nodes: list[Node] = [
             Node(n.id, node_heat_capacity_j_per_k(n, graph.materials), False, DEFAULT_START_K)
             for n in graph.nodes
@@ -495,7 +518,9 @@ class Assembler:
         Outputs: CompiledControl: the modes are ``ControlDef.modes()``; the trip and
             reset temperature of each sensed node is its own limit plus the offset.
         Notes: raises ValueError for an unknown scheme or a sensed node that is not in
-            the network or has not the limit of its rule (validation reports both).
+            the network or has not the limit of its rule (validation reports both). The
+            mode power is that of the graph only; ``problem`` adds the environment power
+            (``env_power``) to every row.
         """
         graph = self.setup.graph
         scheme = graph.controls.get(control_id)
@@ -557,8 +582,9 @@ class Assembler:
         Notes: the surface loads are mapped from the incident loads on the flux grid and
             then interpolated; interpolation is linear, so their sum per node equals the
             node loads of ``problem`` at the same times to rounding. Needs a schedule or
-            a control scheme; with a scheme ``power`` is zero (the caller takes the
-            power from the modes of the solution).
+            a control scheme; ``power`` is the mode power plus the environment power;
+            with a scheme it is zero (the caller takes the power from the modes of the
+            solution, whose rows hold the environment power).
         """
         inc = self.incident(point).incident
         areas = self.exchange(point).areas_m2  # np.ndarray[float64, (S,)]
@@ -568,6 +594,7 @@ class Assembler:
         power = np.zeros((np.size(times), len(self.names)), dtype=np.float64)  # (M, N)
         if point.control is None:
             power += node_power(self.setup.graph, self.mode(point), self.names)[None, :]
+            power += self.env_power(point)[None, :]
         return Bands(
             periodic_interp(inc.t_s, (inc.solar_w_per_m2 * areas) @ s_sol, period, times),
             periodic_interp(inc.t_s, (inc.albedo_w_per_m2 * areas) @ s_sol, period, times),
@@ -595,8 +622,10 @@ class Assembler:
         t_s, solar, albedo, earth_ir, e3 = self.flux_bands(point)
         period = self.incident(point).incident.period_s
         env_load = solar + albedo + earth_ir  # np.ndarray[float64, (T, N)]
+        extra = self.env_power(point)  # np.ndarray[float64, (N,)]
         if point.control is not None:
             control = self.compiled_control(point.control)
+            control = replace(control, mode_power_w=control.mode_power_w + extra[None, :])
             network = self.network(point)
             return Problem(
                 network=network,
@@ -610,9 +639,11 @@ class Assembler:
                 e3_error=e3,
                 period_s=period,
                 control=control,
+                env_power_w=extra,
             )
         mode = self.mode(point)
-        q = env_load + node_power(self.setup.graph, mode, self.names)[None, :]  # (T, N)
+        power = node_power(self.setup.graph, mode, self.names) + extra  # np.ndarray[(N,)]
+        q = env_load + power[None, :]  # np.ndarray[float64, (T, N)]
         mean = periodic_mean(t_s, q, period)  # np.ndarray[float64, (N,)]
         schedule = LoadSchedule(t_s, q, period) if with_schedule else None
         network = self.network(point)
@@ -627,6 +658,7 @@ class Assembler:
             outputs=self.outputs,
             e3_error=e3,
             period_s=period,
+            env_power_w=extra,
         )
 
     def steady_problem(
@@ -647,7 +679,8 @@ class Assembler:
             raise ValueError(f"env_loads_w has shape {loads.shape}; expected ({len(self.names)},)")
         study = self.setup.study
         period = orbit_period_s(study.orbit.altitude_m)
-        mean = loads + node_power(self.setup.graph, mode, self.names)  # (N,)
+        extra = self.env_power(point)  # np.ndarray[float64, (N,)]
+        mean = loads + node_power(self.setup.graph, mode, self.names) + extra  # (N,)
         network = self.network(point)
         return Problem(
             network=network,
@@ -660,4 +693,5 @@ class Assembler:
             outputs=self.outputs,
             e3_error=e3_error,
             period_s=period,
+            env_power_w=extra,
         )
