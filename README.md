@@ -520,7 +520,10 @@ geometry key that the cache does not hold once (in the baseline, `transfer` and
 `worksite` share a key). The rows of all these geometries run on one pool of `--workers`
 threads. The result does not depend on the number of threads.
 
-The two kernel sets agree. On the baseline the trace results (view factors, back hits,
+The two kernel sets agree. The numbers of this paragraph and of "Run times" were measured
+on the first baseline (16 nodes, 38 surfaces, 19 cases, no cylinder), which was removed on
+2026-12-02 when the CAD geometry became the baseline (20 nodes, 68 surfaces, 20 cases,
+two cylinders). They are not measured again. On that baseline the trace results (view factors, back hits,
 visibility map) of the compiled kernels are equal in every array to those of the numpy
 kernels, for 1, 6, 12 and 24 threads. The compiled time-step kernel changes 16 of the
 30,625 result arrays of the baseline, by at most 1.8e-12 (temperatures by at most
@@ -531,8 +534,8 @@ to the tool before the compiled kernels.
 ## Run times
 
 Measured on the desktop: AMD Ryzen 9 3900X (12 cores, 24 logical processors), Linux,
-Python 3.14, numpy 2.4, Numba 0.68. The run is `graphs/baseline.json` with
-`cases/baseline.json` (19 cases, 3 different placed geometries) and the settings of
+Python 3.14, numpy 2.4, Numba 0.68. The run is the first baseline (removed 2026-12-02,
+see above) with its 19 cases, 3 different placed geometries, and the settings of
 `configs/`. Each time is the median of three runs on a quiet machine. "Before" is the
 tool before the compiled kernels, on the same machine. The tool is not measured on the
 Windows laptop; the owner does not plan to run it there.
@@ -706,8 +709,10 @@ Speed and memory:
 - The solve pool has `--workers` processes and is not faster above about 6. With 152
   cases a pool of 6 solved in 9.6 s, a pool of 12 (the default on the desktop) in
   11.9 s.
-- The baseline has no cylinder. The compiled cylinder code is covered by the synthetic
-  tests only.
+- The first baseline had no cylinder, so the comparison of the two kernel sets on it did
+  not cover the compiled cylinder code. The present baseline has two cylinders (the lens
+  barrels). The synthetic tests cover the compiled cylinder code, and the three regression
+  points of `tests/data/regression_baseline.json` pass on both kernel sets.
 - `kernels.solve` in `run.json` is the kernel of the main process. The processes of a
   pool choose their kernel by the same rule (Numba can be imported and `TCS_NO_NUMBA` is
   not set).
@@ -720,13 +725,13 @@ Inputs of the example:
   still answer (which end of the nadir face slot N3 is, what slots N1 and N2 hold) carry
   "Waits for Aegis" in their note and have a table of their own.
 - The on-facility example is at ELC-3 Site 3, slot N3, with the mount at 0.1 W/K through
-  isolators that are payload hardware and a clear-anodize PC plate. In
-  `graphs/baseline.json` the Jetson (port kickplate) faces the ELC wall.
-- `graphs/gimbal3_operating.json` and `graphs/gimbal3_stowed.json` follow the CAD assembly
-  gimbal.3 (INPUTS 13): the Jetson is on the starboard kickplate, which is open to the
-  Sun at negative beta, and the motor side faces the ELC wall. They run with
-  `cases/gimbal3_operating.json` and `cases/gimbal3_stowed.json`. The stowed graph adds the contact of the lenses in the launch
-  lock, because a pose does not change conductors.
+  isolators that are payload hardware and a clear-anodize PC plate.
+- `graphs/baseline.json` follows the CAD assembly gimbal.3 (INPUTS 13): the Jetson is on
+  the starboard kickplate, which is open to the Sun at negative beta, and the motor side
+  faces the ELC wall. The two contacts of the lens barrels in the launch lock exist in the
+  pose `stowed` only (the key `poses` of a conductor, `graphs/README.md`). The graph of
+  the first study (Jetson on the port kickplate, 6.1 kg) was removed on 2026-12-02, with
+  its results.
 - The carrier (PC) is a boundary temperature, +45 / -35 C, assumed from measured carrier
   extremes. Aegis cannot share the station thermal model and gives no carrier
   temperature. The -46 to +50 C in the Aegis reply is a range for the design of the

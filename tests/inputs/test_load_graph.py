@@ -57,7 +57,32 @@ def test_poses_and_parts(example: dict[str, Any]) -> None:
     assert switch is not None and switch.sense is SwitchSense.NODE_A
     assert switch.to_thermal_switch().q_max_w == float("inf")
     bar = [c for c in graph.conductors if c.id == "backstop_port"][0].parts[1]
-    assert bar.material == "al6061" and bar.section_m == (0.0125, 0.15) and bar.count == 1
+    assert bar.material == "al6061" and bar.section_m == (0.015875, 0.1905) and bar.count == 1
+
+
+def test_conductor_poses(example: dict[str, Any]) -> None:
+    """poses of a conductor is a tuple of pose ids; without the key the conductor is in
+    every pose."""
+    sink = Sink("baseline.json")
+    graph = read_graph(sink, example["graph"])
+    assert sink.findings == []
+    conds = {c.id: c for c in graph.conductors}
+    lock = conds["lock_vis"]
+    assert lock.poses == ("stowed",)
+    assert lock.in_pose("stowed") and not lock.in_pose("operating")
+    always = conds["vis_cmount"]
+    assert always.poses is None and always.in_pose("operating") and always.in_pose("stowed")
+    assert [c.id for c in graph.conductors if c.poses is not None] == ["lock_vis", "lock_swir"]
+
+
+def test_conductor_poses_must_be_a_list(example: dict[str, Any]) -> None:
+    """poses written as one text is an S2 of the reader."""
+    example["graph"]["conductors"][0]["poses"] = "stowed"
+    sink = Sink("baseline.json")
+    read_graph(sink, example["graph"])
+    assert [(f.rule, f.obj) for f in sink.findings] == [
+        ("S2", "baseline.json:conductors[vis_front_barrel].poses")
+    ]
 
 
 def test_part_needs_one_form() -> None:

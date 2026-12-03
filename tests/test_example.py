@@ -194,20 +194,25 @@ def test_check_pairs_counts_and_totals(cheap_configs: Path, tmp_path: Path) -> N
     assert (graph_dir / "validation.md").is_file() and (graph_dir / "view.html").is_file()
     pairs = {(p.parts[-3], p.stem) for p in graph_dir.glob("*/resolved/*.json")}
     assert pairs == CHECK_PAIRS
-    graph_conductors = {c["id"] for c in json.loads(GRAPH.read_text("utf-8"))["conductors"]}
-    assert len(graph_conductors) == 20
+    graph_conductors = json.loads(GRAPH.read_text("utf-8"))["conductors"]
+    assert len(graph_conductors) == 26
+    stowed_only = {c["id"] for c in graph_conductors if c.get("poses") == ["stowed"]}
+    assert stowed_only == {"lock_vis", "lock_swir"}
     for env, pose in sorted(CHECK_PAIRS):
         resolved = _json(graph_dir / env / "resolved" / f"{pose}.json")
         assert resolved["schema"] == "tcs-resolved/2"
         assert (graph_dir / env / "resolved" / f"{pose}.view_factors.csv").is_file()
         nodes = [n for n in resolved["nodes"] if n["origin"] == "payload"]
         surfaces = [s for s in resolved["surfaces"] if s["origin"] == "payload"]
-        assert len(nodes) == 16
-        assert len(surfaces) == 38
-        assert graph_conductors <= {c["id"] for c in resolved["conductors"]}
+        assert len(nodes) == 20
+        assert len(surfaces) == 68
+        in_pose = {c["id"] for c in graph_conductors if pose in c.get("poses", [pose])}
+        assert len(in_pose) == (26 if pose == "stowed" else 24)
+        assert in_pose <= {c["id"] for c in resolved["conductors"]}
+        assert stowed_only.isdisjoint(c["id"] for c in resolved["conductors"]) == (pose != "stowed")
         totals = resolved["totals"]
-        assert totals["mass_kg"] == pytest.approx(6.1, abs=1e-9)
-        assert totals["c_j_per_k"] == pytest.approx(4856.34, abs=0.01)
+        assert totals["mass_kg"] == pytest.approx(7.2681, abs=1e-4)
+        assert totals["c_j_per_k"] == pytest.approx(5939.83, abs=0.01)
         assert totals["power_w"]["imaging"] == pytest.approx(50.0, abs=1e-6)
         assert totals["area_m2"] == pytest.approx(sum(s["area_m2"] for s in surfaces), rel=1e-4)
         numerics = resolved["numerics"]

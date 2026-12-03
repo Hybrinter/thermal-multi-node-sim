@@ -1,12 +1,15 @@
-"""Tests of tcs.resolve.build on the installed example: view factors against an independent
-brute-force reference, back hits, the bookkeeping of rule E3, rule G8, frames of a free
-environment, determinism.
+"""Tests of tcs.resolve.build on the installed example: view factors against reference
+values, back hits, the bookkeeping of rule E3, rule G8, frames of a free environment,
+determinism.
 
-The reference numbers come from a separate ray tracer (400,000 rays, unclosed, exact
-directions for the sky regions). Here the example is traced with 40,000 rays and a map of
-1000 directions; the Monte Carlo standard error of a factor near 0.24 is then
-sqrt(0.24 x 0.76 / 40000) = 0.0021, so the acceptance tolerance of 0.01 is about 4.5
-standard errors; the map split adds a few 0.001.
+The reference numbers are the tool's own trace of the installed geometry with 400,000 rays,
+another seed (7) and a map of 6000 directions, taken on 2026-12-02 when the CAD geometry
+became the baseline. They are not independent of the kernel: the first baseline had
+numbers of a separate ray tracer, the kernel has not changed since, and that geometry is
+gone. One closed form stays independent (see test_reference_view_factors). Here the
+example is traced with 40,000 rays and a map of 1000 directions; the Monte Carlo standard
+error of a factor near 0.24 is then sqrt(0.24 x 0.76 / 40000) = 0.0021, so the acceptance
+tolerance of 0.01 is about 4.5 standard errors; the map split adds a few 0.001.
 """
 
 import dataclasses
@@ -36,21 +39,23 @@ from tests.geometry.serial import geometry_of
 ROOT = Path(__file__).resolve().parents[2]
 TOL = 0.01
 REFERENCE = {
-    "port_outer": {
-        "pc_plate": 0.2401, "facility_underside": 0.0625, "elc_wall_port": 0.3749,
-        "elc_deck_upper": 0.1941, "space": 0.1284, "station": 0.5690,
+    "port_outer_aft": {
+        "pc_plate": 0.0819, "facility_underside": 0.0953, "elc_wall_port": 0.3632,
+        "elc_deck_upper": 0.1945, "space": 0.1083, "station": 0.5577,
+        "plate_margin_port": 0.0626, "mh_out_xm": 0.0521,
     },
+    "port_outer_top": {"elc_wall_port": 0.375},
     "stbd_outer": {
-        "pc_plate": 0.2398, "facility_underside": 0.0071, "starboard_far": 0.2044,
-        "space": 0.5488,
+        "pc_plate": 0.0748, "facility_underside": 0.0061, "starboard_far": 0.2025,
+        "space": 0.5814, "plate_margin_stbd": 0.1351,
     },
     "backstop_outer": {
-        "space": 0.4891, "facility_underside": 0.2191, "elc_wall_port": 0.0980,
-        "elc_deck_upper": 0.0714, "starboard_far": 0.0592, "pc_plate": 0.0631,
+        "space": 0.5000, "facility_underside": 0.2115, "elc_wall_port": 0.0978,
+        "elc_deck_upper": 0.0791, "starboard_far": 0.0580, "pc_plate": 0.0071,
     },
     "plate_floor": {
-        "asm_back": 0.2785, "stbd_inner": 0.153, "port_inner": 0.151, "space": 0.1335,
-        "backstop_inner": 0.1185,
+        "stbd_inner": 0.1941, "backstop_inner": 0.1536, "lock_zm": 0.1525, "space": 0.0838,
+        "mh_inner": 0.0813,
     },
 }  # fmt: skip
 
@@ -107,9 +112,10 @@ def _built(env_name: str, pose: str, rays: int, dirs: int) -> BuildResult:
 def test_reference_view_factors() -> None:
     """On-facility, operating: what four faces see, against the reference values.
 
-    The outer-face rows are the full-accuracy trace of the Site 3 geometry. Closed forms
-    check them: the lower half of the 60 deg port cap is 0.375 of the port face view and
-    the starboard patch is 0.204 of the starboard face view.
+    The rows are the 400,000-ray trace of the Site 3 geometry. The row of port_outer_top
+    is a closed form: the lower half of the 60 deg port cap is 0.375 of the view of a port
+    face (the upper half belongs to elc_deck_upper, which is listed first), and the motor
+    housing below that face blocks only directions steeper than the cap.
     """
     data = json.loads(resolved_json(_built("on_facility", "operating", 40000, 1000).resolved))
     surfaces = {s["id"]: s for s in data["surfaces"]}
@@ -147,11 +153,11 @@ def test_reference_loads_shading_and_lives() -> None:
             strict=True,
         ):
             assert got <= clear * (1.0 + 1e-9) + 1e-12
-    port75 = next(r for r in loads if r.surface == "port_outer" and r.beta_deg == 75)
+    port75 = next(r for r in loads if r.surface == "port_outer_aft" and r.beta_deg == 75)
     assert port75.incident_clear.solar > 1.0
     assert port75.incident.solar == 0.0
     assert port75.absorbed["eol"] > port75.absorbed["bol"]
-    assert len(loads) == 2 * 40
+    assert len(loads) == 2 * 70
 
 
 def test_flux_params_solar_value() -> None:
@@ -181,9 +187,9 @@ def test_g8_rule() -> None:
 def test_totals_and_earth_view() -> None:
     """Payload area; the clear Earth view of a side face is 0.294; finishes are ids."""
     r = _built("on_facility", "operating", 40000, 1000).resolved
-    assert r.totals["area_m2"] == pytest.approx(0.0258475 + 0.230202, rel=1e-5)
+    assert r.totals["area_m2"] == pytest.approx(0.371445, rel=1e-5)
     assert "area_swept_m2" not in r.totals and "area_fixed_m2" not in r.totals
-    port = next(s for s in r.surfaces if s.id == "port_outer")
+    port = next(s for s in r.surfaces if s.id == "port_outer_aft")
     assert port.earth_view_clear == pytest.approx(0.2939, abs=5e-4)
     assert port.finish == "silver_teflon_10mil" and port.origin == "payload"
 

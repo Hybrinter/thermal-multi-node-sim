@@ -163,6 +163,8 @@ class ConductorDef:
         parts (tuple[ConductorPart, ...]): series parts; empty when switched.
         switch (SwitchDef | None): the switch; None for a fixed conductor.
         prov (Provenance): record-level note/src/tag (optional).
+        poses (tuple[str, ...] | None): the graph poses in which the conductor exists;
+            None (the key left out) is every pose. Graph files only.
     """
 
     id: str
@@ -171,6 +173,11 @@ class ConductorDef:
     parts: tuple[ConductorPart, ...]
     switch: SwitchDef | None
     prov: Provenance
+    poses: tuple[str, ...] | None = None
+
+    def in_pose(self, pose: str) -> bool:
+        """True when the conductor exists in a pose. Inputs: pose (str). Outputs: bool."""
+        return self.poses is None or pose in self.poses
 
 
 @dataclass(slots=True, frozen=True)

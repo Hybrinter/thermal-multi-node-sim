@@ -13,6 +13,8 @@ Non-obvious behaviour:
       (an internal part) cannot be compared and T4 already reports it.
     - Conductances are derived only when every part is usable, so a broken reference is
       reported once (S4), not again as a crash.
+    - ``poses`` of a conductor names graph poses (S4), is not empty and names no pose
+      twice (S5). The topology rules (T1, T3, T4) and S7 count a conductor of any pose.
 
 Satisfies: spec 5.14 rules S3-S7, T1, T2, T4, M1-M3, O3 for graph files.
 """
@@ -236,6 +238,22 @@ def _check_totals(out: Out, graph: Graph) -> None:
             )
 
 
+def _check_conductor_poses(out: Out, cond: ConductorDef, graph: Graph) -> None:
+    """S4 and S5 of ``poses`` of a conductor. Inputs: out; cond; graph. Outputs: None."""
+    if cond.poses is None:
+        return
+    path = f"conductors[{cond.id}].poses"
+    if not cond.poses:
+        out.add("S5", path, "poses is empty; name at least one pose or leave the key out.")
+    seen: set[str] = set()
+    for pose in cond.poses:
+        if pose in seen:
+            out.add("S5", path, f"pose '{pose}' is named twice; name each pose once.")
+        seen.add(pose)
+        if pose not in graph.poses:
+            out.add("S4", path, f"pose '{pose}' is not in 'poses'; correct the name.")
+
+
 def validate_graph(graph: Graph) -> list[Finding]:
     """Static rules on one graph (no environment, no study).
 
@@ -341,6 +359,7 @@ def validate_graph(graph: Graph) -> list[Finding]:
     for cond in graph.conductors:
         check_id(out, f"conductors[{cond.id}]", cond.id, "conductor id")
         space.append((cond.id, f"conductors[{cond.id}]"))
+        _check_conductor_poses(out, cond, graph)
     check_unique(out, space, "id")
     check_conductors(out, graph.conductors, node_ids, graph.materials)
     _check_totals(out, graph)

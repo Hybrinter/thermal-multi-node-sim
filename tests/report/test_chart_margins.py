@@ -30,7 +30,12 @@ from tests.report.chart_text import (
 )
 from tests.report.run_folder import CASES, ENVIRONMENT, GRAPH
 
-LABELS = ["SWIR lens", "Visible camera", "Jetson", "Transfer tray"]
+LABELS = [
+    "SWIR lens",
+    "Visible camera (JAI GOX-8901C-USB)",
+    "Jetson module (P3767)",
+    "Transfer tray",
+]
 OPERATING_TITLE = "operating | beta=75 | flux=high_combined"
 SURVIVAL_TITLE = "survival | beta=0 | flux=low_olr"
 
@@ -205,7 +210,7 @@ def _row(node: str, regime: Regime) -> MarginRow:
 def test_partial_limit_sets(synthetic_run_inputs: Path) -> None:
     """Motor stator (no hot survival) and a hot-operating-only kickplate, both regimes."""
     rows = [
-        _row(node, regime) for regime in Regime for node in ("motor_stator", "kick_port_jetson")
+        _row(node, regime) for regime in Regime for node in ("motor_stator", "kick_stbd_jetson")
     ]
     fig = margins_figure(load_run_view(synthetic_run_inputs, False), ENVIRONMENT, rows)
     assert fig is not None
@@ -216,10 +221,10 @@ def test_partial_limit_sets(synthetic_run_inputs: Path) -> None:
     stator = {gid: _applied(ln) for gid, ln in _limits(survival, "motor_stator").items()}
     assert stator == {"limit:cold:survival": True, "limit:cold:operating": False,
                       "limit:hot:operating": False}  # fmt: skip
-    assert {g: _applied(ln) for g, ln in _limits(operating, "kick_port_jetson").items()} == {
+    assert {g: _applied(ln) for g, ln in _limits(operating, "kick_stbd_jetson").items()} == {
         "limit:hot:operating": True
     }
-    assert {g: _applied(ln) for g, ln in _limits(survival, "kick_port_jetson").items()} == {
+    assert {g: _applied(ln) for g, ln in _limits(survival, "kick_stbd_jetson").items()} == {
         "limit:hot:operating": False
     }
 

@@ -387,7 +387,8 @@ class Assembler:
         nodes.append(Node(SPACE, 0.0, True, study.space_temp_k))
         conductors: list[Conductor] = []
         for c in graph.conductors:
-            conductors.append(self._conductor(c, graph))
+            if c.in_pose(point.pose):
+                conductors.append(self._conductor(c, graph))
         if env.mount is not None and graph.mount is not None:
             conductors.append(
                 Conductor("mount", graph.mount.node, env.mount.to, env.mount.g_w_per_k, None)

@@ -140,8 +140,8 @@ def test_baseline_edited_copy_reports_exactly_the_edits(edited_graph: Path) -> N
     assert found == {
         ("graph", "graph", "name", '"baseline"', '"edited"'),
         ("mass items", "vis_camera/camera", "mass_kg", "0.065", "0.08"),
-        ("conductor parts", "eps_plate/4 x M3", "g_w_per_k", "1.0", "1.5"),
-        ("surfaces", "vis_cam_xp", "z_m", "[0.057, 0.087]", "[0.06, 0.087]"),
+        ("conductor parts", "eps_kick/4 x M3", "g_w_per_k", "1.0", "1.5"),
+        ("surfaces", "shield_outer", "z_m", "[0.0457, 0.1411]", "[0.05, 0.1411]"),
     }
     assert all(i.kind is ChangeKind.CHANGED for g in groups.values() for i in g.items)
 

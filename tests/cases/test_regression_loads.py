@@ -1,6 +1,7 @@
-"""Regression of the assembled loads: the Assembler reproduces the per-sample and orbit-mean
-loads that the code before the coating axis was removed gave for silver_teflon_10mil on
-the installed baseline graph at three points (tests/data/regression_silver_teflon.json).
+"""Regression of the assembled loads: the Assembler reproduces the stored per-sample and
+orbit-mean loads of the installed baseline graph at three points
+(tests/data/regression_baseline.json, written by tests/data/make_regression.py with the
+code that reproduced the loads of commit 7cb12bc on the first baseline).
 
 The study's flux sets are replaced by one flux set with the side and the explicit solar,
 albedo and OLR of the stored point; the pose is traced with the stored reduced settings.
@@ -29,7 +30,7 @@ from tests.geometry.serial import geometry_of
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA: dict[str, Any] = json.loads(
-    (ROOT / "tests" / "data" / "regression_silver_teflon.json").read_text("utf-8")
+    (ROOT / "tests" / "data" / "regression_baseline.json").read_text("utf-8")
 )
 POINTS: list[dict[str, Any]] = DATA["points"]
 REL = 1e-12

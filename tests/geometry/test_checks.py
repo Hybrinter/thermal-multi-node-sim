@@ -63,10 +63,10 @@ def test_example_is_clean() -> None:
 def test_g1_unordered_span() -> None:
     """A span written high to low is G1."""
     g = copy.deepcopy(RAW_GRAPH)
-    _surface(g, "kick_port_rest", "port_outer")["x_m"] = [0.1, -0.1]
+    _surface(g, "kick_stbd_rest", "stbd_outer")["x_m"] = [0.1, -0.1]
     found = _static(g, RAW_ENV)
     assert _rules(found) == {"G1"} and len(found) == 1
-    assert found[0].severity is Severity.ERROR and "port_outer" in found[0].obj
+    assert found[0].severity is Severity.ERROR and "stbd_outer" in found[0].obj
 
 
 def test_g1_vector_not_unit() -> None:
@@ -79,10 +79,10 @@ def test_g1_vector_not_unit() -> None:
 def test_g2_hole_out_of_plane() -> None:
     """Moving the Jetson face off the plate plane breaks the hole: G2."""
     g = copy.deepcopy(RAW_GRAPH)
-    _surface(g, "jetson", "jetson_outer")["y_m"] = -0.08
+    _surface(g, "jetson_carrier", "jetson_outer")["y_m"] = 0.075
     found = _static(g, RAW_ENV)
     assert _rules(found) == {"G2"}
-    assert "port_outer" in found[0].obj and "operating, stowed" in found[0].message
+    assert "stbd_outer" in found[0].obj and "operating, stowed" in found[0].message
 
 
 def test_g2_only_in_the_pose_that_breaks_it() -> None:
@@ -98,37 +98,38 @@ def test_g2_only_in_the_pose_that_breaks_it() -> None:
 def test_g2_holes_overlap() -> None:
     """Two holes of one surface that overlap are G2 (the second faces the other way, no G3)."""
     g = copy.deepcopy(RAW_GRAPH)
-    jet = next(x for x in g["nodes"] if x["id"] == "jetson")
+    jet = next(x for x in g["nodes"] if x["id"] == "jetson_carrier")
     jet["surfaces"].append(
-        {"id": "jetson_back", "normal": "+y", "x_m": [0.0, 0.08], "y_m": -0.075,
+        {"id": "jetson_back", "normal": "-y", "x_m": [-0.05, 0.02], "y_m": 0.068625,
          "z_m": [0.05, 0.1], "finish": "pcb_conformal", "tag": "ASSUMED"}
     )  # fmt: skip
-    _surface(g, "kick_port_rest", "port_outer")["masked_by"] = ["jetson_outer", "jetson_back"]
+    holes = ["jetson_outer", "eps_outer", "jetson_back"]
+    _surface(g, "kick_stbd_rest", "stbd_outer")["masked_by"] = holes
     found = _static(g, RAW_ENV)
     assert _rules(found) == {"G2"}
     assert "overlap" in found[0].message
 
 
 def test_g3_coplanar_overlap() -> None:
-    """A second face in the plane of port_outer, facing the same way, not a hole: G3."""
+    """A second face in the plane of stbd_outer, facing the same way, not a hole: G3."""
     g = copy.deepcopy(RAW_GRAPH)
-    node = next(x for x in g["nodes"] if x["id"] == "kick_port_rest")
+    node = next(x for x in g["nodes"] if x["id"] == "kick_stbd_rest")
     node["surfaces"].append(
-        {"id": "port_patch", "normal": "-y", "x_m": [-0.09, -0.06], "y_m": -0.075,
+        {"id": "stbd_patch", "normal": "+y", "x_m": [0.06, 0.09], "y_m": 0.068625,
          "z_m": [0.01, 0.02], "finish": "silver_teflon_10mil", "tag": "ASSUMED"}
     )  # fmt: skip
     found = _static(g, RAW_ENV)
     assert _rules(found) == {"G3"} and len(found) == 1
-    assert "port_patch" in found[0].message or "port_patch" in found[0].obj
+    assert "stbd_patch" in found[0].message or "stbd_patch" in found[0].obj
 
 
 def test_g3_not_raised_for_a_shared_edge() -> None:
     """Two coplanar faces that only share an edge do not overlap."""
     g = copy.deepcopy(RAW_GRAPH)
-    node = next(x for x in g["nodes"] if x["id"] == "kick_port_rest")
+    node = next(x for x in g["nodes"] if x["id"] == "kick_stbd_rest")
     node["surfaces"].append(
-        {"id": "port_tab", "normal": "-y", "x_m": [0.1, 0.12], "y_m": -0.075,
-         "z_m": [0.0, 0.15], "finish": "silver_teflon_10mil", "tag": "ASSUMED"}
+        {"id": "stbd_tab", "normal": "+y", "x_m": [0.1143, 0.13], "y_m": 0.068625,
+         "z_m": [0.004762, 0.15], "finish": "silver_teflon_10mil", "tag": "ASSUMED"}
     )  # fmt: skip
     assert _static(g, RAW_ENV) == []
 
@@ -136,9 +137,9 @@ def test_g3_not_raised_for_a_shared_edge() -> None:
 def test_g4_far_coordinate_and_tiny_area() -> None:
     """A coordinate beyond 5 m and a sub-square-millimetre face are each G4 WARN."""
     g = copy.deepcopy(RAW_GRAPH)
-    _surface(g, "cover", "cover_outer")["x_m"] = 6.0
-    _surface(g, "cover", "cover_inner")["y_m"] = [-0.0005, 0.0005]
-    _surface(g, "cover", "cover_inner")["z_m"] = [0.05, 0.0505]
+    _surface(g, "shield", "shield_outer")["x_m"] = 6.0
+    _surface(g, "shield", "shield_inner")["y_m"] = [-0.0005, 0.0005]
+    _surface(g, "shield", "shield_inner")["z_m"] = [0.05, 0.0505]
     found = _static(g, RAW_ENV)
     assert _rules(found) == {"G4"} and len(found) == 2
     assert all(f.severity is Severity.WARN for f in found)
@@ -160,14 +161,14 @@ def _traced(placed: PlacedGeometry, rays: int, dirs: int, tol: float = 1.0) -> l
 
 
 def test_g5_missing_inner_face() -> None:
-    """Without port_inner, rays from the cavity hit the back of port_outer: G5."""
+    """Without stbd_inner, rays from the cavity hit the back of stbd_outer: G5."""
     g = copy.deepcopy(RAW_GRAPH)
-    node = next(x for x in g["nodes"] if x["id"] == "kick_port_rest")
-    node["surfaces"] = [s for s in node["surfaces"] if s["id"] != "port_inner"]
+    node = next(x for x in g["nodes"] if x["id"] == "kick_stbd_rest")
+    node["surfaces"] = [s for s in node["surfaces"] if s["id"] != "stbd_inner"]
     graph, env = _load(g, RAW_ENV)
     found = _traced(place(graph, env, "operating"), 3000, 100)
     assert _rules(found) == {"G5"}
-    assert any("port_outer" in f.message and "remove a contact face" in f.message for f in found)
+    assert any("stbd_outer" in f.message and "remove a contact face" in f.message for f in found)
 
 
 def _ps(surface: Surface, kind: SurfaceKind) -> PlacedSurface:

@@ -1,6 +1,7 @@
 """Regression of the repeating orbit (spec section 9): at the three stored points of
-tests/data/regression_silver_teflon.json the repeating orbit gives the temperatures of the
-code before the coating axis was removed to 1e-6 K, with the same number of orbits.
+tests/data/regression_baseline.json the repeating orbit gives the stored temperatures to
+1e-6 K, with the same number of orbits. tests/data/make_regression.py wrote the file with
+the solver that reproduced the results of commit 7cb12bc on the first baseline.
 
 The points are rebuilt as in tests/cases/test_regression_loads.py: one flux set with the
 explicit values of the stored point, the pose traced with the stored reduced settings.
@@ -30,7 +31,7 @@ from tests.geometry.serial import geometry_of
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA: dict[str, Any] = json.loads(
-    (ROOT / "tests" / "data" / "regression_silver_teflon.json").read_text("utf-8")
+    (ROOT / "tests" / "data" / "regression_baseline.json").read_text("utf-8")
 )
 POINTS: list[dict[str, Any]] = DATA["points"]
 TOL_K = 1e-6

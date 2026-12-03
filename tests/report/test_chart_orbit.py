@@ -34,8 +34,12 @@ from tests.report.run_folder import (
     summary_rows,
 )
 
-LABELS = ["SWIR lens", "Visible camera", "Jetson"]
-NODE_OF = {"SWIR lens": "swir_lens", "Visible camera": "vis_camera", "Jetson": "jetson"}
+LABELS = ["SWIR lens", "Visible camera (JAI GOX-8901C-USB)", "Jetson module (P3767)"]
+NODE_OF = {
+    "SWIR lens": "swir_lens",
+    "Visible camera (JAI GOX-8901C-USB)": "vis_camera",
+    "Jetson module (P3767)": "jetson",
+}
 
 
 def _figure(run_dir: Path, case: str, all_nodes: bool = False) -> Figure:
@@ -129,7 +133,9 @@ def test_both_sets_and_kind_labels(synthetic_run_inputs: Path) -> None:
     """The camera carries both sets in both regimes; labels sit right of the axes."""
     for case, regime in ((ORBIT_HOT, "operating"), (ORBIT_COLD, "survival")):
         fig = _figure(synthetic_run_inputs, case)
-        camera = next(ax for ax in fig.axes if ax.get_title("left") == "Visible camera")
+        camera = next(
+            ax for ax in fig.axes if ax.get_title("left") == "Visible camera (JAI GOX-8901C-USB)"
+        )
         limits = _limits(camera)
         assert {g: v for g, (v, _) in limits.items()} == pytest.approx({
             "limit:cold:survival": -25.0, "limit:cold:operating": -5.0,
@@ -180,10 +186,10 @@ def test_survival_case_limits(synthetic_run_inputs: Path) -> None:
     """The off orbit: survival limits apply, the guideline; Jetson's limits are not applied."""
     fig = _figure(synthetic_run_inputs, ORBIT_COLD)
     by_title = {ax.get_title("left"): ax for ax in fig.axes}
-    camera = _limits(by_title["Visible camera"])
+    camera = _limits(by_title["Visible camera (JAI GOX-8901C-USB)"])
     assert camera["limit:cold:survival"] == (pytest.approx(-25.0), True)
     assert camera["limit:hot:survival"] == (pytest.approx(60.0), True)
-    jetson = _limits(by_title["Jetson"])
+    jetson = _limits(by_title["Jetson module (P3767)"])
     assert set(jetson) == {"limit:cold:operating", "limit:hot:operating"}
     assert not any(on for _, on in jetson.values())
     for ax in fig.axes:

@@ -68,8 +68,9 @@ of 3 numbers.
 
 In `baseline.json` the finish `silver_teflon_10mil` (Silver Teflon tape 10 mil:
 absorptance 0.08 at `bol` and 0.10 at `eol`, emittance 0.81, `min_temp_c` -40) covers
-28 surfaces, the faces of the inner cavity included. The lens fronts, the camera bodies,
-the Jetson board and the motor housing name finishes of their own.
+54 of the 68 surfaces, the faces of the inner cavity included. The lens fronts, the
+camera bodies, the three boards (Jetson carrier, EPS, stage controller), the copper end
+fitting and the face of the stage rotor name finishes of their own.
 
 A cylinder is the curved surface only. A barrel (`"side": "out"`) without end caps
 shows its inside through the open ends, and the trace reports back hits (rule G5).
@@ -86,6 +87,11 @@ Close the ends with disc surfaces. Holes in a cylinder are not supported.
 - Switch: `g_on_w_per_k`, `g_off_w_per_k`, `on_above_c`, `off_below_c`,
   `sense` (`colder_end`, `a` or `b`), `q_max_w` (a number, `null` or left out for no
   limit), `starts_on` (`true` or `false`), tag. All other switch keys are required.
+- `poses` (optional): a list of pose ids. The conductor then exists only in those
+  poses, for a contact that a pose makes or breaks (in `baseline.json` the lens barrels
+  rest in the launch lock only when stowed). Left out, the conductor exists in every
+  pose. The resolved file of a pose and the solved network hold only the conductors of
+  that pose. The topology rules (T1, T3, T4) and S7 count a conductor of any pose.
 
 ## Rules for an agent that edits a graph
 

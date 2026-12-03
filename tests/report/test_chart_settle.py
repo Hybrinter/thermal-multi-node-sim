@@ -22,7 +22,11 @@ from tests.report.chart_text import (
 )
 from tests.report.run_folder import CASES, GRAPH, POWER_LOSS, SETTLE, build_run, peak_rows
 
-NODE_OF = {"SWIR lens": "swir_lens", "Visible camera": "vis_camera", "Jetson": "jetson"}
+NODE_OF = {
+    "SWIR lens": "swir_lens",
+    "Visible camera (JAI GOX-8901C-USB)": "vis_camera",
+    "Jetson module (P3767)": "jetson",
+}
 
 
 def _figure(run_dir: Path, case: str) -> Figure:

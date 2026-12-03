@@ -186,7 +186,8 @@ def read_conductor(sink: Sink, raw: Json, path: str) -> ConductorDef:
     switch = None if switch_fields is None else read_switch(switch_fields)
     if (switch is None) == (len(parts) == 0):
         f.bad("parts", "a non-empty list, or left out when the conductor has a 'switch'")
-    conductor = ConductorDef(cid, a, b, parts, switch, f.prov())
+    poses = f.texts("poses") if f.has("poses") else None
+    conductor = ConductorDef(cid, a, b, parts, switch, f.prov(), poses)
     f.done()
     return conductor
 

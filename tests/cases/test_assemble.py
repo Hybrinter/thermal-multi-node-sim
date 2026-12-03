@@ -34,6 +34,22 @@ def test_chain_network_and_loads(chain_setup: EnvSetup, chain_points: dict[str, 
     assert prob.outputs == (0, 1)
 
 
+def test_conductor_of_another_pose_is_left_out(
+    chain_setup: EnvSetup, chain_points: dict[str, Point]
+) -> None:
+    """A conductor with poses is in the network of those poses only."""
+    graph = chain_setup.graph
+    point = chain_points["st_0"]
+    assert point.pose == "p"
+    for poses, names in ((("p",), ["ab", "mount"]), (("other",), ["mount"])):
+        conductors = tuple(dataclasses.replace(c, poses=poses) for c in graph.conductors)
+        setup = dataclasses.replace(
+            chain_setup, graph=dataclasses.replace(graph, conductors=conductors)
+        )
+        net = Assembler(setup, ViewStore()).network(point)
+        assert [c.name for c in net.conductors] == names
+
+
 def test_boundary_temperature_follows_the_side(
     chain_setup: EnvSetup, chain_points: dict[str, Point]
 ) -> None:

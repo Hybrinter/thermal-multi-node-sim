@@ -320,7 +320,7 @@ def test_full_page_with_inputs(tmp_path: Path) -> None:
     nodes = graph["nodes"]
     assert isinstance(nodes, dict)
     jetson = nodes["jetson"]
-    assert isinstance(jetson, dict) and jetson["view_xy"] == [0, 3] and jetson["mass"]
+    assert isinstance(jetson, dict) and jetson["view_xy"] == [12, 3] and jetson["mass"]
     parts = graph["conductors"]["backstop_port"]["parts"]  # type: ignore[call-overload,index]
     assert len(parts) == 3 and parts[0]["tag"] == "ASSUMED" and parts[0]["count"] == 2
     envs = meta["environments"]

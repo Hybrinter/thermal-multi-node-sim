@@ -253,9 +253,9 @@ def test_baseline_edited_copy_resolved(edited_graph: Path, configs: Configs) -> 
         _resolve(ROOT / "graphs" / "baseline.json", configs), _resolve(edited_graph, configs)
     )
     found = _items(groups)
-    assert found["nodes"] == {"vis_camera": ["mass_kg", "c_j_per_k", "area_m2"]}
-    assert found["conductors"] == {"eps_plate": ["g_w_per_k"]}
-    assert "area_m2" in found["surfaces"]["vis_cam_xp"]
+    assert found["nodes"] == {"vis_camera": ["mass_kg", "c_j_per_k"], "shield": ["area_m2"]}
+    assert found["conductors"] == {"eps_kick": ["g_w_per_k"]}
+    assert "area_m2" in found["surfaces"]["shield_outer"]
     assert "totals" not in found and "sky" not in found
     assert all(i.kind is ChangeKind.CHANGED for g in groups for i in g.items)
     assert time.perf_counter() - start < 30.0

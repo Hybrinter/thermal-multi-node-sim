@@ -39,7 +39,7 @@ def test_installed_file_loads() -> None:
     case_file = loaded.value
     assert case_file is not None
     assert case_file.name == "baseline" and case_file.source == BASELINE
-    assert 15 <= len(case_file.cases) <= 19
+    assert 15 <= len(case_file.cases) <= 22
     by_id = {c.id: c for c in case_file.cases}
     hot = by_id["of_hot_bound"]
     assert hot.kind is CaseKind.BOUND_HOT and hot.attitude is Attitude.XVV_POS

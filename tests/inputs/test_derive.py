@@ -30,8 +30,8 @@ def _graph() -> Graph:
 def test_totals() -> None:
     """Total mass, heat capacity and power per mode."""
     totals = graph_totals(_graph())
-    assert totals.mass_kg == pytest.approx(6.1, abs=1e-9)
-    assert totals.c_j_per_k == pytest.approx(4856.34, abs=0.005)
+    assert totals.mass_kg == pytest.approx(7.2681003, abs=5e-8)
+    assert totals.c_j_per_k == pytest.approx(5939.83, abs=0.005)
     assert totals.power_w["imaging"] == pytest.approx(50.0)
     assert totals.power_w["idle"] == pytest.approx(11.1111111)
     assert totals.power_w["heater"] == pytest.approx(27.7777778)
@@ -40,10 +40,11 @@ def test_totals() -> None:
 def test_node_from_size() -> None:
     """A size_m plate weighs density x volume."""
     graph = _graph()
-    kick = [n for n in graph.nodes if n.id == "kick_stbd"][0]
-    assert node_mass_kg(kick, graph.materials) == pytest.approx(0.2 * 0.15 * 0.0125 * 2700 + 0.1475)
-    expected_c = 1.0125 * 896.0 + 0.0725 * 385.0 + 0.075 * 600.0
-    assert node_heat_capacity_j_per_k(kick, graph.materials) == pytest.approx(expected_c)
+    backstop = [n for n in graph.nodes if n.id == "backstop"][0]
+    plate_kg = 0.1226 * 0.1905 * 0.015875 * 2700
+    assert node_mass_kg(backstop, graph.materials) == pytest.approx(plate_kg + 0.145 + 0.075)
+    expected_c = plate_kg * 896.0 + 0.145 * 385.0 + 0.075 * 600.0
+    assert node_heat_capacity_j_per_k(backstop, graph.materials) == pytest.approx(expected_c)
 
 
 def test_conductances() -> None:
@@ -51,14 +52,13 @@ def test_conductances() -> None:
     graph = _graph()
     conds = {c.id: c for c in graph.conductors}
     assert conductor_g_w_per_k(conds["backstop_port"], graph.materials) == pytest.approx(
-        0.739483, abs=5e-7
+        0.678722, abs=5e-7
     )
     assert conductor_g_w_per_k(conds["port_plate"], graph.materials) == pytest.approx(
-        0.987192, abs=5e-7
+        0.618258, abs=5e-7
     )
-    assert parts_g_w_per_k(conds["backstop_port"], graph.materials) == pytest.approx(
-        (1.2, 5.01, 3.13125)
-    )
+    bars = (167.0 * 0.015875 * 0.1905 / 0.0613, 167.0 * 0.00635 * 0.1905 / 0.104775)
+    assert parts_g_w_per_k(conds["backstop_port"], graph.materials) == pytest.approx((1.2, *bars))
 
 
 def test_areas() -> None:

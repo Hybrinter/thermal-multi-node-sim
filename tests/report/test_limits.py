@@ -88,8 +88,8 @@ def test_all_limits_and_has_limit(limits: dict[str, Limits | None]) -> None:
     """Every limit a node has, in fixed order."""
     kinds = [v.kind for v in all_limits(limits["vis_camera"])]
     assert kinds == list(LimitKind)
-    assert [v.kind for v in all_limits(limits["kick_port_jetson"])] == [LimitKind.HOT_OPERATING]
-    assert has_limit(limits["kick_port_jetson"])
+    assert [v.kind for v in all_limits(limits["kick_stbd_jetson"])] == [LimitKind.HOT_OPERATING]
+    assert has_limit(limits["kick_stbd_jetson"])
 
 
 def test_applied_kinds_agree_with_applicable_limits(limits: dict[str, Limits | None]) -> None:

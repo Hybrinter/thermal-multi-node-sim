@@ -74,7 +74,8 @@ TOP_ORDER: dict[str, tuple[str, ...]] = {
 
 HEAD: tuple[str, ...] = (
     "id", "node", "to", "what", "label", "title", "color", "kind", "set", "shape", "group",
-    "a", "b", "environment", "pose", "attitude", "orientation", "mode", "on_mode", "off_mode",
+    "a", "b", "poses",
+    "environment", "pose", "attitude", "orientation", "mode", "on_mode", "off_mode",
     "beta_search_deg", "beta_deg", "flux", "schedule", "duty", "life", "like", "start", "end",
     "uniform_c", "state_file", "default_c", "end_of", "duration_h", "duration_orbits",
     "until_settled", "reference", "max_orbits", "history", "heatflow", "x", "z", "view_xy",

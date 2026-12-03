@@ -39,9 +39,9 @@ def long_label_run(tmp_path: Path) -> Path:
     build_run(run_dir, inputs=True)
     graph = input_dir(run_dir) / "graph.json"
     text = graph.read_text(encoding="utf-8")
-    assert text.count('"label": "Visible camera"') == 1
-    graph.write_text(text.replace('"label": "Visible camera"', f'"label": "{LONG_LABEL}"'),
-                     encoding="utf-8")  # fmt: skip
+    old = '"label": "Visible camera (JAI GOX-8901C-USB)"'
+    assert text.count(old) == 1
+    graph.write_text(text.replace(old, f'"label": "{LONG_LABEL}"'), encoding="utf-8")
     return run_dir
 
 

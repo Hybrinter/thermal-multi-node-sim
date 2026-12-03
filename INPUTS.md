@@ -258,9 +258,10 @@ Owner decisions (GIVEN 2026-12-01):
 - Kickplates face port and starboard.
 - Port kickplate: carries the Jetson (right side in the CAD images).
 - Starboard kickplate: carries the motor in a cut-out (left side in the CAD images).
-  SUPERSEDED (GIVEN 2026-12-02) for the gimbal3 graphs: the Jetson is on the starboard
-  kickplate and the motor on the port kickplate (section 13.1). `graphs/baseline.json`
-  keeps the layout of this section.
+  SUPERSEDED (GIVEN 2026-12-02): the Jetson is on the starboard kickplate and the motor
+  on the port kickplate (section 13.1). Since 2026-12-02 `graphs/baseline.json` is the
+  CAD geometry of section 13; the graph with the layout of this section was removed
+  (section 13.6).
 - The owner believes ISS structure blocks the starboard view of deep space. Only port,
   ram, and wake (stern) see deep space in a meaningful way on-facility.
   SUPERSEDED (GIVEN 2026-12-01): the geometry is mirrored to ELC-3 Site 3 until the polar
@@ -1311,6 +1312,7 @@ text is kept and marked SUPERSEDED. No section was renumbered or renamed, so eve
 | 8A.1 | Table A: candidates of the trade; life chosen per run | Decisions block added; table A marked as reference, only the 10 mil row used (finish `silver_teflon_10mil`, `min_temp_c` -40 C); AZ-93, AZW/LA-II and 5 mil NOT USED by the tool | Owner decision | GIVEN 2026-12-01 |
 | 12 | Rows that named `study.json` `coatings` and the flux sets `hot`, `cold`; `cases` of the environment files | Rows 1, 2.1, 2.2, 6, 8.1/8A.2, 8.2/8A.4, 8.3/8A.1 point to the finishes of the graph, the six flux sets with `side`, `solar_constant_w_per_m2`, `mission_window`, and `cases/baseline.json`; a line on `configs/` | Tool files changed | `design/thermal_sim_redesign_spec.md` 4.1 to 4.4 |
 | title, paths | Title "Thermal Coating Study"; folder `thermal_coating_study/` | Title "Thermal Multi-Node Simulation"; folder `thermal_multi_node_sim/` | Owner decision | GIVEN 2026-12-02 |
+| 3.1, 12, 13 | `graphs/baseline.json`: the graph of the first study; the CAD geometry in four `gimbal3_*` files | `graphs/baseline.json` and `cases/baseline.json` hold the CAD geometry and its cases; the first graph is removed; section 13.6 added | Owner decision | GIVEN 2026-12-02 |
 
 ## 12. Where the values of this file are held in the tool files (added 2026-12-01)
 
@@ -1344,7 +1346,7 @@ holds a value of that section. Paths are relative to `thermal_multi_node_sim/`.
 | 8A.5 | none | no heat pipe in the example; a conductor `switch` holds one |
 | 9 | all files | values tagged ASSUMED or OPEN; the validation report lists them (rule P1) |
 | 10, 11, 11A, 11B, 11C | none | index and change logs |
-| 13 | `graphs/gimbal3_operating.json`, `graphs/gimbal3_stowed.json`; `cases/gimbal3_operating.json`, `cases/gimbal3_stowed.json` | graph: `frame`, `surfaces`, `mass`, `power`, `conductors`, `mount.footprint`, `totals`; cases: the baseline cases split by pose, plus `of_imaging_hot_neg` |
+| 13 | `graphs/baseline.json`; `cases/baseline.json` (since 2026-12-02, section 13.6; before that the four `gimbal3_*` files) | graph: `frame`, `surfaces`, `mass`, `power`, `conductors` (`poses` on the two launch-lock contacts), `mount.footprint`, `totals`; cases: the cases of the first baseline plus `of_imaging_hot_neg` |
 
 The numerical settings of the tool (until 2026-12-02 `numerics` of `study.json`) are in
 `configs/*.json`. No section of this file holds them. The mission window and the solar
@@ -1355,10 +1357,11 @@ constant come from `design/thermal_sim_redesign_spec.md` section 4.2.
 Source: the SolidWorks assembly `gimbal.3.SLDASM` and the vendor STEP files of the folder
 `PACT 11.19` (owner, 2026-12-02), read through the SolidWorks API and Open CASCADE. The
 assembly is an approximation: several parts are not mated (13.5). The files are not in
-this folder. Tool files: `graphs/gimbal3_operating.json`, `graphs/gimbal3_stowed.json`,
-`cases/gimbal3_operating.json`, `cases/gimbal3_stowed.json`. They run in the environment
-`on_facility`. `graphs/baseline.json` and `environments/on_facility.json`
-keep the layout of sections 3 and 4 and were not changed.
+this folder. Tool files: `graphs/baseline.json` and `cases/baseline.json` (section 13.6;
+when this section was written they were `graphs/gimbal3_operating.json`,
+`graphs/gimbal3_stowed.json`, `cases/gimbal3_operating.json` and
+`cases/gimbal3_stowed.json`, and "the gimbal3 graphs" below means that geometry).
+`environments/on_facility.json` keeps the site of sections 3 and 4 and was not changed.
 
 ### 13.1 Layout correction (GIVEN 2026-12-02)
 
@@ -1465,3 +1468,21 @@ keep the layout of sections 3 and 4 and were not changed.
   axis (13.2); this offset is not modelled. Tried on 2026-12-02 with the offset toward
   starboard (which end it points to is not known): peaks 0.6 to 1.0 K lower in
   `of_imaging_hot_neg`, 0.7 to 0.9 K lower in `of_idle_cold`.
+
+### 13.6 The CAD geometry is the baseline (GIVEN 2026-12-02)
+
+- Owner decision: the gimbal3 graphs are the baseline, and the graph of the first study
+  (16 nodes, 38 surfaces, 6.1 kg, Jetson on the port kickplate) is removed with its
+  results. Reason: results start clean on a model that mostly matches the actual design.
+- One graph file, `graphs/baseline.json`, and one case file, `cases/baseline.json`
+  (20 cases: those of the first baseline plus `of_imaging_hot_neg`). The two gimbal3
+  graphs differed only in the two contacts of the lens barrels in the launch lock
+  (`lock_vis`, `lock_swir`). A conductor may now name the poses it exists in (key
+  `poses`, `graphs/README.md`); these two name `stowed`.
+- Counts of the baseline: 20 payload nodes, 68 surfaces, 26 conductors (24 in the pose
+  `operating`), 7.27 kg. Silver Teflon 10 mil covers 54 of the 68 surfaces. The
+  "28 surfaces" of sections 1 and 8A.1 is the count of the first baseline.
+- The values of sections 3.2, 3.3, 4 and 5.1A that described the first graph (plate
+  sizes, 6.1 kg, the strap of the Jetson) are superseded by section 13 where they differ.
+- Numbers measured on the first baseline and not measured again: the kernel comparison
+  and the run times of `README.md`, and the scoping scripts of `research/`.

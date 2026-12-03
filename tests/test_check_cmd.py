@@ -242,7 +242,8 @@ def test_check_stops_before_the_trace_on_an_error(
 ) -> None:  # fmt: skip
     """A G1 error writes the pages, traces nothing and exits 1."""
     raw = GRAPH.read_text("utf-8")
-    bad = raw.replace('"x_m": [-0.1, 0.1], "y_m": -0.075', '"x_m": [0.1, -0.1], "y_m": -0.075', 1)
+    span = '"x_m": [-0.09525, 0.1143], "y_m": 0.068625'
+    bad = raw.replace(span, '"x_m": [0.1143, -0.09525], "y_m": 0.068625', 1)
     assert bad != raw
     graph = tmp_path / "baseline.json"
     graph.write_text(bad, encoding="utf-8")

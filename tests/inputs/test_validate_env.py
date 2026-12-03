@@ -47,6 +47,15 @@ def test_s4_temp_with_one_side(
     assert "'low'" in found[0].message
 
 
+def test_s2_conductor_poses(example: dict[str, Any], new_findings: Mutate, get_item: Item) -> None:
+    """A conductor of an environment file takes no poses: S2."""
+    get_item(example["envs"]["worksite"]["conductors"], "tray_attach")["poses"] = ["stowed"]
+    found = new_findings(example)
+    assert [(f.rule, f.severity, f.obj) for f in found] == [
+        ("S2", Severity.ERROR, "worksite.json:conductors[tray_attach].poses")
+    ]
+
+
 def test_s5_empty_poses(example: dict[str, Any], new_findings: Mutate) -> None:
     """An empty poses list is S5."""
     example["envs"]["transfer"]["poses"] = []

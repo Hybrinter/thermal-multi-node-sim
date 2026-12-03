@@ -135,12 +135,14 @@ def _conductor(cond: ConductorDef, materials: dict[str, Material]) -> ResolvedCo
     )
 
 
-def conductor_records(graph: Graph, env: Environment) -> list[ResolvedConductor]:
-    """Graph conductors, the mount, environment conductors.
+def conductor_records(graph: Graph, env: Environment, pose: str) -> list[ResolvedConductor]:
+    """Graph conductors of a pose, the mount, environment conductors.
 
-    Inputs: graph; env. Outputs: list[ResolvedConductor].
+    Inputs: graph; env; pose (str): a graph conductor with ``poses`` is left out when it
+        does not name this pose.
+    Outputs: list[ResolvedConductor].
     """
-    out = [_conductor(c, graph.materials) for c in graph.conductors]
+    out = [_conductor(c, graph.materials) for c in graph.conductors if c.in_pose(pose)]
     if env.mount is not None and graph.mount is not None:
         out.append(
             ResolvedConductor(

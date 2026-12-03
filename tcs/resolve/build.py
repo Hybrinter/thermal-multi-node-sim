@@ -314,7 +314,7 @@ def build_resolved(
         },
         totals=totals_record(graph, placed),
         nodes=tuple(node_records(graph, env, placed)),
-        conductors=tuple(conductor_records(graph, env)),
+        conductors=tuple(conductor_records(graph, env, placed.pose)),
         surfaces=tuple(_surfaces(placed, geo, ex, env, view)),
         sky=tuple(SkyShare(r.id, r.node, float(shares[k])) for k, r in enumerate(env.sky)),
         radiation=_radiation(ex, finishes, table),

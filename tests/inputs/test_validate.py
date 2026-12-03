@@ -20,7 +20,7 @@ def test_examples_clean() -> None:
     assert bad == []
     assert [f.rule for f in report.findings[:2]] == ["O1", "P1"]
     assert not any(f.rule in ("O2", "O4") for f in report.findings)
-    assert len(report.finishes) == 38
+    assert len(report.finishes) == 68
 
 
 def test_has_error() -> None:
