@@ -11,6 +11,14 @@ Usage (from the repository root):
     python thermal.py fmt design/v3_drafts/a1_plates/v3_a1.json
 The script prints the per-joint table (branch sums) that the hand-over quotes.
 
+Step one of the v3 chain: `build_graph()` returns the graph as a dict (it reads graphs/v2.json
+only, writes and prints nothing); the transforms of assemblies 2 to 5 take that dict and
+replace only their own nodes and conductors. Frozen from this version on: the zone ids
+(plate_y{1..5}x{1..3}, kport_*, kstbd_*, bstop_*) and their boundaries, the joint ids and the
+order of their bolts, the ids of the re-attached conductors (housing_plate_aft, housing_plate_fwd,
+housing_plate_j, housing_plate_e, lock_plate, shield_plate, strap_camera) and the fastener and
+material ids.
+
 All numbers that are not v2 values are computed here, so the arithmetic in the notes of the
 graph file is the arithmetic that ran. Lengths in metres unless a name ends in _mm.
 """
@@ -67,10 +75,20 @@ A_INSERT_N8 = math.pi * 0.0047 * N8_ENGAGE
 
 # gap radiation, plate bottom to deck
 E_BOTTOM = 0.14  # chemical conversion coat on the plate bottom (ASSUMED finish)
-E_DECK = 0.79  # environments/on_facility_v2.json finishes.pc_plate
+E_DECK = 0.81  # environments/on_spirit_n1.json finishes.clear_anodize (the carrier deck)
 T_REF = 293.0
-E_EFF = 1.0 / (1.0 / E_BOTTOM + 1.0 / E_DECK - 1.0)
+
+
+def e_gap(e_bottom: float, e_deck: float) -> float:
+    """Effective emittance of two parallel plates."""
+    return 1.0 / (1.0 / e_bottom + 1.0 / e_deck - 1.0)
+
+
+E_EFF = e_gap(E_BOTTOM, E_DECK)
 H_RAD = E_EFF * 4 * SIGMA * T_REF**3
+
+# deck holes: body y = site y + 60.34 mm (environments/on_spirit_n1.json placement)
+DECK_ROWS = [-0.1143, -0.0381, 0.0381, 0.1143, 0.1905]  # body y of the rows under the plate
 
 SILVER = "silver_teflon_10mil"
 SRC_CAD = "INPUTS 13.2"
@@ -650,9 +668,9 @@ def build_joints():
                  "(washer 9.525 / 4.5 mm)")
     bulk_note = f"k A / t: 0.56 W/m/K x {A_G10 * 1e6:.1f} mm2 / 1.6 mm"
     src4 = "research/pc_mount_and_deck.md 4"
-    deck = [(-0.1016, -0.11114), (0.0, -0.11114), (0.1016, -0.11114), (-0.1016, -0.03494),
-            (-0.1016, 0.04126), (-0.1016, 0.11746), (0.1016, 0.11746), (-0.1016, 0.19366),
-            (0.1016, 0.19366)]
+    y1, y2, y3, y4, y5 = DECK_ROWS
+    deck = [(-0.1016, y1), (0.0, y1), (0.1016, y1), (-0.1016, y2), (-0.1016, y3),
+            (-0.1016, y4), (0.1016, y4), (-0.1016, y5), (0.1016, y5)]  # order frozen
     joints.append({
         "id": "plate_deck", "fastener": "n8x5_8_a286", "tag": "ASSUMED",
         "src": "INPUTS 2.4, 13.4; research/pc_mount_and_deck.md 4",
@@ -666,17 +684,28 @@ def build_joints():
                 "drawn; the plate bottom stays at z = 0). Hole grid DERIVED from the vendor "
                 "STEP and the owner's statement of 2026-12-03 (connection tubes at the "
                 "starboard end, s = -1): site x 0, +/-50.8, +/-101.6 mm, site y +206.36, "
-                "+130.16, +53.96, -22.24, -98.44, -174.64, -208.29 mm; body y = site y + 63.5 "
-                "mm, so the rows under the plate are body y -111.14, -34.94, +41.26, +117.46, "
-                "+193.66 mm. Which holes are used is ASSUMED: 9 of the 25 under the plate, on "
+                "+130.16, +53.96, -22.24, -98.44, -174.64, -208.29 mm. The graph is designed "
+                "for the placement of environments/on_spirit_n1.json: body y = site y + 60.34 "
+                "mm, the only offset that puts the 20 base-plate holes of the owner's CAD (body "
+                "y +/-38.1, +/-114.3 mm) on the deck rows; the rows under the 381 mm plate are "
+                "body y -114.3, -38.1, +38.1, +114.3, +190.5 mm. On environments/"
+                "on_facility_v2.json (placement 63.5 mm) the bolts sit 3.16 mm off the real "
+                "holes, which changes nothing thermally: a mount leg has no position in the "
+                "environment. Which holes are used is ASSUMED: 9 of the 25 under the plate, on "
                 "the two edge columns x +/-101.6 next to the walls that stiffen the plate: the "
-                "port margin row (x -101.6, 0, +101.6), the rear margin behind the backstop "
-                "(-101.6 at y -34.94 and +41.26), and four in the housing floor (+/-101.6 at "
-                "+117.46 and +193.66). Not used: the holes under the motor housing, the stage "
-                "and the imaging head (no tool access), and (+101.6, -34.94), (+101.6, +41.26), "
-                "which fall on the hole tabs of the launch lock. The four housing-floor bolts "
-                "need access inside the housing (open question). Head and thread legs make the "
-                "bolt path, the contact is the washer between plate and deck",
+                "port margin row at y -114.3 (x -101.6, 0, +101.6; 12.7 mm = 3 d from the port "
+                "edge, the washer 27 mm outboard of the foot rail of the port kickplate), the rear margin "
+                "behind the backstop (x -101.6 at y -38.1 and +38.1; 12.7 mm from the aft edge, "
+                "6.35 mm from the outer face of the backstop, so the 9.525 mm washer clears it "
+                "by 1.6 mm; 18.2 and 15.4 mm from the nearest foot bolt of the backstop), and "
+                "four in the housing floor (x +/-101.6 at y +114.3 and +190.5; 12.7 mm inside "
+                "the end walls of the housing, under the roof at z 80.6 and 52.9 mm). Not "
+                "used: the holes under the motor housing, the stage and the imaging head (no "
+                "tool access), and (+101.6, -38.1), (+101.6, +38.1), which fall on the hole "
+                "tabs of the launch lock (CAD tabs at (101.56, -40.6) and (101.56, +38.2) after "
+                "the v2 half turn). The four housing-floor bolts need access inside the "
+                "housing (open question). Head and thread legs make the bolt path, the contact "
+                "is the washer between plate and deck",
         "head": [
             gpart("contact, plate top to the G10 shoulder washer", g_face, "ASSUMED", face_note,
                   src4),
@@ -735,17 +764,28 @@ def gap_legs():
                     f"{4 * SIGMA * T_REF**3:.3f} W/m2/K x {area * 1e6:.0f} mm2 (the zone; the "
                     f"15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/{E_BOTTOM} "
                     f"+ 1/{E_DECK} - 1): plate bottom chemical conversion coat e {E_BOTTOM} "
-                    f"(ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized "
-                    f"0.84 gives 5.1 times), deck clear anodize e {E_DECK} (pc_plate; the tray "
-                    f"at 0.84 changes e_eff by 1 percent). T = {T_REF:g} K; a conductor is "
+                    f"(ASSUMED finish; bare polished 0.04 gives "
+                    f"{e_gap(0.04, E_DECK) / E_EFF:.2f} of this value, anodized 0.84 gives "
+                    f"{e_gap(0.84, E_DECK) / E_EFF:.1f} times), deck clear anodize e {E_DECK} "
+                    f"(environments/on_spirit_n1.json clear_anodize; the 0.79 deck of "
+                    f"on_facility_v2 changes e_eff by "
+                    f"{abs(e_gap(E_BOTTOM, 0.79) / E_EFF - 1) * 100:.1f} percent, the tray at "
+                    f"0.84 by {abs(e_gap(E_BOTTOM, 0.84) / E_EFF - 1) * 100:.1f} percent). "
+                    f"T = {T_REF:g} K; a conductor is "
                     "linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer "
                     "areas not subtracted (0.7 percent)",
                     "research/pc_mount_and_deck.md 4")]})
     return out
 
 
-# ---------------------------------------------------------------------------------- main
-def main() -> None:
+# ---------------------------------------------------------------------------------- build
+def build_graph() -> dict:
+    """The v3_a1 graph as a new dict: graphs/v2.json with assembly 1 replaced.
+
+    Step one of the v3 chain. Reads graphs/v2.json and nothing else, writes nothing and prints
+    nothing; every call returns a fresh dict that the caller may change. The dict holds the
+    values this script computed, before `thermal.py fmt` (same content as v3_a1.json).
+    """
     graph = json.loads((ROOT / "graphs" / "v2.json").read_text(encoding="utf-8"))
     removed = {"plate", "kick_port", "kick_stbd_jetson", "kick_stbd_rest", "backstop"}
 
@@ -890,13 +930,20 @@ def main() -> None:
         "mount.node: the path to the carrier is plate_deck plus 15 gap-radiation mount legs. "
         "The conductors of the other assemblies are re-attached to zones and otherwise as v2. "
         "Parent description: " + graph["description"])
+    return graph
 
+
+# ---------------------------------------------------------------------------------- main
+def main() -> None:
+    graph = build_graph()
     out = HERE / "v3_a1.json"
     out.write_text(json.dumps(graph, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {out}")
-    print(f"mass {total:.4f} kg; bolts {bolt_mass:.4f} kg; "
-          f"lump per part {lump_part:.5f} kg")
-    report(joints)
+    bolt_mass = sum(graph["fasteners"][j["fastener"]]["mass_kg"] * len(j["bolts"])
+                    for j in graph["joints"])
+    print(f"mass {graph['totals']['mass_kg']:.3f} kg; bolts {bolt_mass:.4f} kg; "
+          f"lump per part {(0.30 - bolt_mass) / 4:.5f} kg")
+    report(graph["joints"])
 
 
 def report(joints) -> None:
