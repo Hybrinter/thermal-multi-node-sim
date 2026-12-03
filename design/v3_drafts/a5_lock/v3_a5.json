@@ -1,0 +1,1176 @@
+{
+  "schema": "tcs-graph/1",
+  "name": "v3_a5",
+  "description": "DRAFT, v3 assembly 5 (launch lock and lens blocking plate) on the assembly-1 graph, built by design/v3_drafts/a5_lock/build_a5.py. The lock is the block (launch_lock) and its forward flange (a5_lock_flange); the blocking plate (shield) is the CAD part standing with its foot on that flange, z 7.8 to 103.8 mm. Three M3 screws into helical inserts of the mounting plate, bare joints: a5_lock_tab (rear tab) and a5_shield_foot (two screws through foot and flange). The contacts of the lens barrels in the saddles (lock_vis, lock_swir, pose stowed only) are resolved as barrel on a 4 mm foam liner. Everything else is assembly 1. Parent description: DRAFT, v3 assembly 1 of 5 (mounting plate, port kickplate, starboard kickplate, backstop, mount on the pallet-carrier deck), built on graphs/v2.json by design/v3_drafts/a1_plates/build_v3_a1.py. The four parts are separate bolted parts (owner) and are split into coarse zones: mounting plate 5 rows along y by 3 columns along x (plate_y1x1 to plate_y5x3; rows from port, columns from aft), port kickplate 5 zones around its cut-out (kport_x1z1, x1z2, x2z2, x3z2, x3z1), starboard kickplate 3 x 2 (kstbd_x1z1 to kstbd_x3z2), backstop 3 x 2 (bstop_y1z1 to bstop_y3z2). Zones of one part are tied by in-plane conductors (k t w / L). Every bolt is a node: joints plate_kport_aft, plate_kport_fwd, plate_kstbd, plate_bstop, kport_bstop, kstbd_bstop (M4 A2-70 into locking helical inserts, bare faying faces) and plate_deck (9 of the #8-32 deck holes, A286, G10 washers, threaded into the mount). The graph has no mount.node: the path to the carrier is plate_deck plus 15 gap-radiation mount legs. The conductors of the other assemblies are re-attached to zones and otherwise as v2. Parent description: v2 of the Jetson isolation variant (owner 2026-12-03). The Jetson module with its carrier board and the EPS board hang from the underside of a closed aluminium housing on the starboard margin of the mounting plate. The roof of the housing is the radiator: 228.6 x 195.2 x 4 mm, tilted 20 deg away from the kickplates (outward normal (0, sin 20, cos 20)), AZ-93 white outside. Four walls run down from the roof edges to the mounting plate, which is the floor: inboard wall 91.8 mm high, 2 mm clear of the starboard kickplate, with a low-emittance polished bare aluminium outer face; outboard wall 25 mm high and the two end walls AZ-93 outside. The die pads (8 W/K) into the roof, the EPS pads (8 W/K, by analogy) into the roof, the carrier hangs on metal standoffs from the roof. The housing is a conductively isolated island: its only conductive path is 8 G10-isolated bolted joints where the walls meet the mounting plate. The roof is three nodes: the patch under the Jetson pad (jetson_radiator, the cooled surface), the -x half with its walls (housing_jetson) and the +x half with its walls (housing_eps). The EPS no longer sits on the starboard kickplate. The mounting plate is widened on +y to 381 mm (y -0.127 to +0.254), the length of the TAMU-SPIRIT PC payload volume. Everything else as graphs/jetson_isolated.json.",
+  "frame": "Body frame, metres. +x = stowed lens direction (ram on-facility), +y = outward normal of the starboard kickplate (the Jetson and EPS housing stands on the plate margin outboard of it; the motor is on the port kickplate, -y), +z = open aperture side (nadir on-facility). z = 0 is the face the payload stands on. x = 0 and y = 0 are the centre lines of the 0.2286 x 0.254 m base plate of the baseline; in this variant the plate runs from y = -0.127 to +0.254, so y = 0 is not its centre line (the centre of the 381 mm plate is at y = +0.0635). From the CAD frame of gimbal.3.SLDASM, in mm: x = X - 672.156, y = 1281.733 - Z, z = Y - 635.384. Surfaces are written in the operating pose.",
+  "totals": {"mass_kg": 8.4108, "power_w": {"imaging": 50.0, "cameras_on": 22.2222222}, "tag": "DERIVED", "src": "INPUTS 13.2, 5.2", "note": "mass is the sum of the CAD and data sheet masses below (INPUTS 3.2 gave 6.1 kg; the PC allows 10 kg): jetson_isolated less its 0.1655 kg radiator plate, plus the plate widened to 381 mm and the v2 housing; power GIVEN. v3 assembly 1: 8.408 kg = v2 8.383 kg + 0.025 kg for the foot rail of the port kickplate; the 28 bolts of the joints (0.0613 kg) are taken out of the 0.30 kg lump of fasteners and harness. v3 assembly 5: + 0.0028 kg for the three M3 screws of the launch lock and the blocking plate (v2 had no fastener mass on these parts, and the fastener lump of assembly 1 sits on its zones, which are not edited); lock 0.23 kg and blocking plate 0.061 kg as v2"},
+  "materials": {
+    "al6061": {"cp_j_per_kg_k": 896.0, "k_w_per_m_k": 167.0, "rho_kg_per_m3": 2700.0, "tag": "VERIFIED", "src": "INPUTS 8.4 (density ASSUMED)"},
+    "copper": {"cp_j_per_kg_k": 385.0, "tag": "VERIFIED", "src": "INPUTS 8.4"},
+    "electronics": {"cp_j_per_kg_k": 800.0, "tag": "ASSUMED", "note": "cameras, Jetson, EPS"},
+    "lens": {"cp_j_per_kg_k": 700.0, "tag": "ASSUMED", "note": "glass plus aluminum barrel"},
+    "motor": {"cp_j_per_kg_k": 500.0, "tag": "ASSUMED", "note": "steel, copper, magnets"},
+    "fasteners": {"cp_j_per_kg_k": 600.0, "tag": "ASSUMED", "note": "steel fasteners and harness"},
+    "a2_70": {"cp_j_per_kg_k": 500.0, "k_w_per_m_k": 14.4, "rho_kg_per_m3": 8000.0, "tag": "ASSUMED", "src": "INPUTS 8.4", "note": "18-8 (A2-70) stainless screws of the free joints (owner: metric, 18-8 or 316); k 14.4 W/m/K is the VERIFIED 304 value of INPUTS 8.4; cp and density ASSUMED"},
+    "a286": {"cp_j_per_kg_k": 460.0, "k_w_per_m_k": 13.0, "rho_kg_per_m3": 7940.0, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "A286 screws of the deck interface (Aegis); k 13 W/m/K at 20 C VERIFIED in the research note; cp and density ASSUMED"},
+    "a5_liner_foam": {"cp_j_per_kg_k": 1500.0, "k_w_per_m_k": 0.06, "tag": "ASSUMED", "note": "liner of the launch-lock saddles. The CAD body is named FoamPadding; the material is not specified (INPUTS 13.3). Taken as a microcellular urethane or silicone foam: 0.05 to 0.09 W/m/K in air (vendor ranges, ASSUMED, not researched); bracket 0.03 (open cells without gas in vacuum) / 0.06 / 0.25 W/m/K (a solid elastomer, the v2 premise). cp ASSUMED; the liner has no mass item. Outgassing and atomic-oxygen suitability of a foam outside the station are not checked"}
+  },
+  "finishes": {
+    "silver_teflon_10mil": {"absorptance": {"bol": 0.08, "eol": 0.1}, "emittance": 0.81, "min_temp_c": -40.0, "tag": "DERIVED", "src": "INPUTS 8A.1; research/coating_values_check.md", "note": "eol is the specification limit, conservative for the hot case (0.09 expected at 6 months, upper 0.11). Emittance is hemispherical, from 0.85 to 0.88 normal. Limitations: about 90 percent specular (treated as diffuse here), over the 10 percent specular limit as written, so it needs agreement from NASA through Aegis; a flammability analysis (0.31 mm with adhesive); adhesive: 3M service rating -40 C, Sheldahl continuous -60 C, untested for this use below -45 C, so a cold-soak coupon test"},
+    "lens_glass_vis": {"absorptance": 0.9, "emittance": 0.84, "tag": "DERIVED", "src": "research/uncoated_surface_optics.md", "note": "effective values for an opaque lens front: sunlight that passes the glass is absorbed inside the black lens and camera (range 0.80 to 0.95); glass emittance 0.90 normal, 0.84 hemispherical"},
+    "lens_glass_swir": {"absorptance": 0.85, "emittance": 0.84, "tag": "DERIVED", "src": "research/uncoated_surface_optics.md", "note": "as the visible lens; SWIR coating and glasses (range 0.75 to 0.95)"},
+    "camera_body_vis": {"absorptance": 0.65, "emittance": 0.81, "tag": "ASSUMED", "src": "research/uncoated_surface_optics.md", "note": "JAI housing: green top and sides, black front, rear and base; anodize or paint not published (range 0.45 to 0.90 / 0.76 to 0.86)"},
+    "camera_body_swir": {"absorptance": 0.85, "emittance": 0.83, "tag": "ASSUMED", "src": "research/uncoated_surface_optics.md", "note": "Attollo Phoenix: black housing plates, board edges showing (range 0.65 to 0.94 / 0.75 to 0.87)"},
+    "pcb_conformal": {"absorptance": 0.8, "emittance": 0.85, "tag": "ASSUMED", "src": "research/uncoated_surface_optics.md", "note": "faces of the Jetson carrier, the EPS and the stage controller: populated board, mask colour and conformal coat not known (range 0.55 to 0.95 / 0.70 to 0.90)"},
+    "black_anodize": {"absorptance": 0.7, "emittance": 0.86, "tag": "ASSUMED", "src": "research/coatings_and_passive_options.md", "note": "native lens-barrel finish with the silver Teflon tape removed (owner 2026-12-02, Jetson isolation variant); black anodize on 6061, range 0.70 to 0.90 (research/coatings_and_passive_options.md and its review)"},
+    "bare_copper": {"absorptance": 0.3, "emittance": 0.03, "tag": "VERIFIED", "src": "INPUTS 8A.1", "note": "copper end fitting on the camera head: its outer face is not taped"},
+    "stainless_bare": {"absorptance": 0.4, "emittance": 0.1, "tag": "ASSUMED", "note": "rotor face of the rotation stage (stainless AISI 304/316 by the stage data sheet); values of machined stainless steel, not researched (range 0.3 to 0.5 / 0.05 to 0.2)"},
+    "az93": {"absorptance": {"bol": 0.15, "eol": 0.16}, "emittance": 0.87, "tag": "DERIVED", "src": "INPUTS 8A.1 (table A, AZ-93 row); research/coating_values_check.md", "note": "AZ-93 white paint at >= 5 mil (owner 2026-12-03: the Jetson radiator is AZ-93, not silver Teflon, not clear anodize; GIVEN choice). a: vendor 0.15 +/- 0.02 and MISSE flight change 0 to +0.01 on ISS (VERIFIED [AZ], [TP13] Table 12). eH: DERIVED from eN 0.91 (VERIFIED) x ASSUMED ratio eH/eN 0.955. Sensitivity (not model values): EOL upper a 0.18, eH 0.85 to 0.89. Nonspecular. Application: bare aluminium abraded, no primer; Alodine must be removed under it (research/coating_values_check.md). Also used on the housing interior faces (high emittance; solar values do not act there)"},
+    "polished_al": {"absorptance": {"bol": 0.16, "eol": 0.18}, "emittance": 0.04, "tag": "ASSUMED", "src": "research/coatings_and_passive_options.md (finish table: polished 6061 / buffed Al, Kauder polished 0.14/0.03, buffed 0.16/0.03)", "note": "low-emittance bare aluminium, polished or buffed 6061, no coating: v2 housing, the inboard wall outer face (faces the taped kickplate across 2 mm) and the mounting-plate patch that is the housing floor (tape stripped); decision 2026-12-03, not an owner value. a BOL 0.16 and e from the buffed value of the research note; a EOL 0.18 and e 0.04 are its EOL nominal (ASSUMED, contamination raises both); range a 0.14 to 0.25, e 0.03 to 0.06. Chosen over chromate conversion (Alodine, a 0.42 / e 0.08 in the same table) because a first check of this graph with Alodine put 7.4 W of sunlight reflected off the taped kickplate into the inboard wall at beta -75; with Alodine the leak by radiation would be about twice as large"}
+  },
+  "poses": {
+    "operating": {"note": "as written: lens fronts face +z"},
+    "stowed": {"group": "imaging", "axis": "y", "pivot_m": [0.030275, 0.0, 0.095262], "angle_deg": 90.0, "note": "every surface of the nodes in group imaging turns about the stage axis; the lens axes are parallel to the base plate, the lens fronts face +x behind the blocking plate and the barrels lie over the launch lock"}
+  },
+  "power": [
+    {"node": "vis_camera", "w": {"imaging": 5.0, "imaging_20w": 5.0, "imaging_15w": 5.0, "cameras_on": 5.0}, "tag": "GIVEN", "src": "INPUTS 5.2"},
+    {"node": "swir_camera", "w": {"imaging": 5.0, "imaging_20w": 5.0, "imaging_15w": 5.0, "cameras_on": 5.0}, "tag": "GIVEN", "src": "INPUTS 5.2"},
+    {"node": "motor_stator", "w": {"imaging": 5.0, "imaging_20w": 5.0, "imaging_15w": 5.0}, "tag": "GIVEN", "src": "INPUTS 13.3", "note": "half of the 10 W motor budget (0 W while holding); throttled imaging keeps the motor running"},
+    {"node": "motor_controller", "w": {"imaging": 5.0, "imaging_20w": 5.0, "imaging_15w": 5.0}, "tag": "GIVEN", "src": "INPUTS 13.3", "note": "half of the 10 W motor budget"},
+    {"node": "jetson", "w": {"imaging": 25.0, "cameras_on": 10.0, "heat_idle": 10.0, "idle": 5.0, "heater": 25.0}, "tag": "GIVEN", "src": "owner 2026-12-03; INPUTS 5.2, 2.2", "note": "25 W full imaging (design value), 10 W heat-idle (idling while producing heat: heat_idle, and cameras_on keeps 10 W), 5 W idle; heater runs the Jetson at 25 W"},
+    {"node": "jetson", "w": {"imaging_20w": 20.0, "imaging_15w": 15.0}, "tag": "ASSUMED", "src": "owner 2026-12-03", "note": "throttled imaging: the owner expects the Jetson to image below its 25 W design draw; 20 W and 15 W are ASSUMED steps of the clock governor (the module also has 15 W and 7 W power modes, INPUTS 5.2), cameras and motor stay on"},
+    {"node": "eps", "w": {"imaging": 5.0, "imaging_20w": 4.4444444, "imaging_15w": 3.8888889, "cameras_on": 2.2222222, "heat_idle": 1.1111111, "idle": 0.5555556, "heater": 2.7777778}, "tag": "DERIVED", "src": "INPUTS 5.2", "note": "10 percent of the EPS input: 1/9 of the power delivered to the other sources in the same mode"}
+  ],
+  "controls": {
+    "latch": {"default": {"sunlit": "imaging", "eclipse": "idle"}, "tag": "ASSUMED", "src": "owner 2026-12-03; INPUTS 2.2, 5.3", "note": "staged Jetson scheme (owner 2026-12-03): a ladder of latches on the Jetson die, imaging (25 W) > imaging_20w > imaging_15w > idle (5 W) > off, every threshold relative to the die limit hot_operating_c 90 C, most severe stage first so the release steps back up through the stages still latched; cold side: eclipse idle 5 W > heat_idle 10 W > heater 25 W on the Jetson, cameras_on for cold optics. The node jetson is taken as the junction (lumped module on the pad; no junction-to-case value published). Thresholds ASSUMED",
+     "rules": [
+       {"id": "jet_limit", "mode": "off", "sense": ["jetson"], "limit": "hot_operating_c", "trip_offset_k": 0.0, "reset_offset_k": -15.0},
+       {"id": "vis_hot", "mode": "idle", "sense": ["vis_camera"], "limit": "hot_operating_c", "trip_offset_k": -2.0, "reset_offset_k": -5.0},
+       {"id": "cold", "mode": "cameras_on", "sense": ["vis_lens_front", "vis_lens_barrel", "swir_lens", "vis_camera", "swir_camera"], "limit": "cold_survival_c", "trip_offset_k": 2.0, "reset_offset_k": 5.0, "when": "eclipse"},
+       {"id": "jet_hot", "mode": "idle", "sense": ["jetson"], "limit": "hot_operating_c", "trip_offset_k": -3.0, "reset_offset_k": -10.0},
+       {"id": "jet_warm2", "mode": "imaging_15w", "sense": ["jetson"], "limit": "hot_operating_c", "trip_offset_k": -5.0, "reset_offset_k": -11.0, "when": "sunlit"},
+       {"id": "jet_warm1", "mode": "imaging_20w", "sense": ["jetson"], "limit": "hot_operating_c", "trip_offset_k": -7.0, "reset_offset_k": -13.0, "when": "sunlit"},
+       {"id": "jet_cold2", "mode": "heater", "sense": ["jetson"], "limit": "cold_operating_c", "trip_offset_k": 3.0, "reset_offset_k": 10.0, "when": "eclipse"},
+       {"id": "jet_cold1", "mode": "heat_idle", "sense": ["jetson"], "limit": "cold_operating_c", "trip_offset_k": 10.0, "reset_offset_k": 18.0, "when": "eclipse"}
+     ]}
+  },
+  "mount": {
+    "footprint": {"id": "mount_footprint", "x_m": [-0.1143, 0.1143], "y_m": [-0.127, 0.254], "z_m": 0.0, "tag": "DERIVED", "src": "INPUTS 13.2, 3.2", "note": "the 228.6 x 381.0 mm base plate, widened on +y to 381 mm for the v2 housing (ASSUMED: the 0.381 m length of the TAMU-SPIRIT PC payload volume, INPUTS 3.2, laid along y; the x extent 228.6 mm is unchanged and already exceeds the 203.2 mm volume width, as in the baseline); an environment cuts it out of its deck or tray. v3 assembly 1: mount.node is removed; the path to the carrier is the joint plate_deck and the 15 gap-radiation legs plate_y*x*_gap. The footprint (unchanged) is the hole in the deck or tray"}
+  },
+  "nodes": [
+    {"id": "vis_lens_front", "label": "Visible lens, front element", "group": "imaging", "view_xy": [5, 0],
+     "mass": [
+       {"what": "front element, 30/182 of the 0.260 kg lens", "material": "lens", "mass_kg": 0.0428571, "tag": "ASSUMED", "src": "INPUTS 5.1; research/conduction_network.md"}
+     ],
+     "limits": {"cold_survival_c": -20.0, "hot_survival_c": 70.0, "max_rate_c_per_min": 2.0, "tag": "GIVEN", "src": "INPUTS 5.3 (manufacturer survival range and ramp rate; no operating range published)"},
+     "surfaces": [
+       {"id": "vis_front", "shape": "disc", "center_m": [0.032075, -0.021567, 0.175362], "normal": "+z", "radius_m": 0.0215, "finish": "lens_glass_vis", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "front of the Edmund 15-521 lens (diameter 50 hood, glass 39); drawn at the radius of the barrel cylinder"}
+     ]},
+    {"id": "vis_lens_barrel", "label": "Visible lens, barrel", "group": "imaging", "view_xy": [5, 1],
+     "mass": [
+       {"what": "barrel and rear elements, 152/182 of the 0.260 kg lens", "material": "lens", "mass_kg": 0.2171429, "tag": "ASSUMED", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -20.0, "hot_survival_c": 70.0, "max_rate_c_per_min": 2.0, "tag": "GIVEN", "src": "INPUTS 5.3 (manufacturer survival range and ramp rate; no operating range published)"},
+     "surfaces": [
+       {"id": "vis_barrel", "shape": "cylinder", "center_m": [0.032075, -0.021567, 0.135812], "axis": "+z", "radius_m": 0.0215, "side": "out", "finish": "black_anodize", "length_m": 0.0791, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "one cylinder for the stepped barrel (diameters 37.9, 42 and 50; length 81.8); radius is the area mean. Finish black_anodize: tape removed (owner 2026-12-02, Jetson isolation variant)"},
+       {"id": "vis_rear", "shape": "disc", "center_m": [0.032075, -0.021567, 0.096262], "normal": "-z", "radius_m": 0.0215, "finish": "black_anodize", "tag": "DERIVED", "src": "INPUTS 13.5", "note": "closes the cylinder 1 mm in front of the head box; the real lens threads into the camera. Finish black_anodize: tape removed (owner 2026-12-02, Jetson isolation variant)"}
+     ]},
+    {"id": "swir_lens", "label": "SWIR lens", "group": "imaging", "view_xy": [7, 1],
+     "mass": [
+       {"what": "lens", "material": "lens", "mass_kg": 0.109, "tag": "GIVEN", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -20.0, "hot_survival_c": 60.0, "max_rate_c_per_min": 2.0, "tag": "VERIFIED", "src": "INPUTS 5.3 (storage -20 to +60 C; ramp rate GIVEN; no operating range published)"},
+     "surfaces": [
+       {"id": "swir_front", "shape": "disc", "center_m": [0.032175, 0.018633, 0.145462], "normal": "+z", "radius_m": 0.0175, "finish": "lens_glass_swir", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "front of the Edmund 23-224 lens; drawn at the radius of the barrel cylinder"},
+       {"id": "swir_barrel", "shape": "cylinder", "center_m": [0.032175, 0.018633, 0.120862], "axis": "+z", "radius_m": 0.0175, "side": "out", "finish": "black_anodize", "length_m": 0.0492, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "one cylinder for the barrel (diameters 35.8 and 32.5; length 53.7). Finish black_anodize: tape removed (owner 2026-12-02, Jetson isolation variant)"},
+       {"id": "swir_rear", "shape": "disc", "center_m": [0.032175, 0.018633, 0.096262], "normal": "-z", "radius_m": 0.0175, "finish": "black_anodize", "tag": "DERIVED", "src": "INPUTS 13.5", "note": "closes the cylinder 1 mm in front of the head box. Finish black_anodize: tape removed (owner 2026-12-02, Jetson isolation variant)"}
+     ]},
+    {"id": "vis_camera", "label": "Visible camera (JAI GOX-8901C-USB)", "group": "imaging", "view_xy": [5, 2],
+     "mass": [
+       {"what": "camera", "material": "electronics", "mass_kg": 0.065, "tag": "GIVEN", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -25.0, "cold_operating_c": -5.0, "hot_operating_c": 45.0, "hot_survival_c": 60.0, "tag": "VERIFIED", "src": "INPUTS 5.3 (operating -5 to +45 C, storage -25 to +60 C, ambient)"},
+     "surfaces": [
+       {"id": "vis_cam_rear", "normal": "-z", "x_m": [0.017475, 0.046475], "y_m": [-0.036067, -0.007067], "z_m": 0.055262, "finish": "camera_body_vis", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "29 x 29 rear face; the other faces are inside the fixture bay"}
+     ]},
+    {"id": "swir_camera", "label": "SWIR camera (Attollo Phoenix HD5)", "group": "imaging", "view_xy": [7, 2],
+     "mass": [
+       {"what": "camera", "material": "electronics", "mass_kg": 0.035, "tag": "GIVEN", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -50.0, "cold_operating_c": -40.0, "hot_operating_c": 71.0, "hot_survival_c": 85.0, "tag": "VERIFIED", "src": "INPUTS 5.3 (operating -40 to +71 C, storage -50 to +85 C)"},
+     "surfaces": [
+       {"id": "swir_cam_rear", "normal": "-z", "x_m": [0.01955, 0.0448], "y_m": [0.006008, 0.031258], "z_m": 0.055262, "finish": "camera_body_swir", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "25.25 x 25.25 rear face of the core; the other faces are inside the fixture bay"}
+     ]},
+    {"id": "camera_mount", "label": "Camera fixture and stage rotor", "group": "imaging", "view_xy": [6, 3],
+     "mass": [
+       {"what": "imaging mounting fixture", "material": "al6061", "mass_kg": 0.1819, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD mass, 6061-T6 assigned"},
+       {"what": "stage rotor, 30 percent of the 0.489 kg stage", "material": "motor", "mass_kg": 0.1467, "tag": "ASSUMED"},
+       {"what": "19 screws of the head", "material": "fasteners", "mass_kg": 0.01, "tag": "ASSUMED"}
+     ],
+     "surfaces": [
+       {"id": "mount_floor", "normal": "+x", "x_m": 0.052575, "y_m": [-0.044088, 0.041462], "z_m": [0.055262, 0.095262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "floor plate of the fixture (faces the base plate when stowed)"},
+       {"id": "mount_end_stbd", "normal": "+y", "x_m": [0.009175, 0.052575], "y_m": 0.041462, "z_m": [0.055262, 0.095262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mount_end_port", "normal": "-y", "x_m": [0.009175, 0.052575], "y_m": -0.044088, "z_m": [0.055262, 0.095262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "flange side; faces the rotor"},
+       {"id": "mount_rear", "normal": "-z", "x_m": [0.009175, 0.052575], "y_m": [-0.044088, 0.041462], "z_m": 0.055262, "masked_by": ["vis_cam_rear", "swir_cam_rear"], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rear of the camera bays"},
+       {"id": "mount_front", "normal": "+z", "x_m": [0.009175, 0.052575], "y_m": [-0.044088, 0.041462], "z_m": 0.095262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "front of the camera bays; the lens rear discs stand 1 mm in front of it"},
+       {"id": "rotor_face", "shape": "disc", "center_m": [0.030275, -0.047263, 0.095262], "normal": "+y", "radius_m": 0.0325, "finish": "stainless_bare", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rotor of the XRT-U-60 stage, diameter 65, flush in the inner face of the motor housing; turns about its own axis"}
+     ]},
+    {"id": "end_fitting", "label": "Copper end fitting on the cameras", "group": "imaging", "view_xy": [6, 4],
+     "mass": [
+       {"what": "end fitting, 18.8 cm3 of copper", "material": "copper", "mass_kg": 0.168, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD volume times 8960 kg/m3; INPUTS 5.1 gave 0.100 kg"}
+     ],
+     "surfaces": [
+       {"id": "end_fitting_top", "normal": "-x", "x_m": 0.009175, "y_m": [-0.044088, 0.041462], "z_m": [0.055262, 0.095262], "finish": "bare_copper", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "plate 79.2 x 40 x 6.4 on the cameras, drawn 85.5 long to close the head box (faces away from the base plate when stowed)"}
+     ]},
+    {"id": "motor_stator", "label": "Rotation stage stator (Xeryon XRT-U-60)", "group": "structure", "view_xy": [2, 3],
+     "mass": [
+       {"what": "stator, 70 percent of the 0.489 kg motor", "material": "motor", "mass_kg": 0.3423, "tag": "ASSUMED", "src": "INPUTS 5.1"}
+     ],
+     "limits": {"cold_survival_c": -30.0, "cold_operating_c": -20.0, "hot_operating_c": 70.0, "tag": "GIVEN", "src": "INPUTS 5.3 (no datasheet; survival hot not available)"},
+     "surfaces": []},
+    {"id": "motor_housing", "label": "Motor housing and lid", "group": "structure", "view_xy": [1, 4],
+     "mass": [
+       {"what": "motor housing 95 x 135 x 42", "material": "al6061", "mass_kg": 0.7562, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD mass at 2700 kg/m3"},
+       {"what": "lid 87.1 x 82.3 x 3.5", "material": "al6061", "mass_kg": 0.0648, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ],
+     "surfaces": [
+       {"id": "mh_outer", "normal": "-y", "x_m": [-0.017225, 0.077775], "y_m": -0.089263, "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "outer face with the lid, flush"},
+       {"id": "mh_out_xm", "normal": "-x", "x_m": -0.017225, "y_m": [-0.089263, -0.0762], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_out_xp", "normal": "+x", "x_m": 0.077775, "y_m": [-0.089263, -0.0762], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_out_top", "normal": "+z", "x_m": [-0.017225, 0.077775], "y_m": [-0.089263, -0.0762], "z_m": 0.139762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_inner", "normal": "+y", "x_m": [-0.017225, 0.077775], "y_m": -0.047263, "z_m": [0.004762, 0.139762], "masked_by": ["rotor_face"], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_in_xm", "normal": "-x", "x_m": -0.017225, "y_m": [-0.06985, -0.047263], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_in_xp", "normal": "+x", "x_m": 0.077775, "y_m": [-0.06985, -0.047263], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mh_in_top", "normal": "+z", "x_m": [-0.017225, 0.077775], "y_m": [-0.06985, -0.047263], "z_m": 0.139762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "motor_controller", "label": "Stage controller board (Xeryon XD-C)", "group": "electronics", "view_xy": [0, 3],
+     "mass": [
+       {"what": "two-board stack with three heat sinks", "material": "electronics", "mass_kg": 0.04, "tag": "ASSUMED", "note": "not published"}
+     ],
+     "limits": {"cold_operating_c": -30.0, "hot_operating_c": 70.0, "tag": "ASSUMED", "src": "INPUTS 13.4", "note": "operating range of the XD-C data sheet; that the board is an XD-C is inferred from the file name"},
+     "surfaces": [
+       {"id": "mc_xm", "normal": "-x", "x_m": 0.0053, "y_m": [-0.117763, -0.090263], "z_m": [0.043, 0.093], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mc_xp", "normal": "+x", "x_m": 0.0553, "y_m": [-0.117763, -0.090263], "z_m": [0.043, 0.093], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mc_ym", "normal": "-y", "x_m": [0.0053, 0.0553], "y_m": -0.117763, "z_m": [0.043, 0.093], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "50 x 50 x 27.5 stack on the lid; position ASSUMED centred on the lid (the CAD part has one mate)"},
+       {"id": "mc_yp", "normal": "+y", "x_m": [0.0053, 0.0553], "y_m": -0.090263, "z_m": [0.043, 0.093], "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "faces the lid across a 1 mm gap (INPUTS 13.5)"},
+       {"id": "mc_zm", "normal": "-z", "x_m": [0.0053, 0.0553], "y_m": [-0.117763, -0.090263], "z_m": 0.043, "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "mc_zp", "normal": "+z", "x_m": [0.0053, 0.0553], "y_m": [-0.117763, -0.090263], "z_m": 0.093, "finish": "pcb_conformal", "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "plate_y1x1", "label": "Mounting plate zone y1 x1: port margin, foot of the port kickplate, motor housing; aft (backstop side)", "group": "structure", "view_xy": [4, 13], "at_m": [-0.0762, -0.0871315, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 79.737 x 4.762", "material": "al6061", "mass_kg": 0.078121, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "76.2 x 79.737 x 4.762 mm x 2700 kg/m3 (mass_kg, not size_m: no single surface of the zone has the zone outline)"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y1x1_floor_aft", "normal": "+z", "x_m": [-0.079375, -0.0381], "y_m": [-0.06985, -0.047263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_floor_aft"},
+       {"id": "plate_y1x1_margin_port", "normal": "+z", "x_m": [-0.1143, -0.0381], "y_m": [-0.127, -0.089263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_margin_port; margin under the stage controller"},
+       {"id": "plate_y1x1_strip_port", "normal": "+z", "x_m": [-0.1143, -0.0381], "y_m": [-0.089263, -0.0762], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_strip_port_aft; the 12.7 x 6.35 mm foot rail of the port kickplate stands on this strip and is not drawn"},
+       {"id": "plate_y1x1_margin_rear", "normal": "+z", "x_m": [-0.1143, -0.09525], "y_m": [-0.0762, -0.047263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_margin_rear"},
+       {"id": "plate_y1x1_rim_xm", "normal": "-x", "x_m": -0.1143, "y_m": [-0.127, -0.047263], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xm"},
+       {"id": "plate_y1x1_rim_ym", "normal": "-y", "x_m": [-0.1143, -0.0381], "y_m": -0.127, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_ym"}
+     ]},
+    {"id": "plate_y1x2", "label": "Mounting plate zone y1 x2: port margin, foot of the port kickplate, motor housing; middle", "group": "structure", "view_xy": [4, 12], "at_m": [0.0, -0.0871315, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 79.737 x 4.762", "material": "al6061", "mass_kg": 0.078121, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "76.2 x 79.737 x 4.762 mm x 2700 kg/m3 (mass_kg, not size_m: no single surface of the zone has the zone outline)"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y1x2_floor_aft", "normal": "+z", "x_m": [-0.0381, -0.017225], "y_m": [-0.06985, -0.047263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_floor_aft"},
+       {"id": "plate_y1x2_margin_port", "normal": "+z", "x_m": [-0.0381, 0.0381], "y_m": [-0.127, -0.089263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_margin_port; margin under the stage controller"},
+       {"id": "plate_y1x2_strip_port", "normal": "+z", "x_m": [-0.0381, -0.017225], "y_m": [-0.089263, -0.0762], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_strip_port_aft; the 12.7 x 6.35 mm foot rail of the port kickplate stands on this strip and is not drawn"},
+       {"id": "plate_y1x2_rim_ym", "normal": "-y", "x_m": [-0.0381, 0.0381], "y_m": -0.127, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_ym"}
+     ]},
+    {"id": "plate_y1x3", "label": "Mounting plate zone y1 x3: port margin, foot of the port kickplate, motor housing; forward (ram side)", "group": "structure", "view_xy": [4, 11], "at_m": [0.0762, -0.0871315, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 79.737 x 4.762", "material": "al6061", "mass_kg": 0.078121, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "76.2 x 79.737 x 4.762 mm x 2700 kg/m3 (mass_kg, not size_m: no single surface of the zone has the zone outline)"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y1x3_floor_fwd", "normal": "+z", "x_m": [0.077775, 0.1143], "y_m": [-0.06985, -0.047263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_floor_fwd"},
+       {"id": "plate_y1x3_margin_port", "normal": "+z", "x_m": [0.0381, 0.1143], "y_m": [-0.127, -0.089263], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_margin_port; margin under the stage controller"},
+       {"id": "plate_y1x3_strip_port", "normal": "+z", "x_m": [0.077775, 0.1143], "y_m": [-0.089263, -0.0762], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_strip_port_fwd; the 12.7 x 6.35 mm foot rail of the port kickplate stands on this strip and is not drawn"},
+       {"id": "plate_y1x3_rim_xp", "normal": "+x", "x_m": 0.1143, "y_m": [-0.127, -0.047263], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xp"},
+       {"id": "plate_y1x3_rim_ym", "normal": "-y", "x_m": [0.0381, 0.1143], "y_m": -0.127, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_ym"}
+     ]},
+    {"id": "plate_y2x1", "label": "Mounting plate zone y2 x1: cavity floor, port side; aft (backstop side)", "group": "structure", "view_xy": [5, 13], "at_m": [-0.0762, -0.0109315, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 72.663 x 4.762", "material": "al6061", "mass_kg": 0.07119, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "76.2 x 72.663 x 4.762 mm x 2700 kg/m3 (mass_kg, not size_m: no single surface of the zone has the zone outline)"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y2x1_floor", "normal": "+z", "x_m": [-0.079375, -0.0381], "y_m": [-0.047263, 0.0254], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_floor; cavity floor; the launch lock stands 1 mm above it"},
+       {"id": "plate_y2x1_margin_rear", "normal": "+z", "x_m": [-0.1143, -0.09525], "y_m": [-0.047263, 0.0254], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_margin_rear"},
+       {"id": "plate_y2x1_rim_xm", "normal": "-x", "x_m": -0.1143, "y_m": [-0.047263, 0.0254], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xm"}
+     ]},
+    {"id": "plate_y2x2", "label": "Mounting plate zone y2 x2: cavity floor, port side; middle", "group": "structure", "view_xy": [5, 12], "at_m": [0.0, -0.0109315, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 72.663 x 4.762", "material": "al6061", "mass_kg": 0.07119, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "76.2 x 72.663 x 4.762 mm x 2700 kg/m3 (mass_kg, not size_m: no single surface of the zone has the zone outline)"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y2x2_floor", "normal": "+z", "x_m": [-0.0381, 0.0381], "y_m": [-0.047263, 0.0254], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_floor; cavity floor; the launch lock stands 1 mm above it"}
+     ]},
+    {"id": "plate_y2x3", "label": "Mounting plate zone y2 x3: cavity floor, port side; forward (ram side)", "group": "structure", "view_xy": [5, 11], "at_m": [0.0762, -0.0109315, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 72.663 x 4.762", "material": "al6061", "mass_kg": 0.07119, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "76.2 x 72.663 x 4.762 mm x 2700 kg/m3 (mass_kg, not size_m: no single surface of the zone has the zone outline)"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y2x3_floor", "normal": "+z", "x_m": [0.0381, 0.1143], "y_m": [-0.047263, 0.0254], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_floor; cavity floor; the launch lock stands 1 mm above it"},
+       {"id": "plate_y2x3_rim_xp", "normal": "+x", "x_m": 0.1143, "y_m": [-0.047263, 0.0254], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xp"}
+     ]},
+    {"id": "plate_y3x1", "label": "Mounting plate zone y3 x1: cavity floor, starboard side; foot of the starboard kickplate; inboard strip of the housing floor; aft (backstop side)", "group": "structure", "view_xy": [6, 13], "at_m": [-0.0762, 0.0635, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 76.2 x 4.762", "material": "al6061", "mass_kg": 0.074656, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "76.2 x 76.2 x 4.762 mm x 2700 kg/m3 (mass_kg, not size_m: no single surface of the zone has the zone outline)"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y3x1_floor", "normal": "+z", "x_m": [-0.079375, -0.0381], "y_m": [0.0254, 0.05275], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_floor; cavity floor; the launch lock stands 1 mm above it"},
+       {"id": "plate_y3x1_margin_stbd", "normal": "+z", "x_m": [-0.1143, -0.0381], "y_m": [0.068625, 0.0706], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_margin_stbd; 2 mm strip between the starboard kickplate and the inboard wall of the housing"},
+       {"id": "plate_y3x1_housing_floor", "normal": "+z", "x_m": [-0.1143, -0.0381], "y_m": [0.0706, 0.1016], "z_m": 0.004762, "finish": "polished_al", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_housing_floor; floor of the v2 housing, tape stripped, polished (as v2); bolt heads and washers neglected"},
+       {"id": "plate_y3x1_margin_rear", "normal": "+z", "x_m": [-0.1143, -0.09525], "y_m": [0.0254, 0.068625], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_margin_rear"},
+       {"id": "plate_y3x1_rim_xm", "normal": "-x", "x_m": -0.1143, "y_m": [0.0254, 0.1016], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xm"}
+     ]},
+    {"id": "plate_y3x2", "label": "Mounting plate zone y3 x2: cavity floor, starboard side; foot of the starboard kickplate; inboard strip of the housing floor; middle", "group": "structure", "view_xy": [6, 12], "at_m": [0.0, 0.0635, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 76.2 x 4.762", "material": "al6061", "mass_kg": 0.074656, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "76.2 x 76.2 x 4.762 mm x 2700 kg/m3 (mass_kg, not size_m: no single surface of the zone has the zone outline)"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y3x2_floor", "normal": "+z", "x_m": [-0.0381, 0.0381], "y_m": [0.0254, 0.05275], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_floor; cavity floor; the launch lock stands 1 mm above it"},
+       {"id": "plate_y3x2_margin_stbd", "normal": "+z", "x_m": [-0.0381, 0.0381], "y_m": [0.068625, 0.0706], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_margin_stbd; 2 mm strip between the starboard kickplate and the inboard wall of the housing"},
+       {"id": "plate_y3x2_housing_floor", "normal": "+z", "x_m": [-0.0381, 0.0381], "y_m": [0.0706, 0.1016], "z_m": 0.004762, "finish": "polished_al", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_housing_floor; floor of the v2 housing, tape stripped, polished (as v2); bolt heads and washers neglected"}
+     ]},
+    {"id": "plate_y3x3", "label": "Mounting plate zone y3 x3: cavity floor, starboard side; foot of the starboard kickplate; inboard strip of the housing floor; forward (ram side)", "group": "structure", "view_xy": [6, 11], "at_m": [0.0762, 0.0635, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 76.2 x 4.762", "material": "al6061", "mass_kg": 0.074656, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "76.2 x 76.2 x 4.762 mm x 2700 kg/m3 (mass_kg, not size_m: no single surface of the zone has the zone outline)"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y3x3_floor", "normal": "+z", "x_m": [0.0381, 0.1143], "y_m": [0.0254, 0.05275], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_floor; cavity floor; the launch lock stands 1 mm above it"},
+       {"id": "plate_y3x3_margin_stbd", "normal": "+z", "x_m": [0.0381, 0.1143], "y_m": [0.068625, 0.0706], "z_m": 0.004762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_margin_stbd; 2 mm strip between the starboard kickplate and the inboard wall of the housing"},
+       {"id": "plate_y3x3_housing_floor", "normal": "+z", "x_m": [0.0381, 0.1143], "y_m": [0.0706, 0.1016], "z_m": 0.004762, "finish": "polished_al", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_housing_floor; floor of the v2 housing, tape stripped, polished (as v2); bolt heads and washers neglected"},
+       {"id": "plate_y3x3_rim_xp", "normal": "+x", "x_m": 0.1143, "y_m": [0.0254, 0.1016], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xp"}
+     ]},
+    {"id": "plate_y4x1", "label": "Mounting plate zone y4 x1: housing floor, middle; aft (backstop side)", "group": "structure", "view_xy": [7, 13], "at_m": [-0.0762, 0.1397, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 76.2 x 4.762", "material": "al6061", "size_m": [0.0762, 0.0762, 0.004762], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y4x1_housing_floor", "normal": "+z", "x_m": [-0.1143, -0.0381], "y_m": [0.1016, 0.1778], "z_m": 0.004762, "finish": "polished_al", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_housing_floor; floor of the v2 housing, tape stripped, polished (as v2); bolt heads and washers neglected"},
+       {"id": "plate_y4x1_rim_xm", "normal": "-x", "x_m": -0.1143, "y_m": [0.1016, 0.1778], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xm"}
+     ]},
+    {"id": "plate_y4x2", "label": "Mounting plate zone y4 x2: housing floor, middle; middle", "group": "structure", "view_xy": [7, 12], "at_m": [0.0, 0.1397, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 76.2 x 4.762", "material": "al6061", "size_m": [0.0762, 0.0762, 0.004762], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y4x2_housing_floor", "normal": "+z", "x_m": [-0.0381, 0.0381], "y_m": [0.1016, 0.1778], "z_m": 0.004762, "finish": "polished_al", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_housing_floor; floor of the v2 housing, tape stripped, polished (as v2); bolt heads and washers neglected"}
+     ]},
+    {"id": "plate_y4x3", "label": "Mounting plate zone y4 x3: housing floor, middle; forward (ram side)", "group": "structure", "view_xy": [7, 11], "at_m": [0.0762, 0.1397, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 76.2 x 4.762", "material": "al6061", "size_m": [0.0762, 0.0762, 0.004762], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y4x3_housing_floor", "normal": "+z", "x_m": [0.0381, 0.1143], "y_m": [0.1016, 0.1778], "z_m": 0.004762, "finish": "polished_al", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_housing_floor; floor of the v2 housing, tape stripped, polished (as v2); bolt heads and washers neglected"},
+       {"id": "plate_y4x3_rim_xp", "normal": "+x", "x_m": 0.1143, "y_m": [0.1016, 0.1778], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xp"}
+     ]},
+    {"id": "plate_y5x1", "label": "Mounting plate zone y5 x1: housing floor, outboard; aft (backstop side)", "group": "structure", "view_xy": [8, 13], "at_m": [-0.0762, 0.2159, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 76.2 x 4.762", "material": "al6061", "size_m": [0.0762, 0.0762, 0.004762], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y5x1_housing_floor", "normal": "+z", "x_m": [-0.1143, -0.0381], "y_m": [0.1778, 0.254], "z_m": 0.004762, "finish": "polished_al", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_housing_floor; floor of the v2 housing, tape stripped, polished (as v2); bolt heads and washers neglected"},
+       {"id": "plate_y5x1_rim_xm", "normal": "-x", "x_m": -0.1143, "y_m": [0.1778, 0.254], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xm"},
+       {"id": "plate_y5x1_rim_yp", "normal": "+y", "x_m": [-0.1143, -0.0381], "y_m": 0.254, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_yp"}
+     ]},
+    {"id": "plate_y5x2", "label": "Mounting plate zone y5 x2: housing floor, outboard; middle", "group": "structure", "view_xy": [8, 12], "at_m": [0.0, 0.2159, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 76.2 x 4.762", "material": "al6061", "size_m": [0.0762, 0.0762, 0.004762], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y5x2_housing_floor", "normal": "+z", "x_m": [-0.0381, 0.0381], "y_m": [0.1778, 0.254], "z_m": 0.004762, "finish": "polished_al", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_housing_floor; floor of the v2 housing, tape stripped, polished (as v2); bolt heads and washers neglected"},
+       {"id": "plate_y5x2_rim_yp", "normal": "+y", "x_m": [-0.0381, 0.0381], "y_m": 0.254, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_yp"}
+     ]},
+    {"id": "plate_y5x3", "label": "Mounting plate zone y5 x3: housing floor, outboard; forward (ram side)", "group": "structure", "view_xy": [8, 11], "at_m": [0.0762, 0.2159, 0.002381],
+     "mass": [
+       {"what": "plate zone 76.2 x 76.2 x 4.762", "material": "al6061", "size_m": [0.0762, 0.0762, 0.004762], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/15 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.003978, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "plate_y5x3_housing_floor", "normal": "+z", "x_m": [0.0381, 0.1143], "y_m": [0.1778, 0.254], "z_m": 0.004762, "finish": "polished_al", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface plate_housing_floor; floor of the v2 housing, tape stripped, polished (as v2); bolt heads and washers neglected"},
+       {"id": "plate_y5x3_rim_xp", "normal": "+x", "x_m": 0.1143, "y_m": [0.1778, 0.254], "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_xp"},
+       {"id": "plate_y5x3_rim_yp", "normal": "+y", "x_m": [0.0381, 0.1143], "y_m": 0.254, "z_m": [0.0, 0.004762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rim of the 4.762 mm plate, zone piece of v2 surface plate_rim_yp"}
+     ]},
+    {"id": "kport_x1z1", "label": "Port kickplate zone x1 z1: aft leg beside the cut-out", "group": "structure", "view_xy": [0, 12], "at_m": [-0.0562375, -0.073025, 0.072262],
+     "mass": [
+       {"what": "kickplate zone 78.025 x 135 x 6.35", "material": "al6061", "size_m": [0.078025, 0.135, 0.00635], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "foot rail 78.025 x 12.7 x 6.35 added outboard of the web", "material": "al6061", "mass_kg": 0.016989, "tag": "ASSUMED", "note": "design change of v3 assembly 1: the 6.35 mm kickplate is too thin for an M4 helical insert in its bottom edge (STI tap about 5 mm across leaves under 1 mm of wall), so the bottom 12.7 mm of each leg is 12.7 mm thick (edge distance 6.35 mm = 1.6 d). Not drawn as a surface"},
+       {"what": "1/5 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.011935, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kport_x1z1_outer", "normal": "-y", "x_m": [-0.09525, -0.017225], "y_m": -0.0762, "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_outer_aft"},
+       {"id": "kport_x1z1_inner", "normal": "+y", "x_m": [-0.079375, -0.017225], "y_m": -0.06985, "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of the v2 inner face of the port kickplate"},
+       {"id": "kport_x1z1_edge_xm", "normal": "-x", "x_m": -0.09525, "y_m": [-0.0762, -0.06985], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_edge_xm"}
+     ]},
+    {"id": "kport_x1z2", "label": "Port kickplate zone x1 z2: aft end of the top band", "group": "structure", "view_xy": [0, 11], "at_m": [-0.0562375, -0.073025, 0.167512],
+     "mass": [
+       {"what": "kickplate zone 78.025 x 55.5 x 6.35", "material": "al6061", "size_m": [0.078025, 0.0555, 0.00635], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/5 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.011935, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kport_x1z2_outer", "normal": "-y", "x_m": [-0.09525, -0.017225], "y_m": -0.0762, "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_outer_aft"},
+       {"id": "kport_x1z2_inner", "normal": "+y", "x_m": [-0.079375, -0.017225], "y_m": -0.06985, "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of the v2 inner face of the port kickplate"},
+       {"id": "kport_x1z2_edge_z", "normal": "+z", "x_m": [-0.09525, -0.017225], "y_m": [-0.0762, -0.06985], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_edge_z"},
+       {"id": "kport_x1z2_edge_xm", "normal": "-x", "x_m": -0.09525, "y_m": [-0.0762, -0.06985], "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_edge_xm"}
+     ]},
+    {"id": "kport_x2z2", "label": "Port kickplate zone x2 z2: bridge over the motor-housing cut-out", "group": "structure", "view_xy": [1, 11], "at_m": [0.030275, -0.073025, 0.167512],
+     "mass": [
+       {"what": "kickplate zone 95 x 55.5 x 6.35", "material": "al6061", "size_m": [0.095, 0.0555, 0.00635], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/5 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.011935, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kport_x2z2_outer", "normal": "-y", "x_m": [-0.017225, 0.077775], "y_m": -0.0762, "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_outer_top"},
+       {"id": "kport_x2z2_inner", "normal": "+y", "x_m": [-0.017225, 0.077775], "y_m": -0.06985, "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of the v2 inner face of the port kickplate"},
+       {"id": "kport_x2z2_edge_z", "normal": "+z", "x_m": [-0.017225, 0.077775], "y_m": [-0.0762, -0.06985], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_edge_z"}
+     ]},
+    {"id": "kport_x3z2", "label": "Port kickplate zone x3 z2: forward end of the top band", "group": "structure", "view_xy": [2, 11], "at_m": [0.0960375, -0.073025, 0.167512],
+     "mass": [
+       {"what": "kickplate zone 36.525 x 55.5 x 6.35", "material": "al6061", "size_m": [0.036525, 0.0555, 0.00635], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/5 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.011935, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kport_x3z2_outer", "normal": "-y", "x_m": [0.077775, 0.1143], "y_m": -0.0762, "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_outer_fwd"},
+       {"id": "kport_x3z2_inner", "normal": "+y", "x_m": [0.077775, 0.1143], "y_m": -0.06985, "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of the v2 inner face of the port kickplate"},
+       {"id": "kport_x3z2_edge_z", "normal": "+z", "x_m": [0.077775, 0.1143], "y_m": [-0.0762, -0.06985], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_edge_z"},
+       {"id": "kport_x3z2_edge_xp", "normal": "+x", "x_m": 0.1143, "y_m": [-0.0762, -0.06985], "z_m": [0.139762, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_edge_xp"}
+     ]},
+    {"id": "kport_x3z1", "label": "Port kickplate zone x3 z1: forward leg beside the cut-out", "group": "structure", "view_xy": [2, 12], "at_m": [0.0960375, -0.073025, 0.072262],
+     "mass": [
+       {"what": "kickplate zone 36.525 x 135 x 6.35", "material": "al6061", "size_m": [0.036525, 0.135, 0.00635], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "foot rail 36.525 x 12.7 x 6.35 added outboard of the web", "material": "al6061", "mass_kg": 0.007953, "tag": "ASSUMED", "note": "design change of v3 assembly 1: the 6.35 mm kickplate is too thin for an M4 helical insert in its bottom edge (STI tap about 5 mm across leaves under 1 mm of wall), so the bottom 12.7 mm of each leg is 12.7 mm thick (edge distance 6.35 mm = 1.6 d). Not drawn as a surface"},
+       {"what": "1/5 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.011935, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kport_x3z1_outer", "normal": "-y", "x_m": [0.077775, 0.1143], "y_m": -0.0762, "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_outer_fwd"},
+       {"id": "kport_x3z1_inner", "normal": "+y", "x_m": [0.077775, 0.1143], "y_m": -0.06985, "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of the v2 inner face of the port kickplate"},
+       {"id": "kport_x3z1_edge_xp", "normal": "+x", "x_m": 0.1143, "y_m": [-0.0762, -0.06985], "z_m": [0.004762, 0.139762], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface port_edge_xp"}
+     ]},
+    {"id": "kstbd_x1z1", "label": "Starboard kickplate zone x1 z1 (aft, low)", "group": "structure", "view_xy": [14, 12], "at_m": [-0.060325, 0.0606875, 0.050638071],
+     "mass": [
+       {"what": "Starboard kickplate zone 69.85 x 91.7521 x 15.875", "material": "al6061", "size_m": [0.06985, 0.091752141, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kstbd_x1z1_outer", "normal": "+y", "x_m": [-0.09525, -0.0254], "y_m": 0.068625, "z_m": [0.004762, 0.096514141], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_outer_low; faces the inboard wall of the housing across 2 mm"},
+       {"id": "kstbd_x1z1_inner", "normal": "-y", "x_m": [-0.079375, -0.0254], "y_m": 0.05275, "z_m": [0.004762, 0.096514141], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_inner"},
+       {"id": "kstbd_x1z1_edge_xm", "normal": "-x", "x_m": -0.09525, "y_m": [0.05275, 0.068625], "z_m": [0.004762, 0.096514141], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_edge_xm"}
+     ]},
+    {"id": "kstbd_x1z2", "label": "Starboard kickplate zone x1 z2 (aft, high)", "group": "structure", "view_xy": [14, 11], "at_m": [-0.060325, 0.0606875, 0.14588807],
+     "mass": [
+       {"what": "Starboard kickplate zone 69.85 x 98.7479 x 15.875", "material": "al6061", "size_m": [0.06985, 0.098747859, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kstbd_x1z2_outer", "normal": "+y", "x_m": [-0.09525, -0.0254], "y_m": 0.068625, "z_m": [0.096514141, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_outer; sees the sky over the housing"},
+       {"id": "kstbd_x1z2_inner", "normal": "-y", "x_m": [-0.079375, -0.0254], "y_m": 0.05275, "z_m": [0.096514141, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_inner"},
+       {"id": "kstbd_x1z2_edge_z", "normal": "+z", "x_m": [-0.09525, -0.0254], "y_m": [0.05275, 0.068625], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_edge_z"},
+       {"id": "kstbd_x1z2_edge_xm", "normal": "-x", "x_m": -0.09525, "y_m": [0.05275, 0.068625], "z_m": [0.096514141, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_edge_xm"}
+     ]},
+    {"id": "kstbd_x2z1", "label": "Starboard kickplate zone x2 z1 (middle, low)", "group": "structure", "view_xy": [15, 12], "at_m": [0.009525, 0.0606875, 0.050638071],
+     "mass": [
+       {"what": "Starboard kickplate zone 69.85 x 91.7521 x 15.875", "material": "al6061", "size_m": [0.06985, 0.091752141, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kstbd_x2z1_outer", "normal": "+y", "x_m": [-0.0254, 0.04445], "y_m": 0.068625, "z_m": [0.004762, 0.096514141], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_outer_low; faces the inboard wall of the housing across 2 mm"},
+       {"id": "kstbd_x2z1_inner", "normal": "-y", "x_m": [-0.0254, 0.04445], "y_m": 0.05275, "z_m": [0.004762, 0.096514141], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_inner"}
+     ]},
+    {"id": "kstbd_x2z2", "label": "Starboard kickplate zone x2 z2 (middle, high)", "group": "structure", "view_xy": [15, 11], "at_m": [0.009525, 0.0606875, 0.14588807],
+     "mass": [
+       {"what": "Starboard kickplate zone 69.85 x 98.7479 x 15.875", "material": "al6061", "size_m": [0.06985, 0.098747859, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kstbd_x2z2_outer", "normal": "+y", "x_m": [-0.0254, 0.04445], "y_m": 0.068625, "z_m": [0.096514141, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_outer; sees the sky over the housing"},
+       {"id": "kstbd_x2z2_inner", "normal": "-y", "x_m": [-0.0254, 0.04445], "y_m": 0.05275, "z_m": [0.096514141, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_inner"},
+       {"id": "kstbd_x2z2_edge_z", "normal": "+z", "x_m": [-0.0254, 0.04445], "y_m": [0.05275, 0.068625], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_edge_z"}
+     ]},
+    {"id": "kstbd_x3z1", "label": "Starboard kickplate zone x3 z1 (forward, low)", "group": "structure", "view_xy": [16, 12], "at_m": [0.079375, 0.0606875, 0.050638071],
+     "mass": [
+       {"what": "Starboard kickplate zone 69.85 x 91.7521 x 15.875", "material": "al6061", "size_m": [0.06985, 0.091752141, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kstbd_x3z1_outer", "normal": "+y", "x_m": [0.04445, 0.1143], "y_m": 0.068625, "z_m": [0.004762, 0.096514141], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_outer_low; faces the inboard wall of the housing across 2 mm"},
+       {"id": "kstbd_x3z1_inner", "normal": "-y", "x_m": [0.04445, 0.1143], "y_m": 0.05275, "z_m": [0.004762, 0.096514141], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_inner"},
+       {"id": "kstbd_x3z1_edge_xp", "normal": "+x", "x_m": 0.1143, "y_m": [0.05275, 0.068625], "z_m": [0.004762, 0.096514141], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_edge_xp"}
+     ]},
+    {"id": "kstbd_x3z2", "label": "Starboard kickplate zone x3 z2 (forward, high)", "group": "structure", "view_xy": [16, 11], "at_m": [0.079375, 0.0606875, 0.14588807],
+     "mass": [
+       {"what": "Starboard kickplate zone 69.85 x 98.7479 x 15.875", "material": "al6061", "size_m": [0.06985, 0.098747859, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "kstbd_x3z2_outer", "normal": "+y", "x_m": [0.04445, 0.1143], "y_m": 0.068625, "z_m": [0.096514141, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_outer; sees the sky over the housing"},
+       {"id": "kstbd_x3z2_inner", "normal": "-y", "x_m": [0.04445, 0.1143], "y_m": 0.05275, "z_m": [0.096514141, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_inner"},
+       {"id": "kstbd_x3z2_edge_z", "normal": "+z", "x_m": [0.04445, 0.1143], "y_m": [0.05275, 0.068625], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_edge_z"},
+       {"id": "kstbd_x3z2_edge_xp", "normal": "+x", "x_m": 0.1143, "y_m": [0.05275, 0.068625], "z_m": [0.096514141, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface stbd_edge_xp"}
+     ]},
+    {"id": "bstop_y1z1", "label": "Backstop zone y1 z1 (port, low)", "group": "structure", "view_xy": [10, 12], "at_m": [-0.0873125, -0.049416666, 0.052387],
+     "mass": [
+       {"what": "Backstop zone 40.8667 x 95.25 x 15.875", "material": "al6061", "size_m": [0.040866667, 0.09525, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "bstop_y1z1_outer", "normal": "-x", "x_m": -0.09525, "y_m": [-0.06985, -0.028983333], "z_m": [0.004762, 0.100012], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_outer"},
+       {"id": "bstop_y1z1_inner", "normal": "+x", "x_m": -0.079375, "y_m": [-0.06985, -0.028983333], "z_m": [0.004762, 0.100012], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_inner"}
+     ]},
+    {"id": "bstop_y1z2", "label": "Backstop zone y1 z2 (port, high)", "group": "structure", "view_xy": [10, 11], "at_m": [-0.0873125, -0.049416666, 0.147637],
+     "mass": [
+       {"what": "Backstop zone 40.8667 x 95.25 x 15.875", "material": "al6061", "size_m": [0.040866667, 0.09525, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "bstop_y1z2_outer", "normal": "-x", "x_m": -0.09525, "y_m": [-0.06985, -0.028983333], "z_m": [0.100012, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_outer"},
+       {"id": "bstop_y1z2_inner", "normal": "+x", "x_m": -0.079375, "y_m": [-0.06985, -0.028983333], "z_m": [0.100012, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_inner"},
+       {"id": "bstop_y1z2_edge_z", "normal": "+z", "x_m": [-0.09525, -0.079375], "y_m": [-0.06985, -0.028983333], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_edge_z"}
+     ]},
+    {"id": "bstop_y2z1", "label": "Backstop zone y2 z1 (centre, low)", "group": "structure", "view_xy": [11, 12], "at_m": [-0.0873125, -0.00855, 0.052387],
+     "mass": [
+       {"what": "Backstop zone 40.8667 x 95.25 x 15.875", "material": "al6061", "size_m": [0.040866666, 0.09525, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "strap copper and the backstop end fitting", "material": "copper", "mass_kg": 0.145, "tag": "ASSUMED", "note": "as v2 (half of the 0.29 kg strap copper of the baseline); on the zone that holds the end fitting (see conductor strap_camera)"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "bstop_y2z1_outer", "normal": "-x", "x_m": -0.09525, "y_m": [-0.028983333, 0.011883333], "z_m": [0.004762, 0.100012], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_outer"},
+       {"id": "bstop_y2z1_inner", "normal": "+x", "x_m": -0.079375, "y_m": [-0.028983333, 0.011883333], "z_m": [0.004762, 0.100012], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_inner"}
+     ]},
+    {"id": "bstop_y2z2", "label": "Backstop zone y2 z2 (centre, high)", "group": "structure", "view_xy": [11, 11], "at_m": [-0.0873125, -0.00855, 0.147637],
+     "mass": [
+       {"what": "Backstop zone 40.8667 x 95.25 x 15.875", "material": "al6061", "size_m": [0.040866666, 0.09525, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "bstop_y2z2_outer", "normal": "-x", "x_m": -0.09525, "y_m": [-0.028983333, 0.011883333], "z_m": [0.100012, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_outer"},
+       {"id": "bstop_y2z2_inner", "normal": "+x", "x_m": -0.079375, "y_m": [-0.028983333, 0.011883333], "z_m": [0.100012, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_inner"},
+       {"id": "bstop_y2z2_edge_z", "normal": "+z", "x_m": [-0.09525, -0.079375], "y_m": [-0.028983333, 0.011883333], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_edge_z"}
+     ]},
+    {"id": "bstop_y3z1", "label": "Backstop zone y3 z1 (starboard, low)", "group": "structure", "view_xy": [12, 12], "at_m": [-0.0873125, 0.032316667, 0.052387],
+     "mass": [
+       {"what": "Backstop zone 40.8667 x 95.25 x 15.875", "material": "al6061", "size_m": [0.040866667, 0.09525, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "bstop_y3z1_outer", "normal": "-x", "x_m": -0.09525, "y_m": [0.011883333, 0.05275], "z_m": [0.004762, 0.100012], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_outer"},
+       {"id": "bstop_y3z1_inner", "normal": "+x", "x_m": -0.079375, "y_m": [0.011883333, 0.05275], "z_m": [0.004762, 0.100012], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_inner"}
+     ]},
+    {"id": "bstop_y3z2", "label": "Backstop zone y3 z2 (starboard, high)", "group": "structure", "view_xy": [12, 11], "at_m": [-0.0873125, 0.032316667, 0.147637],
+     "mass": [
+       {"what": "Backstop zone 40.8667 x 95.25 x 15.875", "material": "al6061", "size_m": [0.040866667, 0.09525, 0.015875], "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"what": "1/6 of this part's share of harness and remaining fasteners", "material": "fasteners", "mass_kg": 0.009946, "tag": "ASSUMED", "note": "v2 lumped 0.075 kg of fasteners and harness on each of the four parts (0.30 kg); the bolts of the joints of this assembly are now nodes, and their mass is taken out of the lump; the rest is spread evenly over the zones of the part"}
+     ],
+     "surfaces": [
+       {"id": "bstop_y3z2_outer", "normal": "-x", "x_m": -0.09525, "y_m": [0.011883333, 0.05275], "z_m": [0.100012, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_outer"},
+       {"id": "bstop_y3z2_inner", "normal": "+x", "x_m": -0.079375, "y_m": [0.011883333, 0.05275], "z_m": [0.100012, 0.195262], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_inner"},
+       {"id": "bstop_y3z2_edge_z", "normal": "+z", "x_m": [-0.09525, -0.079375], "y_m": [0.011883333, 0.05275], "z_m": 0.195262, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "zone piece of v2 surface backstop_edge_z"}
+     ]},
+    {"id": "jetson", "label": "Jetson module (P3767)", "group": "electronics", "view_xy": [12, 3],
+     "mass": [
+       {"what": "module", "material": "electronics", "mass_kg": 0.03, "tag": "ASSUMED", "note": "not published; the developer kit with fan and heat sink is 0.175 kg (INPUTS 5.1)"}
+     ],
+     "limits": {"cold_operating_c": -20.0, "hot_operating_c": 90.0, "tag": "GIVEN", "src": "INPUTS 5.3", "note": "operating cold: owner value; the developer kit publishes 0 to 35 C, and the owner accepts operation below 0 C. 90 C is the junction maximum of the module data sheet (VERIFIED). No survival range is published"},
+     "surfaces": []},
+    {"id": "jetson_carrier", "label": "Jetson carrier board (P3768)", "group": "electronics", "view_xy": [13, 3],
+     "mass": [
+       {"what": "carrier board with connectors and M.2 cards", "material": "electronics", "mass_kg": 0.1, "tag": "ASSUMED", "note": "not published"}
+     ],
+     "surfaces": [
+       {"id": "carrier_top", "shape": "rect", "corner_m": [-0.10715, 0.120325455, 0.063304231], "edge_u_m": [0.1, 0.0, 0.0], "edge_v_m": [0.0, 0.074235717, -0.027019591], "finish": "pcb_conformal", "tag": "ASSUMED", "src": "INPUTS 13.5", "note": "v2 (owner 2026-12-03: the Jetson is fully encapsulated): the 100 x 79 carrier board hangs from the underside of the tilted roof on four metal standoffs, parallel to it, module side toward the roof, board plane 14.2 mm below the roof underside (as the 14.2 mm board-to-radiator gap of jetson_isolated). Centred on the -x half of the roof and on its slope (ASSUMED). Thin plate: two faces in one plane, component heights and board edges neglected"},
+       {"id": "carrier_bottom", "shape": "rect", "corner_m": [-0.10715, 0.120325455, 0.063304231], "edge_u_m": [0.0, 0.074235717, -0.027019591], "edge_v_m": [0.1, 0.0, 0.0], "finish": "pcb_conformal", "tag": "ASSUMED", "src": "INPUTS 13.5", "note": "underside of the carrier board, faces the housing floor; see carrier_top"}
+     ]},
+    {"id": "jetson_radiator", "label": "Roof patch under the Jetson pad (cooled surface)", "group": "structure", "view_xy": [12, 4],
+     "mass": [
+       {"what": "roof patch 69.6 x 45 x 4 under the gap pad", "material": "al6061", "size_m": [0.0696, 0.045, 0.004], "tag": "ASSUMED", "src": "research/conduction_network.md 6", "note": "v2: the cooled surface is the patch of the 4 mm roof under the die pad; pad footprint ASSUMED the module outline 69.6 x 45 mm (SNIPPET). Its outer face is drawn on housing_jetson (roof_j_top), as the former Jetson patch of the kickplate (kick_stbd_jetson)"}
+     ],
+     "limits": {"hot_operating_c": 80.0, "tag": "GIVEN", "src": "INPUTS 5.3 (about 80 C at the cooled surface)", "note": "the unsourced owner value 'about 80 C at the cooled surface' of INPUTS 5.3: it is in no NVIDIA document opened (INPUTS 5.3 note 2, 11). v2: on the roof patch under the die pad"},
+     "surfaces": []},
+    {"id": "housing_jetson", "label": "Housing, -x half: roof over the Jetson and walls", "group": "structure", "view_xy": [13, 4],
+     "mass": [
+       {"what": "roof half 114.3 x 195.2 x 4 less the patch under the Jetson pad", "material": "al6061", "mass_kg": 0.207100306, "tag": "ASSUMED", "note": "roof thickness 4 mm ASSUMED (fin efficiency, see conductor jrad_spread); walls lumped with the roof half: the housing is taken as one welded or bent 6061 shell (ASSUMED); fin efficiency of a 2 mm wall about 0.98, so the error of one node is below 1 K"},
+       {"what": "inboard wall half 114.3 x 91.8 x 2", "material": "al6061", "size_m": [0.1143, 0.091752141, 0.002], "tag": "ASSUMED", "note": "wall thickness 2 mm ASSUMED"},
+       {"what": "outboard wall half 114.3 x 25 x 2", "material": "al6061", "size_m": [0.1143, 0.025, 0.002], "tag": "ASSUMED"},
+       {"what": "-x end wall, trapezoid 183.4 x (25 to 91.8) x 2", "material": "al6061", "mass_kg": 0.057813325, "tag": "DERIVED", "note": "true trapezoid area 0.010706 m^2 x 2 mm x 2700 kg/m3 (the drawn strips are 4.8 percent larger)"}
+     ],
+     "surfaces": [
+       {"id": "roof_j_top", "shape": "rect", "corner_m": [-0.1143, 0.0706, 0.096514141], "edge_u_m": [0.1143, 0.0, 0.0], "edge_v_m": [0.0, 0.1834, -0.066752141], "finish": "az93", "tag": "GIVEN", "note": "owner 2026-12-03: radiator tilted 20 deg away from the kickplates, outward normal (0, sin 20, cos 20); the inboard edge (y = 0.0706, 2 mm clear of the kickplate face) is the high edge at z = 0.096514, the outboard edge (y = 0.254) the low edge at z = 0.029762; AZ-93 white (owner 2026-12-03). Size (ASSUMED, not an owner value; the owner asked for a larger radiator): full plate length in x by the margin from 2 mm clear of the kickplate to the new plate edge, 228.6 x 195.2 mm on the slope, 4 mm thick. Drawn as two halves at x = 0 (one per node)"},
+       {"id": "roof_j_bottom", "shape": "rect", "corner_m": [-0.1143, 0.0706, 0.096514141], "edge_u_m": [0.0, 0.1834, -0.066752141], "edge_v_m": [0.1143, 0.0, 0.0], "finish": "az93", "tag": "ASSUMED", "note": "roof underside, inside the housing: AZ-93 for a high emittance toward the boards (decision 2026-12-03, not an owner value; any e >= 0.85 finish serves). Thin plate: two faces in one plane"},
+       {"id": "wall_inb_j_out", "normal": "-y", "x_m": [-0.1143, 0.0], "y_m": 0.0706, "z_m": [0.004762, 0.096514141], "finish": "polished_al", "tag": "ASSUMED", "note": "inboard wall (walls: owner 2026-12-03, full encapsulation), outer face: faces the taped starboard kickplate across a 2 mm gap; polished bare aluminium (low emittance) so the hot housing radiates little into the kickplate (decision 2026-12-03, not an owner value). Height 91.8 mm, set by the 20 deg roof"},
+       {"id": "wall_inb_j_in", "normal": "+y", "x_m": [-0.1143, 0.0], "y_m": 0.0706, "z_m": [0.004762, 0.096514141], "finish": "az93", "tag": "ASSUMED", "note": "inner face of the wall: AZ-93 (high emittance inside the housing; decision 2026-12-03). Thin plate: two faces in one plane"},
+       {"id": "wall_outb_j_out", "normal": "+y", "x_m": [-0.1143, 0.0], "y_m": 0.254, "z_m": [0.004762, 0.029762], "finish": "az93", "tag": "ASSUMED", "note": "outboard wall (walls: owner 2026-12-03, full encapsulation), AZ-93 outside (finish ASSUMED, decision 2026-12-03). Height 25 mm above the plate top (ASSUMED: the lowest board corner stays 31 mm above the floor); flush with the plate edge y = 0.254"},
+       {"id": "wall_outb_j_in", "normal": "-y", "x_m": [-0.1143, 0.0], "y_m": 0.254, "z_m": [0.004762, 0.029762], "finish": "az93", "tag": "ASSUMED", "note": "inner face of the wall: AZ-93 (high emittance inside the housing; decision 2026-12-03). Thin plate: two faces in one plane"},
+       {"id": "wall_end_xm_out_1", "normal": "-x", "x_m": -0.1143, "y_m": [0.0706, 0.085883333], "z_m": [0.004762, 0.096514141], "finish": "az93", "tag": "ASSUMED", "note": "end wall of the v2 housing (walls: owner 2026-12-03, full encapsulation); AZ-93 outside (finish ASSUMED, decision 2026-12-03, not an owner value). The wall is a trapezoid (25 mm high outboard, 91.8 mm inboard) and the tool has rectangles only: it is drawn as 12 vertical strips, each as high as the roof at its inboard (high) edge, so the box is closed and each strip stands up to 5.6 mm above the roof line (small triangles of 5.1e-4 m^2 in all per wall, 4.8 percent of the true wall area; their outer faces radiate as extra area, and their inner faces, part of the inner strips, reflect a little sunlight from over the roof into the housing)"},
+       {"id": "wall_end_xm_in_1", "normal": "+x", "x_m": -0.1143, "y_m": [0.0706, 0.085883333], "z_m": [0.004762, 0.096514141], "finish": "az93", "tag": "ASSUMED", "note": "inner face of the end wall, AZ-93 (high emittance inside); the part of each strip above the roof line faces out over the roof (see the outer face)"},
+       {"id": "wall_end_xm_out_2", "normal": "-x", "x_m": -0.1143, "y_m": [0.085883333, 0.101166667], "z_m": [0.004762, 0.090951463], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 2 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_2", "normal": "+x", "x_m": -0.1143, "y_m": [0.085883333, 0.101166667], "z_m": [0.004762, 0.090951463], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 2 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_3", "normal": "-x", "x_m": -0.1143, "y_m": [0.101166667, 0.11645], "z_m": [0.004762, 0.085388784], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 3 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_3", "normal": "+x", "x_m": -0.1143, "y_m": [0.101166667, 0.11645], "z_m": [0.004762, 0.085388784], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 3 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_4", "normal": "-x", "x_m": -0.1143, "y_m": [0.11645, 0.131733333], "z_m": [0.004762, 0.079826106], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 4 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_4", "normal": "+x", "x_m": -0.1143, "y_m": [0.11645, 0.131733333], "z_m": [0.004762, 0.079826106], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 4 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_5", "normal": "-x", "x_m": -0.1143, "y_m": [0.131733333, 0.147016667], "z_m": [0.004762, 0.074263427], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 5 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_5", "normal": "+x", "x_m": -0.1143, "y_m": [0.131733333, 0.147016667], "z_m": [0.004762, 0.074263427], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 5 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_6", "normal": "-x", "x_m": -0.1143, "y_m": [0.147016667, 0.1623], "z_m": [0.004762, 0.068700749], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 6 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_6", "normal": "+x", "x_m": -0.1143, "y_m": [0.147016667, 0.1623], "z_m": [0.004762, 0.068700749], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 6 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_7", "normal": "-x", "x_m": -0.1143, "y_m": [0.1623, 0.177583333], "z_m": [0.004762, 0.06313807], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 7 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_7", "normal": "+x", "x_m": -0.1143, "y_m": [0.1623, 0.177583333], "z_m": [0.004762, 0.06313807], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 7 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_8", "normal": "-x", "x_m": -0.1143, "y_m": [0.177583333, 0.192866667], "z_m": [0.004762, 0.057575392], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 8 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_8", "normal": "+x", "x_m": -0.1143, "y_m": [0.177583333, 0.192866667], "z_m": [0.004762, 0.057575392], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 8 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_9", "normal": "-x", "x_m": -0.1143, "y_m": [0.192866667, 0.20815], "z_m": [0.004762, 0.052012714], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 9 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_9", "normal": "+x", "x_m": -0.1143, "y_m": [0.192866667, 0.20815], "z_m": [0.004762, 0.052012714], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 9 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_10", "normal": "-x", "x_m": -0.1143, "y_m": [0.20815, 0.223433333], "z_m": [0.004762, 0.046450035], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 10 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_10", "normal": "+x", "x_m": -0.1143, "y_m": [0.20815, 0.223433333], "z_m": [0.004762, 0.046450035], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 10 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_11", "normal": "-x", "x_m": -0.1143, "y_m": [0.223433333, 0.238716667], "z_m": [0.004762, 0.040887357], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 11 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_11", "normal": "+x", "x_m": -0.1143, "y_m": [0.223433333, 0.238716667], "z_m": [0.004762, 0.040887357], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 11 of 12; see wall_end_xm_in_1"},
+       {"id": "wall_end_xm_out_12", "normal": "-x", "x_m": -0.1143, "y_m": [0.238716667, 0.254], "z_m": [0.004762, 0.035324678], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 12 of 12; see wall_end_xm_out_1"},
+       {"id": "wall_end_xm_in_12", "normal": "+x", "x_m": -0.1143, "y_m": [0.238716667, 0.254], "z_m": [0.004762, 0.035324678], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 12 of 12; see wall_end_xm_in_1"}
+     ]},
+    {"id": "housing_eps", "label": "Housing, +x half: roof over the EPS and walls", "group": "structure", "view_xy": [13, 6],
+     "mass": [
+       {"what": "roof half 114.3 x 195.2 x 4", "material": "al6061", "size_m": [0.1143, 0.195170203, 0.004], "tag": "ASSUMED", "note": "roof thickness 4 mm ASSUMED; walls lumped with the roof half: the housing is taken as one welded or bent 6061 shell (ASSUMED); fin efficiency of a 2 mm wall about 0.98, so the error of one node is below 1 K"},
+       {"what": "inboard wall half 114.3 x 91.8 x 2", "material": "al6061", "size_m": [0.1143, 0.091752141, 0.002], "tag": "ASSUMED", "note": "wall thickness 2 mm ASSUMED"},
+       {"what": "outboard wall half 114.3 x 25 x 2", "material": "al6061", "size_m": [0.1143, 0.025, 0.002], "tag": "ASSUMED"},
+       {"what": "+x end wall, trapezoid 183.4 x (25 to 91.8) x 2", "material": "al6061", "mass_kg": 0.057813325, "tag": "DERIVED", "note": "true trapezoid area 0.010706 m^2 x 2 mm x 2700 kg/m3 (the drawn strips are 4.8 percent larger)"}
+     ],
+     "surfaces": [
+       {"id": "roof_e_top", "shape": "rect", "corner_m": [0.0, 0.0706, 0.096514141], "edge_u_m": [0.1143, 0.0, 0.0], "edge_v_m": [0.0, 0.1834, -0.066752141], "finish": "az93", "tag": "GIVEN", "note": "+x half of the roof; see roof_j_top"},
+       {"id": "roof_e_bottom", "shape": "rect", "corner_m": [0.0, 0.0706, 0.096514141], "edge_u_m": [0.0, 0.1834, -0.066752141], "edge_v_m": [0.1143, 0.0, 0.0], "finish": "az93", "tag": "ASSUMED", "note": "roof underside, inside the housing: AZ-93 for a high emittance toward the boards (decision 2026-12-03, not an owner value; any e >= 0.85 finish serves). Thin plate: two faces in one plane"},
+       {"id": "wall_inb_e_out", "normal": "-y", "x_m": [0.0, 0.1143], "y_m": 0.0706, "z_m": [0.004762, 0.096514141], "finish": "polished_al", "tag": "ASSUMED", "note": "see wall_inb_j_out"},
+       {"id": "wall_inb_e_in", "normal": "+y", "x_m": [0.0, 0.1143], "y_m": 0.0706, "z_m": [0.004762, 0.096514141], "finish": "az93", "tag": "ASSUMED", "note": "inner face of the wall: AZ-93 (high emittance inside the housing; decision 2026-12-03). Thin plate: two faces in one plane"},
+       {"id": "wall_outb_e_out", "normal": "+y", "x_m": [0.0, 0.1143], "y_m": 0.254, "z_m": [0.004762, 0.029762], "finish": "az93", "tag": "ASSUMED", "note": "see wall_outb_j_out"},
+       {"id": "wall_outb_e_in", "normal": "-y", "x_m": [0.0, 0.1143], "y_m": 0.254, "z_m": [0.004762, 0.029762], "finish": "az93", "tag": "ASSUMED", "note": "inner face of the wall: AZ-93 (high emittance inside the housing; decision 2026-12-03). Thin plate: two faces in one plane"},
+       {"id": "wall_end_xp_out_1", "normal": "+x", "x_m": 0.1143, "y_m": [0.0706, 0.085883333], "z_m": [0.004762, 0.096514141], "finish": "az93", "tag": "ASSUMED", "note": "end wall of the v2 housing (walls: owner 2026-12-03, full encapsulation); AZ-93 outside (finish ASSUMED, decision 2026-12-03, not an owner value). The wall is a trapezoid (25 mm high outboard, 91.8 mm inboard) and the tool has rectangles only: it is drawn as 12 vertical strips, each as high as the roof at its inboard (high) edge, so the box is closed and each strip stands up to 5.6 mm above the roof line (small triangles of 5.1e-4 m^2 in all per wall, 4.8 percent of the true wall area; their outer faces radiate as extra area, and their inner faces, part of the inner strips, reflect a little sunlight from over the roof into the housing)"},
+       {"id": "wall_end_xp_in_1", "normal": "-x", "x_m": 0.1143, "y_m": [0.0706, 0.085883333], "z_m": [0.004762, 0.096514141], "finish": "az93", "tag": "ASSUMED", "note": "inner face of the end wall, AZ-93 (high emittance inside); the part of each strip above the roof line faces out over the roof (see the outer face)"},
+       {"id": "wall_end_xp_out_2", "normal": "+x", "x_m": 0.1143, "y_m": [0.085883333, 0.101166667], "z_m": [0.004762, 0.090951463], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 2 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_2", "normal": "-x", "x_m": 0.1143, "y_m": [0.085883333, 0.101166667], "z_m": [0.004762, 0.090951463], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 2 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_3", "normal": "+x", "x_m": 0.1143, "y_m": [0.101166667, 0.11645], "z_m": [0.004762, 0.085388784], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 3 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_3", "normal": "-x", "x_m": 0.1143, "y_m": [0.101166667, 0.11645], "z_m": [0.004762, 0.085388784], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 3 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_4", "normal": "+x", "x_m": 0.1143, "y_m": [0.11645, 0.131733333], "z_m": [0.004762, 0.079826106], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 4 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_4", "normal": "-x", "x_m": 0.1143, "y_m": [0.11645, 0.131733333], "z_m": [0.004762, 0.079826106], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 4 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_5", "normal": "+x", "x_m": 0.1143, "y_m": [0.131733333, 0.147016667], "z_m": [0.004762, 0.074263427], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 5 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_5", "normal": "-x", "x_m": 0.1143, "y_m": [0.131733333, 0.147016667], "z_m": [0.004762, 0.074263427], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 5 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_6", "normal": "+x", "x_m": 0.1143, "y_m": [0.147016667, 0.1623], "z_m": [0.004762, 0.068700749], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 6 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_6", "normal": "-x", "x_m": 0.1143, "y_m": [0.147016667, 0.1623], "z_m": [0.004762, 0.068700749], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 6 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_7", "normal": "+x", "x_m": 0.1143, "y_m": [0.1623, 0.177583333], "z_m": [0.004762, 0.06313807], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 7 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_7", "normal": "-x", "x_m": 0.1143, "y_m": [0.1623, 0.177583333], "z_m": [0.004762, 0.06313807], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 7 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_8", "normal": "+x", "x_m": 0.1143, "y_m": [0.177583333, 0.192866667], "z_m": [0.004762, 0.057575392], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 8 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_8", "normal": "-x", "x_m": 0.1143, "y_m": [0.177583333, 0.192866667], "z_m": [0.004762, 0.057575392], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 8 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_9", "normal": "+x", "x_m": 0.1143, "y_m": [0.192866667, 0.20815], "z_m": [0.004762, 0.052012714], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 9 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_9", "normal": "-x", "x_m": 0.1143, "y_m": [0.192866667, 0.20815], "z_m": [0.004762, 0.052012714], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 9 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_10", "normal": "+x", "x_m": 0.1143, "y_m": [0.20815, 0.223433333], "z_m": [0.004762, 0.046450035], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 10 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_10", "normal": "-x", "x_m": 0.1143, "y_m": [0.20815, 0.223433333], "z_m": [0.004762, 0.046450035], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 10 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_11", "normal": "+x", "x_m": 0.1143, "y_m": [0.223433333, 0.238716667], "z_m": [0.004762, 0.040887357], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 11 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_11", "normal": "-x", "x_m": 0.1143, "y_m": [0.223433333, 0.238716667], "z_m": [0.004762, 0.040887357], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 11 of 12; see wall_end_xp_in_1"},
+       {"id": "wall_end_xp_out_12", "normal": "+x", "x_m": 0.1143, "y_m": [0.238716667, 0.254], "z_m": [0.004762, 0.035324678], "finish": "az93", "tag": "ASSUMED", "note": "end wall strip 12 of 12; see wall_end_xp_out_1"},
+       {"id": "wall_end_xp_in_12", "normal": "-x", "x_m": 0.1143, "y_m": [0.238716667, 0.254], "z_m": [0.004762, 0.035324678], "finish": "az93", "tag": "ASSUMED", "note": "inner face, strip 12 of 12; see wall_end_xp_in_1"}
+     ]},
+    {"id": "eps", "label": "EPS board", "group": "electronics", "view_xy": [12, 5],
+     "mass": [
+       {"what": "EPS", "material": "electronics", "mass_kg": 0.3, "tag": "ASSUMED"}
+     ],
+     "surfaces": [
+       {"id": "eps_top", "shape": "rect", "corner_m": [0.00635, 0.133301505, 0.057729993], "edge_u_m": [0.1016, 0.0, 0.0], "edge_v_m": [0.0, 0.047736385, -0.017374623], "finish": "pcb_conformal", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "v2 (owner 2026-12-03): the 101.6 x 50.8 EPS board is housed with the Jetson and cooled into the roof through a gap pad; it hangs from the roof underside parallel to it, component side toward the roof, board plane 15 mm below the roof underside (the parts stand up to 15 mm). Centred on the +x half of the roof and on its slope (ASSUMED). Thin plate: two faces in one plane"},
+       {"id": "eps_bottom", "shape": "rect", "corner_m": [0.00635, 0.133301505, 0.057729993], "edge_u_m": [0.0, 0.047736385, -0.017374623], "edge_v_m": [0.1016, 0.0, 0.0], "finish": "pcb_conformal", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "back of the EPS board, faces the housing floor; see eps_top"}
+     ]},
+    {"id": "launch_lock", "label": "Launch lock", "group": "structure", "view_xy": [8, 7], "at_m": [0.0784, 0.0009185, 0.038381],
+     "mass": [
+       {"what": "saddle block and 3 mm walls: the v2 lock (0.23 kg) less its forward flange", "material": "al6061", "mass_kg": 0.217996, "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "v2: CAD volume about 85 cm3 taken as aluminium. v3 assembly 5: 12.0 g of it is now the node a5_lock_flange. CAD: outer block 31.4 x 98.8 x 72, hollow from below (cavity 25.4 x 92.8 x 48, walls 3 mm), top 24 mm solid less the saddle pocket. One node: the walls conduct about 3.8 W/K from the saddles to the base, the liner 0.02 W/K. The 4 mm foam liner (about 12 cm3, a few grams) is not counted"}
+     ],
+     "surfaces": [
+       {"id": "lock_xm", "normal": "-x", "x_m": 0.0627, "y_m": [-0.046263, 0.0481], "z_m": [0.005762, 0.071], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "lock_xp", "normal": "+x", "x_m": 0.0941, "y_m": [-0.046263, 0.0481], "z_m": [0.005762, 0.071], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "lock_ym", "normal": "-y", "x_m": [0.0627, 0.0941], "y_m": -0.046263, "z_m": [0.005762, 0.071], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "turned half a turn about its locating hole from the CAD position (owner 2026-12-02) and cut back 3.4 mm to clear the motor housing"},
+       {"id": "lock_yp", "normal": "+y", "x_m": [0.0627, 0.0941], "y_m": 0.0481, "z_m": [0.005762, 0.071], "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2"},
+       {"id": "lock_zm", "normal": "-z", "x_m": [0.0627, 0.0941], "y_m": [-0.046263, 0.0481], "z_m": 0.005762, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "1 mm above the cavity floor (INPUTS 13.5)"},
+       {"id": "lock_zp", "normal": "+z", "x_m": [0.0627, 0.0941], "y_m": [-0.046263, 0.0481], "z_m": 0.071, "finish": "silver_teflon_10mil", "tag": "DERIVED", "src": "INPUTS 13.2", "note": "flat top 1 mm under the stowed visible barrel; the saddles (r 21 and r 18) are not drawn"}
+     ]},
+    {"id": "a5_lock_flange", "label": "Launch lock, forward flange under the blocking plate", "group": "structure", "view_xy": [9, 7], "at_m": [0.1016, -0.0013, 0.006262],
+     "mass": [
+       {"what": "flange 98.8 x 15 x 3 with the two forward holes", "material": "al6061", "size_m": [0.0988, 0.015, 0.003], "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD lensmount_v7.3; taken out of the 0.23 kg of the v2 lock. A node of its own because it is the middle layer of the stack under the two forward screws (foot of the blocking plate, this flange, mounting plate): heat between the blocking plate and the mounting plate crosses 3 mm of flange and does not pass the lock block. No surface: it lies under the foot of the blocking plate"}
+     ],
+     "surfaces": []},
+    {"id": "shield", "label": "Lens blocking plate", "group": "structure", "view_xy": [10, 8], "at_m": [0.1126, -0.0013, 0.055762],
+     "mass": [
+       {"what": "plate 98.8 x 96 x 2", "material": "al6061", "size_m": [0.0988, 0.096, 0.002], "tag": "DERIVED", "src": "INPUTS 13.2", "note": "CAD frontplateshield: 98.8 wide, 96.0 high over all, 2.0 thick (v2 wrote 98.8 x 95.4 x 2)"},
+       {"what": "foot 98.8 x 17.5 x 2 at the bottom edge, with two holes 78.8 mm apart", "material": "al6061", "mass_kg": 0.009782, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "rest of the CAD mass 0.061 kg (v2 value, kept). CAD foot 20 mm; trimmed 2.5 mm here because it would run into the lock block (ASSUMED)"}
+     ],
+     "surfaces": [
+       {"id": "shield_inner", "normal": "-x", "x_m": 0.1126, "y_m": [-0.0507, 0.0481], "z_m": [0.007762, 0.103762], "finish": "silver_teflon_10mil", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "v3 assembly 5: the CAD part standing on the forward flange of the launch lock. Position from the hole patterns: the foot has two 5 mm holes 78.8 mm apart, 10 mm from the inner face, the same pitch as the two forward holes of the lock (x 101.6), and the part is as wide as the lock (98.8). So the plate spans x 111.6 to 113.6 (v2 drew 112.3, ASSUMED), y -50.7 to 48.1, and from z 7.762 (top of the 3 mm flange) to 103.762. It does NOT cover the stowed lens fronts to their top (drawn discs reach z 115.0 and 111.0), and in the operating pose it shades the lens barrels from the ram side less than the v2 drawing did: question for the owner. v2 drew it floating, z 45.7 to 141.1. Faces the stowed lens fronts"},
+       {"id": "shield_outer", "normal": "+x", "x_m": 0.1126, "y_m": [-0.0507, 0.0481], "z_m": [0.007762, 0.103762], "finish": "silver_teflon_10mil", "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "thin plate: two faces in one plane (the mid-plane of the 2 mm plate); edges and foot not drawn, as in v2"}
+     ]}
+  ],
+  "conductors": [
+    {"id": "vis_front_barrel", "a": "vis_lens_front", "b": "vis_lens_barrel",
+     "parts": [
+       {"what": "front element to barrel", "g_w_per_k": 0.05, "tag": "ASSUMED", "src": "research/reviews/conduction_network_review.md"}
+     ]},
+    {"id": "vis_cmount", "a": "vis_lens_barrel", "b": "vis_camera",
+     "parts": [
+       {"what": "C-mount thread", "g_w_per_k": 0.15, "tag": "ASSUMED", "src": "INPUTS 8A.3"}
+     ]},
+    {"id": "swir_cmount", "a": "swir_lens", "b": "swir_camera",
+     "parts": [
+       {"what": "C-mount thread", "g_w_per_k": 0.15, "tag": "ASSUMED", "src": "INPUTS 8A.3"}
+     ]},
+    {"id": "vis_camera_mount", "a": "vis_camera", "b": "camera_mount",
+     "parts": [
+       {"what": "steel bolts, camera to fixture", "g_w_per_k": 0.4, "tag": "ASSUMED"}
+     ]},
+    {"id": "swir_camera_mount", "a": "swir_camera", "b": "camera_mount",
+     "parts": [
+       {"what": "steel bolts, camera to fixture", "g_w_per_k": 0.4, "tag": "ASSUMED"}
+     ]},
+    {"id": "epoxy_vis", "a": "vis_camera", "b": "end_fitting",
+     "parts": [
+       {"what": "thermal epoxy 28.9 x 41.5 mm", "g_w_per_k": 0.95, "tag": "ASSUMED", "src": "INPUTS 13.3", "note": "k 1.5 W/m/K and the 1.9 mm of the CAD pad part ASSUMED; a 0.25 mm bond line gives 7.2 W/K"}
+     ]},
+    {"id": "epoxy_swir", "a": "swir_camera", "b": "end_fitting",
+     "parts": [
+       {"what": "thermal epoxy 25.4 x 20.4 mm", "g_w_per_k": 0.41, "tag": "ASSUMED", "src": "INPUTS 13.3", "note": "k 1.5 W/m/K and the 1.9 mm of the CAD pad part ASSUMED; a 0.25 mm bond line gives 3.1 W/K"}
+     ]},
+    {"id": "mount_end_fitting", "a": "camera_mount", "b": "end_fitting",
+     "parts": [
+       {"what": "steel bolt, end fitting to fixture", "g_w_per_k": 0.16, "count": 5, "tag": "ASSUMED", "src": "INPUTS 13.3", "note": "5 bolts GIVEN; value per bolt ASSUMED (0.8 W/K in all, as the baseline)"}
+     ]},
+    {"id": "motor_path", "a": "camera_mount", "b": "motor_stator",
+     "parts": [
+       {"what": "rotor to stator through the bearings", "g_w_per_k": 0.02, "tag": "ASSUMED", "src": "INPUTS 8A.3"}
+     ]},
+    {"id": "stator_housing", "a": "motor_stator", "b": "motor_housing",
+     "parts": [
+       {"what": "4 x M3 clamp of the stage", "g_w_per_k": 1.0, "tag": "ASSUMED"}
+     ]},
+    {"id": "controller_housing", "a": "motor_controller", "b": "motor_housing",
+     "parts": [
+       {"what": "4 x M3 standoffs on the lid", "g_w_per_k": 0.5, "tag": "ASSUMED", "note": "range 0.2 to 1.0; the finned heat sinks of the board do nothing in vacuum"}
+     ]},
+    {"id": "housing_plate_aft", "a": "motor_housing", "b": "plate_y1x2",
+     "parts": [
+       {"what": "M5 bolt", "g_w_per_k": 0.6, "count": 1, "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "two 5.4 mm bores through the lower block (CAD); value per bolt as the M4 bolts. v3 assembly 1: the v2 conductor housing_plate (2 bolts to the node plate) is written as two conductors of one bolt each; this bore is at x 4.9, y -68.3 (CAD: motor housing bores 25.4 mm either side of the housing centre). The sum of the two is the v2 conductance"},
+       {"what": "housing block, centre to base, half of the 95 mm section", "material": "al6061", "section_m": [0.0475, 0.042], "length_m": 0.0675, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "housing_plate_fwd", "a": "motor_housing", "b": "plate_y1x3",
+     "parts": [
+       {"what": "M5 bolt", "g_w_per_k": 0.6, "count": 1, "tag": "ASSUMED", "src": "INPUTS 13.2", "note": "two 5.4 mm bores through the lower block (CAD); value per bolt as the M4 bolts. v3 assembly 1: the v2 conductor housing_plate (2 bolts to the node plate) is written as two conductors of one bolt each; this bore is at x 55.7, y -68.3 (CAD: motor housing bores 25.4 mm either side of the housing centre). The sum of the two is the v2 conductance"},
+       {"what": "housing block, centre to base, half of the 95 mm section", "material": "al6061", "section_m": [0.0475, 0.042], "length_m": 0.0675, "tag": "DERIVED", "src": "INPUTS 13.2"}
+     ]},
+    {"id": "jetson_tim", "a": "jetson", "b": "jetson_radiator",
+     "parts": [
+       {"what": "2 mm thermal gap pad, die to the roof patch (cooled surface)", "g_w_per_k": 8.0, "tag": "GIVEN", "note": "owner 2026-12-02: 8 W/K total, 2 mm pad"}
+     ]},
+    {"id": "jrad_spread", "a": "jetson_radiator", "b": "housing_jetson",
+     "parts": [
+       {"what": "in-plane spreading, roof patch under the pad to the -x roof half", "g_w_per_k": 8.45, "tag": "DERIVED", "src": "research/conduction_network.md 6, 7", "note": "DERIVED: radial spreading in the 4 mm roof (k 167 W/m/K) from a disc of the pad footprint area (radius 0.0316 m) to the mean of a disc of the roof-half area (radius 0.0843 m), heat lost evenly over the annulus: R = [re^4 ln(re/r0) / D^2 - re^2 / (2 D) - 1/4] / (2 pi k t), D = re^2 - r0^2, insulated rim; as stbd_spread of the kickplate"}
+     ]},
+    {"id": "carrier_standoffs", "a": "jetson_carrier", "b": "housing_jetson",
+     "parts": [
+       {"what": "metal standoff, carrier board to roof", "g_w_per_k": 0.25, "count": 4, "tag": "ASSUMED", "src": "research/conduction_network.md 2 (4 x M3 board joint 0.3 / 1.0 / 3.0 W/K)", "note": "v2: the carrier hangs from the roof underside on four plain metal M3 standoffs (decision 2026-12-03, not an owner value); 1.0 W/K in all, the nominal of a 4 x M3 board joint (range 0.3 to 3.0). They land on the roof half, away from the pad patch"}
+     ]},
+    {"id": "eps_pad", "a": "eps", "b": "housing_eps",
+     "parts": [
+       {"what": "thermal gap pad, EPS to roof", "g_w_per_k": 8.0, "tag": "GIVEN", "note": "owner 2026-12-03: the EPS is cooled into the radiator through a gap pad with 'similar properties' to the Jetson pad; 8 W/K taken by analogy with jetson_tim (GIVEN by analogy, not a stated value). The board's mounting screws in parallel are neglected"},
+       {"what": "in-plane spreading, EPS pad footprint to the +x roof half", "g_w_per_k": 12.41, "tag": "DERIVED", "src": "research/conduction_network.md 6, 7", "note": "DERIVED: radial spreading in the 4 mm roof (k 167 W/m/K) from a disc of the pad footprint area (radius 0.0405 m) to the mean of a disc of the roof-half area (radius 0.0843 m), heat lost evenly over the annulus: R = [re^4 ln(re/r0) / D^2 - re^2 / (2 D) - 1/4] / (2 pi k t), D = re^2 - r0^2, insulated rim; pad footprint ASSUMED the board outline 101.6 x 50.8"}
+     ]},
+    {"id": "roof_halves", "a": "housing_jetson", "b": "housing_eps",
+     "parts": [
+       {"what": "roof, centre of the -x half to centre of the +x half", "material": "al6061", "section_m": [0.195170203, 0.004], "length_m": 0.1143, "tag": "DERIVED", "note": "4 mm roof, 195.2 mm wide on the slope. The inboard and outboard walls (2 mm) in parallel would add about 0.34 W/K; neglected, conservative for the Jetson half"}
+     ]},
+    {"id": "housing_plate_j", "a": "housing_jetson", "b": "plate_y4x1", "note": "v3 assembly 1: re-attached from the v2 node plate to the plate zone under the centre of the -x housing half (x -57, y 162); the four joints stand on the wall feet around it, not redesigned here",
+     "parts": [
+       {"what": "G10-isolated bolted joint, wall foot to mounting plate", "g_w_per_k": 0.03, "count": 4, "tag": "ASSUMED", "src": "research/coatings_and_passive_options.md 3.5 (G10 isolated joint 0.022 to 0.036 W/K per bolt)", "note": "v2: the housing is a conductively isolated island; its only conductive path is where the walls meet the mounting plate, through G10 washers and bushings. 8 joints in all for the 0.82 m wall perimeter (about 100 mm pitch), 4 per half (ASSUMED count); the wall section in series is neglected"}
+     ]},
+    {"id": "housing_plate_e", "a": "housing_eps", "b": "plate_y4x3", "note": "v3 assembly 1: re-attached from the v2 node plate to the plate zone under the centre of the +x housing half (x +57, y 162)",
+     "parts": [
+       {"what": "G10-isolated bolted joint, wall foot to mounting plate", "g_w_per_k": 0.03, "count": 4, "tag": "ASSUMED", "src": "research/coatings_and_passive_options.md 3.5 (G10 isolated joint 0.022 to 0.036 W/K per bolt)", "note": "see housing_plate_j"}
+     ]},
+    {"id": "jetson_board", "a": "jetson", "b": "jetson_carrier",
+     "parts": [
+       {"what": "SO-DIMM connector, two standoffs and four shoulder screws", "g_w_per_k": 0.3, "tag": "ASSUMED", "note": "range 0.1 to 1.0"}
+     ]},
+    {"id": "strap_camera", "a": "end_fitting", "b": "bstop_y2z1", "note": "v3 assembly 1: re-attached from the v2 node backstop to the centre, low zone of the backstop. ASSUMED position: at the slot of the CAD back wall (y -15.6 to -1.5, z 44.9 to 70.1), which is opposite the camera end fitting; the strap and its backstop fitting are not in the CAD",
+     "parts": [
+       {"what": "copper strap, end to end, indium at the backstop end fitting", "g_w_per_k": 0.2, "tag": "GIVEN", "src": "INPUTS 4", "note": "the vendor rating includes the end joints when an interface material is used"}
+     ]},
+    {"id": "lock_vis", "a": "vis_lens_barrel", "b": "launch_lock", "poses": ["stowed"], "note": "v3 assembly 5: the barrel of the visible lens rests in the r 21 saddle of the launch lock when stowed (owner, INPUTS 13.3); the conductor exists only in pose stowed, as in v2. Resolved from the CAD of the lock: the liner is a 4 mm body named FoamPadding, bore r 21 over an arc of 108.5 deg, 29.4 mm long; the 42 mm section of the lens (28.7 mm long, 26.9 mm of it not under the 50 mm hood) lies in it. v2 had 0.05 W/K for a solid liner of 0.25 W/m/K",
+     "parts": [
+       {"what": "contact, visible barrel (black anodize) on the liner bore", "g_w_per_k": 0.107, "tag": "ASSUMED", "note": "h 100 W/m2/K (ASSUMED; 30 / 100 / 500: a compliant liner under the light load of the stowed head) x 1069.7 mm2 = r 21 mm x 108.5 deg x 26.9 mm of barrel on the liner. Preload is not defined: the stage holds the head in the saddles, no clamp is in the CAD"},
+       {"what": "liner of the saddle (CAD body FoamPadding), 4 mm through the thickness", "material": "a5_liner_foam", "section_m": [0.043554691, 0.0269], "length_m": 0.004, "tag": "ASSUMED", "note": "k A / t with A = 1171.6 mm2 at the mean radius 23 mm (108.5 deg x 26.9 mm). This is the design value: a microcellular urethane or silicone foam (0.05 to 0.09 W/m/K in air), full arc in contact, light preload from the stage. Bracket of k: 0.03 / 0.06 / 0.25 W/m/K (material a5_liner_foam)"},
+       {"what": "bond, liner in its pocket of the saddle block", "g_w_per_k": 1.274, "tag": "ASSUMED", "note": "h 1000 W/m2/K (ASSUMED, adhesive bond) x 1273.5 mm2 at r 25 mm; the aluminium of the block behind it (above 10 W/K) is neglected"}
+     ]},
+    {"id": "lock_swir", "a": "swir_lens", "b": "launch_lock", "poses": ["stowed"], "note": "v3 assembly 5: the barrel of the SWIR lens rests in the r 18 saddle of the launch lock when stowed; pose stowed only, as in v2. From the CAD: liner 4 mm, bore r 18 over 99.3 deg; the front 16.8 mm of the 35.8 mm barrel are over the liner (15.3 mm of lands). v2 had 0.03 W/K. In the CAD the two saddle axes are 45.8 mm apart and the lens axes 40.2 mm: the saddle is taken as moved under the lens (question for the owner)",
+     "parts": [
+       {"what": "contact, SWIR barrel (black anodize) on the liner bore", "g_w_per_k": 0.04773, "tag": "ASSUMED", "note": "h 100 W/m2/K (ASSUMED; 30 / 100 / 500: a compliant liner under the light load of the stowed head) x 477.3 mm2 = r 18 mm x 99.3 deg x 15.3 mm of barrel on the liner. Preload is not defined: the stage holds the head in the saddles, no clamp is in the CAD"},
+       {"what": "liner of the saddle (CAD body FoamPadding), 4 mm through the thickness", "material": "a5_liner_foam", "section_m": [0.034662239, 0.0153], "length_m": 0.004, "tag": "ASSUMED", "note": "k A / t with A = 530.3 mm2 at the mean radius 20 mm (99.3 deg x 15.3 mm). This is the design value: a microcellular urethane or silicone foam (0.05 to 0.09 W/m/K in air), full arc in contact, light preload from the stage. Bracket of k: 0.03 / 0.06 / 0.25 W/m/K (material a5_liner_foam)"},
+       {"what": "bond, liner in its pocket of the saddle block", "g_w_per_k": 0.5834, "tag": "ASSUMED", "note": "h 1000 W/m2/K (ASSUMED, adhesive bond) x 583.4 mm2 at r 22 mm; the aluminium of the block behind it (above 10 W/K) is neglected"}
+     ]},
+    {"id": "plate_y1x1_y1x2", "a": "plate_y1x1", "b": "plate_y1x2",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.079737, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 79.737 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y1x2_y1x3", "a": "plate_y1x2", "b": "plate_y1x3",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.079737, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 79.737 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y2x1_y2x2", "a": "plate_y2x1", "b": "plate_y2x2",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.072663, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 72.663 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y2x2_y2x3", "a": "plate_y2x2", "b": "plate_y2x3",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.072663, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 72.663 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y3x1_y3x2", "a": "plate_y3x1", "b": "plate_y3x2",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 76.2 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y3x2_y3x3", "a": "plate_y3x2", "b": "plate_y3x3",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 76.2 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y4x1_y4x2", "a": "plate_y4x1", "b": "plate_y4x2",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 76.2 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y4x2_y4x3", "a": "plate_y4x2", "b": "plate_y4x3",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 76.2 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y5x1_y5x2", "a": "plate_y5x1", "b": "plate_y5x2",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 76.2 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y5x2_y5x3", "a": "plate_y5x2", "b": "plate_y5x3",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along x", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width the zone extent in y 76.2 mm, length the centre distance 76.2 mm; the walls that stand on the plate are not counted in the section"}
+     ]},
+    {"id": "plate_y1x1_y2x1", "a": "plate_y1x1", "b": "plate_y2x1",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 76.2 mm"}
+     ]},
+    {"id": "plate_y2x1_y3x1", "a": "plate_y2x1", "b": "plate_y3x1",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0744315, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 74.4315 mm"}
+     ]},
+    {"id": "plate_y3x1_y4x1", "a": "plate_y3x1", "b": "plate_y4x1",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 76.2 mm"}
+     ]},
+    {"id": "plate_y4x1_y5x1", "a": "plate_y4x1", "b": "plate_y5x1",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 76.2 mm"}
+     ]},
+    {"id": "plate_y1x2_y2x2", "a": "plate_y1x2", "b": "plate_y2x2",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 76.2 mm"}
+     ]},
+    {"id": "plate_y2x2_y3x2", "a": "plate_y2x2", "b": "plate_y3x2",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0744315, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 74.4315 mm"}
+     ]},
+    {"id": "plate_y3x2_y4x2", "a": "plate_y3x2", "b": "plate_y4x2",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 76.2 mm"}
+     ]},
+    {"id": "plate_y4x2_y5x2", "a": "plate_y4x2", "b": "plate_y5x2",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 76.2 mm"}
+     ]},
+    {"id": "plate_y1x3_y2x3", "a": "plate_y1x3", "b": "plate_y2x3",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 76.2 mm"}
+     ]},
+    {"id": "plate_y2x3_y3x3", "a": "plate_y2x3", "b": "plate_y3x3",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0744315, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 74.4315 mm"}
+     ]},
+    {"id": "plate_y3x3_y4x3", "a": "plate_y3x3", "b": "plate_y4x3",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 76.2 mm"}
+     ]},
+    {"id": "plate_y4x3_y5x3", "a": "plate_y4x3", "b": "plate_y5x3",
+     "parts": [
+       {"what": "plate, zone centre to zone centre along y", "material": "al6061", "section_m": [0.0762, 0.004762], "length_m": 0.0762, "tag": "DERIVED", "note": "k t w / L of the 4.762 mm plate: width 76.2 mm, length the centre distance 76.2 mm"}
+     ]},
+    {"id": "kport_x1z1_x1z2", "a": "kport_x1z1", "b": "kport_x1z2",
+     "parts": [
+       {"what": "aft leg to top band", "material": "al6061", "section_m": [0.078025, 0.00635], "length_m": 0.09525, "tag": "DERIVED", "note": "k t w / L of the 6.35 mm web, zone centre to zone centre"}
+     ]},
+    {"id": "kport_x1z2_x2z2", "a": "kport_x1z2", "b": "kport_x2z2",
+     "parts": [
+       {"what": "top band, aft end to bridge", "material": "al6061", "section_m": [0.0555, 0.00635], "length_m": 0.0865125, "tag": "DERIVED", "note": "k t w / L of the 6.35 mm web, zone centre to zone centre"}
+     ]},
+    {"id": "kport_x2z2_x3z2", "a": "kport_x2z2", "b": "kport_x3z2",
+     "parts": [
+       {"what": "top band, bridge to forward end", "material": "al6061", "section_m": [0.0555, 0.00635], "length_m": 0.0657625, "tag": "DERIVED", "note": "k t w / L of the 6.35 mm web, zone centre to zone centre"}
+     ]},
+    {"id": "kport_x3z2_x3z1", "a": "kport_x3z2", "b": "kport_x3z1",
+     "parts": [
+       {"what": "top band to forward leg", "material": "al6061", "section_m": [0.036525, 0.00635], "length_m": 0.09525, "tag": "DERIVED", "note": "k t w / L of the 6.35 mm web, zone centre to zone centre"}
+     ]},
+    {"id": "kstbd_x1z1_x2z1", "a": "kstbd_x1z1", "b": "kstbd_x2z1",
+     "parts": [
+       {"what": "zone to zone along x", "material": "al6061", "section_m": [0.091752141, 0.015875], "length_m": 0.06985, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "kstbd_x2z1_x3z1", "a": "kstbd_x2z1", "b": "kstbd_x3z1",
+     "parts": [
+       {"what": "zone to zone along x", "material": "al6061", "section_m": [0.091752141, 0.015875], "length_m": 0.06985, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "kstbd_x1z2_x2z2", "a": "kstbd_x1z2", "b": "kstbd_x2z2",
+     "parts": [
+       {"what": "zone to zone along x", "material": "al6061", "section_m": [0.098747859, 0.015875], "length_m": 0.06985, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "kstbd_x2z2_x3z2", "a": "kstbd_x2z2", "b": "kstbd_x3z2",
+     "parts": [
+       {"what": "zone to zone along x", "material": "al6061", "section_m": [0.098747859, 0.015875], "length_m": 0.06985, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "kstbd_x1z1_x1z2", "a": "kstbd_x1z1", "b": "kstbd_x1z2",
+     "parts": [
+       {"what": "zone to zone along z", "material": "al6061", "section_m": [0.06985, 0.015875], "length_m": 0.09525, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "kstbd_x2z1_x2z2", "a": "kstbd_x2z1", "b": "kstbd_x2z2",
+     "parts": [
+       {"what": "zone to zone along z", "material": "al6061", "section_m": [0.06985, 0.015875], "length_m": 0.09525, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "kstbd_x3z1_x3z2", "a": "kstbd_x3z1", "b": "kstbd_x3z2",
+     "parts": [
+       {"what": "zone to zone along z", "material": "al6061", "section_m": [0.06985, 0.015875], "length_m": 0.09525, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "bstop_y1z1_y2z1", "a": "bstop_y1z1", "b": "bstop_y2z1",
+     "parts": [
+       {"what": "zone to zone along y", "material": "al6061", "section_m": [0.09525, 0.015875], "length_m": 0.040866666, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "bstop_y2z1_y3z1", "a": "bstop_y2z1", "b": "bstop_y3z1",
+     "parts": [
+       {"what": "zone to zone along y", "material": "al6061", "section_m": [0.09525, 0.015875], "length_m": 0.040866666, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "bstop_y1z2_y2z2", "a": "bstop_y1z2", "b": "bstop_y2z2",
+     "parts": [
+       {"what": "zone to zone along y", "material": "al6061", "section_m": [0.09525, 0.015875], "length_m": 0.040866666, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "bstop_y2z2_y3z2", "a": "bstop_y2z2", "b": "bstop_y3z2",
+     "parts": [
+       {"what": "zone to zone along y", "material": "al6061", "section_m": [0.09525, 0.015875], "length_m": 0.040866666, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "bstop_y1z1_y1z2", "a": "bstop_y1z1", "b": "bstop_y1z2",
+     "parts": [
+       {"what": "zone to zone along z", "material": "al6061", "section_m": [0.040866667, 0.015875], "length_m": 0.09525, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "bstop_y2z1_y2z2", "a": "bstop_y2z1", "b": "bstop_y2z2",
+     "parts": [
+       {"what": "zone to zone along z", "material": "al6061", "section_m": [0.040866666, 0.015875], "length_m": 0.09525, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "bstop_y3z1_y3z2", "a": "bstop_y3z1", "b": "bstop_y3z2",
+     "parts": [
+       {"what": "zone to zone along z", "material": "al6061", "section_m": [0.040866667, 0.015875], "length_m": 0.09525, "tag": "DERIVED", "note": "k t w / L of the 15.875 mm plate, zone centre to zone centre"}
+     ]},
+    {"id": "plate_y1x1_gap", "a": "plate_y1x1", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004679, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 6076 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y1x2_gap", "a": "plate_y1x2", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004679, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 6076 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y1x3_gap", "a": "plate_y1x3", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004679, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 6076 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y2x1_gap", "a": "plate_y2x1", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004264, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5537 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y2x2_gap", "a": "plate_y2x2", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004264, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5537 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y2x3_gap", "a": "plate_y2x3", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004264, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5537 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y3x1_gap", "a": "plate_y3x1", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004471, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5806 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y3x2_gap", "a": "plate_y3x2", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004471, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5806 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y3x3_gap", "a": "plate_y3x3", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004471, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5806 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y4x1_gap", "a": "plate_y4x1", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004471, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5806 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y4x2_gap", "a": "plate_y4x2", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004471, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5806 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y4x3_gap", "a": "plate_y4x3", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004471, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5806 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y5x1_gap", "a": "plate_y5x1", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004471, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5806 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y5x2_gap", "a": "plate_y5x2", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004471, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5806 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "plate_y5x3_gap", "a": "plate_y5x3", "b": "mount",
+     "parts": [
+       {"what": "radiation across the 1.6 mm gap, plate bottom to deck", "g_w_per_k": 0.004471, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "mount leg, linearised: e_eff x 4 sigma T^3 x A = 0.1350 x 5.705 W/m2/K x 5806 mm2 (the zone; the 15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/0.14 + 1/0.79 - 1): plate bottom chemical conversion coat e 0.14 (ASSUMED finish; bare polished 0.04 gives 0.29 of this value, anodized 0.84 gives 5.1 times), deck clear anodize e 0.79 (pc_plate; the tray at 0.84 changes e_eff by 1 percent). T = 293 K; a conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer areas not subtracted (0.7 percent)"}
+     ]},
+    {"id": "a5_lock_flange_web", "a": "launch_lock", "b": "a5_lock_flange", "note": "v3 assembly 5: the lock block to its forward flange (one machined part)",
+     "parts": [
+       {"what": "3 mm shell of the block, forward half, centre to base", "material": "al6061", "section_m": [0.1258, 0.003], "length_m": 0.033, "tag": "DERIVED", "note": "k t w / L of the 3 mm shell: half of the wall section of v2 (251.6 mm around the block) over 33 mm, block centre to base (as v2)"},
+       {"what": "flange, wall line to the clamped zone of a forward screw", "g_w_per_k": 2.39, "count": 2, "tag": "DERIVED", "note": "sheet conduction from a straight line to a circle: G = k t 2 pi / acosh(d / a) = 167 x 0.003 x 2 pi / acosh(7.5 / 3.75); d from the wall to the hole, a the zone radius; two zones in parallel"}
+     ]},
+    {"id": "a5_shield_flange", "a": "shield", "b": "a5_lock_flange", "note": "v3 assembly 5: the foot of the blocking plate clamped on the forward flange of the lock by the two screws of joint a5_shield_foot. Written as a conductor because a joint has one contact per (a, b) and this stack has three layers. Every part is counted twice: two screws in parallel. No isolator: the plate should follow the mounting plate, which is warmer than the sky it hides",
+     "parts": [
+       {"what": "blocking plate, centre to the bend, one screw share wide", "material": "al6061", "section_m": [0.0494, 0.002], "length_m": 0.048, "count": 2, "tag": "DERIVED", "note": "k t w / L: 49.4 mm (98.8 / 2) x 2 mm over 48 mm (half of the 96 mm height)"},
+       {"what": "foot, bend line to the clamped zone", "g_w_per_k": 1.282, "count": 2, "tag": "DERIVED", "note": "G = k t 2 pi / acosh(d / a) = 167 x 0.002 x 2 pi / acosh(10 / 3.75); the hole is 10 mm from the inner face of the plate (CAD)"},
+       {"what": "bare Al-Al contact, foot on the flange, in the clamped zone", "g_w_per_k": 0.2457, "count": 2, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 35.1 mm2 (annulus 7.5 mm = 2.5 d outside, 3.4 mm clearance hole inside); 1.0 N m and nut factor 0.2 give 1.7 kN and 47 MPa in the zone (ASSUMED). Faying faces bare or conversion coated: the silver Teflon tape is cut away under the part. The face outside the zone is taken as not in contact"},
+       {"what": "forward flange of the lock under the zone, half of its 3 mm thickness", "g_w_per_k": 3.908, "count": 2, "tag": "DERIVED", "note": "k A / L: 167 W/m/K x 35.1 mm2 / 1.5 mm"}
+     ]},
+    {"id": "a5_flange_plate_y2x3", "a": "a5_lock_flange", "b": "plate_y2x3", "note": "v3 assembly 5: the forward flange of the lock clamped on the mounting plate by the screw at x 101.6, y -40.7 (joint a5_shield_foot). No isolator: see joint a5_lock_tab",
+     "parts": [
+       {"what": "forward flange of the lock under the zone, half of its 3 mm thickness", "g_w_per_k": 3.908, "tag": "DERIVED", "note": "k A / L: 167 W/m/K x 35.1 mm2 / 1.5 mm"},
+       {"what": "contact, flange on the mounting plate, in the clamped zone", "g_w_per_k": 0.2457, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 35.1 mm2 (annulus 7.5 mm = 2.5 d outside, 3.4 mm clearance hole inside); 1.0 N m and nut factor 0.2 give 1.7 kN and 47 MPa in the zone (ASSUMED). Faying faces bare or conversion coated: the silver Teflon tape is cut away under the part. The face outside the zone is taken as not in contact"},
+       {"what": "constriction in the mounting plate", "g_w_per_k": 1.312, "tag": "DERIVED", "note": "in-plane constriction in the 4.762 mm plate from the 7.5 mm zone into a strip one bolt share wide: G = pi k t / ln(1 / sin(pi a / p)), a 3.75 mm, p 78.8 mm (the pitch of the two screws; one side only: the screw line is 12.7 mm from the plate edge)"}
+     ]},
+    {"id": "a5_flange_plate_y3x3", "a": "a5_lock_flange", "b": "plate_y3x3", "note": "v3 assembly 5: the forward flange of the lock clamped on the mounting plate by the screw at x 101.6, y 38.1 (joint a5_shield_foot). No isolator: see joint a5_lock_tab",
+     "parts": [
+       {"what": "forward flange of the lock under the zone, half of its 3 mm thickness", "g_w_per_k": 3.908, "tag": "DERIVED", "note": "k A / L: 167 W/m/K x 35.1 mm2 / 1.5 mm"},
+       {"what": "contact, flange on the mounting plate, in the clamped zone", "g_w_per_k": 0.2457, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 35.1 mm2 (annulus 7.5 mm = 2.5 d outside, 3.4 mm clearance hole inside); 1.0 N m and nut factor 0.2 give 1.7 kN and 47 MPa in the zone (ASSUMED). Faying faces bare or conversion coated: the silver Teflon tape is cut away under the part. The face outside the zone is taken as not in contact"},
+       {"what": "constriction in the mounting plate", "g_w_per_k": 1.312, "tag": "DERIVED", "note": "in-plane constriction in the 4.762 mm plate from the 7.5 mm zone into a strip one bolt share wide: G = pi k t / ln(1 / sin(pi a / p)), a 3.75 mm, p 78.8 mm (the pitch of the two screws; one side only: the screw line is 12.7 mm from the plate edge)"}
+     ]}
+  ],
+  "fasteners": {
+    "m4x12_fh": {"material": "a2_70", "mass_kg": 0.0013, "tag": "ASSUMED", "note": "M4 x 12 countersunk socket screw ISO 10642, A2-70 (18-8); catalogue mass about 1.3 g; into a locking helical insert"},
+    "m4x16_shcs": {"material": "a2_70", "mass_kg": 0.0023, "tag": "ASSUMED", "note": "M4 x 16 socket head ISO 4762, A2-70, with one flat washer; about 2.3 g"},
+    "m4x20_shcs": {"material": "a2_70", "mass_kg": 0.0027, "tag": "ASSUMED", "note": "M4 x 20 socket head ISO 4762, A2-70, with one flat washer; about 2.7 g"},
+    "n8x5_8_a286": {"material": "a286", "mass_kg": 0.003, "tag": "ASSUMED", "note": "#8-32 x 5/8 in socket head, A286 (Aegis: A286 into 18-8 inserts), with its flat washer and two G10 washers; about 3 g"},
+    "m3x8_shcs_a5": {"material": "a2_70", "mass_kg": 0.0009, "tag": "ASSUMED", "note": "M3 x 8 socket head ISO 4762, A2-70, with one flat washer; about 0.9 g"},
+    "m3x10_shcs_a5": {"material": "a2_70", "mass_kg": 0.00095, "tag": "ASSUMED", "note": "M3 x 10 socket head ISO 4762, A2-70, with one flat washer; about 0.95 g"}
+  },
+  "joints": [
+    {"id": "plate_kport_aft", "fastener": "m4x12_fh", "tag": "ASSUMED", "note": "M4 x 12 flat head (ISO 10642, A2-70) from below through a countersunk 4.5 mm hole of the 4.762 mm plate into a locking helical insert (6 mm = 1.5 d) in the bottom edge of the wall. Direction: the plate is thinner than 1.5 d, so the thread is in the wall and the plate keeps its CAD thickness; the head is flush because only 1.6 mm separates the plate from the deck. Bolt pattern invented (the CAD part is one piece): ASSUMED. No isolator: the structure is one radiator and the strap puts the camera heat into it, so its parts are kept at one temperature as far as bare joints allow. Kick-load strength not analysed. Aft leg of the port kickplate (78 mm drawn, 73 mm in the CAD): 2 bolts on the centre line of the 12.7 mm foot rail (y -76.2), 10 mm from each end of the CAD leg, pitch 53 mm (13 d). Two bolts per leg because the cut-out splits the foot into two separate legs and one bolt cannot hold a leg against turning",
+     "head": [
+       {"what": "contact, 90 deg countersunk head on its seat in the plate", "g_w_per_k": 0.3334, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED, steel on aluminium; 3000 to 10000 in the research note) x 66.7 mm2 (cone between 4.5 and 8.96 mm)"},
+       {"what": "M4 shank, head seat to bolt node", "g_w_per_k": 0.03877, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 / 3.261 mm (half of the conduction length from the middle of the head seat to the middle of the engagement)"}
+     ],
+     "thread": [
+       {"what": "M4 shank, bolt node to the middle of the thread engagement", "g_w_per_k": 0.03877, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 (M4 stress area) / 3.261 mm (half of the conduction length from the head seat to the middle of the 6 mm engagement)"},
+       {"what": "thread contact, screw to helical insert", "g_w_per_k": 0.3341, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED, loaded flanks) x 66.8 mm2 (cylinder at the 3.545 mm pitch diameter over the 6 mm = 1.5 d engagement)"},
+       {"what": "thread contact, helical insert (18-8, locking) to the aluminium part", "g_w_per_k": 0.4618, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 92.4 mm2 (cylinder at the 4.9 mm pitch diameter of the insert over 6 mm); the wire of the insert itself is neglected"}
+     ],
+     "contact": [
+       {"what": "constriction in the mounting plate", "g_w_per_k": 5.333, "tag": "DERIVED", "note": "in-plane constriction in the 4.762 mm sheet from the 10 mm zone into a strip one bolt share wide: G = 2 pi k t / ln(1 / sin(pi a / p)), a 5 mm, p 39.0125 mm, both sides of the bolt line"},
+       {"what": "bare Al-Al contact in the clamped zone around the bolt", "g_w_per_k": 0.4384, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 62.6 mm2 (annulus 10 mm = 2.5 d outside, 4.5 mm clearance hole inside); 2.0 N m and nut factor 0.2 give 2.5 kN and 40 MPa in the zone (ASSUMED). Faying faces bare or conversion coated, no tape, no anodize. The foot outside the zone is taken as not in contact"},
+       {"what": "constriction into the 12.7 mm foot rail", "g_w_per_k": 3.34, "tag": "DERIVED", "note": "4 k a = 4 x 167 W/m/K x 5 mm: constriction from the 10 mm contact zone into a thick part (disc on a half space)"},
+       {"what": "port kickplate web, foot to the centre of the zone, one bolt share wide", "material": "al6061", "section_m": [0.0390125, 0.00635], "length_m": 0.0675, "tag": "DERIVED", "note": "k t w / L: the share of one bolt 39.0125 mm wide, from the faying face to the zone centre 67.5 mm above it"}
+     ],
+     "bolts": [
+       {"a": "plate_y1x1", "b": "kport_x1z1", "at_m": [-0.08525, -0.0762, 0.004762]},
+       {"a": "plate_y1x2", "b": "kport_x1z1", "at_m": [-0.03225, -0.0762, 0.004762]}
+     ]},
+    {"id": "plate_kport_fwd", "fastener": "m4x12_fh", "tag": "ASSUMED", "note": "M4 x 12 flat head (ISO 10642, A2-70) from below through a countersunk 4.5 mm hole of the 4.762 mm plate into a locking helical insert (6 mm = 1.5 d) in the bottom edge of the wall. Direction: the plate is thinner than 1.5 d, so the thread is in the wall and the plate keeps its CAD thickness; the head is flush because only 1.6 mm separates the plate from the deck. Bolt pattern invented (the CAD part is one piece): ASSUMED. No isolator: the structure is one radiator and the strap puts the camera heat into it, so its parts are kept at one temperature as far as bare joints allow. Kick-load strength not analysed. Forward leg of the port kickplate (36.5 mm drawn, 31.5 mm in the CAD): 2 bolts on the centre line of the foot rail, 8 mm (2 d) from each end of the CAD leg, pitch 15.3 mm (3.8 d)",
+     "head": [
+       {"what": "contact, 90 deg countersunk head on its seat in the plate", "g_w_per_k": 0.3334, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED, steel on aluminium; 3000 to 10000 in the research note) x 66.7 mm2 (cone between 4.5 and 8.96 mm)"},
+       {"what": "M4 shank, head seat to bolt node", "g_w_per_k": 0.03877, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 / 3.261 mm (half of the conduction length from the middle of the head seat to the middle of the engagement)"}
+     ],
+     "thread": [
+       {"what": "M4 shank, bolt node to the middle of the thread engagement", "g_w_per_k": 0.03877, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 (M4 stress area) / 3.261 mm (half of the conduction length from the head seat to the middle of the 6 mm engagement)"},
+       {"what": "thread contact, screw to helical insert", "g_w_per_k": 0.3341, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED, loaded flanks) x 66.8 mm2 (cylinder at the 3.545 mm pitch diameter over the 6 mm = 1.5 d engagement)"},
+       {"what": "thread contact, helical insert (18-8, locking) to the aluminium part", "g_w_per_k": 0.4618, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 92.4 mm2 (cylinder at the 4.9 mm pitch diameter of the insert over 6 mm); the wire of the insert itself is neglected"}
+     ],
+     "contact": [
+       {"what": "constriction in the mounting plate", "g_w_per_k": 18.03, "tag": "DERIVED", "note": "in-plane constriction in the 4.762 mm sheet from the 10 mm zone into a strip one bolt share wide: G = 2 pi k t / ln(1 / sin(pi a / p)), a 5 mm, p 18.2625 mm, both sides of the bolt line"},
+       {"what": "bare Al-Al contact in the clamped zone around the bolt", "g_w_per_k": 0.4384, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 62.6 mm2 (annulus 10 mm = 2.5 d outside, 4.5 mm clearance hole inside); 2.0 N m and nut factor 0.2 give 2.5 kN and 40 MPa in the zone (ASSUMED). Faying faces bare or conversion coated, no tape, no anodize. The foot outside the zone is taken as not in contact"},
+       {"what": "constriction into the 12.7 mm foot rail", "g_w_per_k": 3.34, "tag": "DERIVED", "note": "4 k a = 4 x 167 W/m/K x 5 mm: constriction from the 10 mm contact zone into a thick part (disc on a half space)"},
+       {"what": "port kickplate web, foot to the centre of the zone, one bolt share wide", "material": "al6061", "section_m": [0.0182625, 0.00635], "length_m": 0.0675, "tag": "DERIVED", "note": "k t w / L: the share of one bolt 18.2625 mm wide, from the faying face to the zone centre 67.5 mm above it"}
+     ],
+     "bolts": [
+       {"a": "plate_y1x3", "b": "kport_x3z1", "at_m": [0.091, -0.0762, 0.004762]},
+       {"a": "plate_y1x3", "b": "kport_x3z1", "at_m": [0.1063, -0.0762, 0.004762]}
+     ]},
+    {"id": "plate_kstbd", "fastener": "m4x12_fh", "tag": "ASSUMED", "note": "M4 x 12 flat head (ISO 10642, A2-70) from below through a countersunk 4.5 mm hole of the 4.762 mm plate into a locking helical insert (6 mm = 1.5 d) in the bottom edge of the wall. Direction: the plate is thinner than 1.5 d, so the thread is in the wall and the plate keeps its CAD thickness; the head is flush because only 1.6 mm separates the plate from the deck. Bolt pattern invented (the CAD part is one piece): ASSUMED. No isolator: the structure is one radiator and the strap puts the camera heat into it, so its parts are kept at one temperature as far as bare joints allow. Kick-load strength not analysed. Starboard kickplate, foot 209.55 x 15.875: 4 bolts on the centre line (y 60.69, edge distance 7.9 mm = 2 d), 10 mm from each end, pitch 63.2 mm (16 d)",
+     "head": [
+       {"what": "contact, 90 deg countersunk head on its seat in the plate", "g_w_per_k": 0.3334, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED, steel on aluminium; 3000 to 10000 in the research note) x 66.7 mm2 (cone between 4.5 and 8.96 mm)"},
+       {"what": "M4 shank, head seat to bolt node", "g_w_per_k": 0.03877, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 / 3.261 mm (half of the conduction length from the middle of the head seat to the middle of the engagement)"}
+     ],
+     "thread": [
+       {"what": "M4 shank, bolt node to the middle of the thread engagement", "g_w_per_k": 0.03877, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 (M4 stress area) / 3.261 mm (half of the conduction length from the head seat to the middle of the 6 mm engagement)"},
+       {"what": "thread contact, screw to helical insert", "g_w_per_k": 0.3341, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED, loaded flanks) x 66.8 mm2 (cylinder at the 3.545 mm pitch diameter over the 6 mm = 1.5 d engagement)"},
+       {"what": "thread contact, helical insert (18-8, locking) to the aluminium part", "g_w_per_k": 0.4618, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 92.4 mm2 (cylinder at the 4.9 mm pitch diameter of the insert over 6 mm); the wire of the insert itself is neglected"}
+     ],
+     "contact": [
+       {"what": "constriction in the mounting plate", "g_w_per_k": 3.563, "tag": "DERIVED", "note": "in-plane constriction in the 4.762 mm sheet from the 10 mm zone into a strip one bolt share wide: G = 2 pi k t / ln(1 / sin(pi a / p)), a 5 mm, p 63.2 mm, both sides of the bolt line"},
+       {"what": "bare Al-Al contact in the clamped zone around the bolt", "g_w_per_k": 0.4384, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 62.6 mm2 (annulus 10 mm = 2.5 d outside, 4.5 mm clearance hole inside); 2.0 N m and nut factor 0.2 give 2.5 kN and 40 MPa in the zone (ASSUMED). Faying faces bare or conversion coated, no tape, no anodize. The foot outside the zone is taken as not in contact"},
+       {"what": "constriction into the 15.875 mm wall", "g_w_per_k": 3.34, "tag": "DERIVED", "note": "4 k a = 4 x 167 W/m/K x 5 mm: constriction from the 10 mm contact zone into a thick part (disc on a half space)"},
+       {"what": "starboard kickplate, foot to the centre of the zone, one bolt share wide", "material": "al6061", "section_m": [0.0523875, 0.015875], "length_m": 0.04587607, "tag": "DERIVED", "note": "k t w / L: the share of one bolt 52.3875 mm wide, from the faying face to the zone centre 45.8761 mm above it"}
+     ],
+     "bolts": [
+       {"a": "plate_y3x1", "b": "kstbd_x1z1", "at_m": [-0.08525, 0.0606875, 0.004762]},
+       {"a": "plate_y3x2", "b": "kstbd_x2z1", "at_m": [-0.02205, 0.0606875, 0.004762]},
+       {"a": "plate_y3x3", "b": "kstbd_x2z1", "at_m": [0.04115, 0.0606875, 0.004762]},
+       {"a": "plate_y3x3", "b": "kstbd_x3z1", "at_m": [0.10435, 0.0606875, 0.004762]}
+     ]},
+    {"id": "plate_bstop", "fastener": "m4x12_fh", "tag": "ASSUMED", "note": "M4 x 12 flat head (ISO 10642, A2-70) from below through a countersunk 4.5 mm hole of the 4.762 mm plate into a locking helical insert (6 mm = 1.5 d) in the bottom edge of the wall. Direction: the plate is thinner than 1.5 d, so the thread is in the wall and the plate keeps its CAD thickness; the head is flush because only 1.6 mm separates the plate from the deck. Bolt pattern invented (the CAD part is one piece): ASSUMED. No isolator: the structure is one radiator and the strap puts the camera heat into it, so its parts are kept at one temperature as far as bare joints allow. Kick-load strength not analysed. Backstop, foot 122.6 x 15.875: 3 bolts on the centre line (x -87.31), one under the centre of each backstop zone, pitch 40.9 mm (10 d), 20.4 mm from the ends",
+     "head": [
+       {"what": "contact, 90 deg countersunk head on its seat in the plate", "g_w_per_k": 0.3334, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED, steel on aluminium; 3000 to 10000 in the research note) x 66.7 mm2 (cone between 4.5 and 8.96 mm)"},
+       {"what": "M4 shank, head seat to bolt node", "g_w_per_k": 0.03877, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 / 3.261 mm (half of the conduction length from the middle of the head seat to the middle of the engagement)"}
+     ],
+     "thread": [
+       {"what": "M4 shank, bolt node to the middle of the thread engagement", "g_w_per_k": 0.03877, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 (M4 stress area) / 3.261 mm (half of the conduction length from the head seat to the middle of the 6 mm engagement)"},
+       {"what": "thread contact, screw to helical insert", "g_w_per_k": 0.3341, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED, loaded flanks) x 66.8 mm2 (cylinder at the 3.545 mm pitch diameter over the 6 mm = 1.5 d engagement)"},
+       {"what": "thread contact, helical insert (18-8, locking) to the aluminium part", "g_w_per_k": 0.4618, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 92.4 mm2 (cylinder at the 4.9 mm pitch diameter of the insert over 6 mm); the wire of the insert itself is neglected"}
+     ],
+     "contact": [
+       {"what": "constriction in the mounting plate", "g_w_per_k": 5.094, "tag": "DERIVED", "note": "in-plane constriction in the 4.762 mm sheet from the 10 mm zone into a strip one bolt share wide: G = 2 pi k t / ln(1 / sin(pi a / p)), a 5 mm, p 40.8667 mm, both sides of the bolt line"},
+       {"what": "bare Al-Al contact in the clamped zone around the bolt", "g_w_per_k": 0.4384, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 62.6 mm2 (annulus 10 mm = 2.5 d outside, 4.5 mm clearance hole inside); 2.0 N m and nut factor 0.2 give 2.5 kN and 40 MPa in the zone (ASSUMED). Faying faces bare or conversion coated, no tape, no anodize. The foot outside the zone is taken as not in contact"},
+       {"what": "constriction into the 15.875 mm wall", "g_w_per_k": 3.34, "tag": "DERIVED", "note": "4 k a = 4 x 167 W/m/K x 5 mm: constriction from the 10 mm contact zone into a thick part (disc on a half space)"},
+       {"what": "backstop, foot to the centre of the zone, one bolt share wide", "material": "al6061", "section_m": [0.040866667, 0.015875], "length_m": 0.047625, "tag": "DERIVED", "note": "k t w / L: the share of one bolt 40.8667 mm wide, from the faying face to the zone centre 47.625 mm above it"}
+     ],
+     "bolts": [
+       {"a": "plate_y1x1", "b": "bstop_y1z1", "at_m": [-0.0873125, -0.049416666, 0.004762]},
+       {"a": "plate_y2x1", "b": "bstop_y2z1", "at_m": [-0.0873125, -0.00855, 0.004762]},
+       {"a": "plate_y3x1", "b": "bstop_y3z1", "at_m": [-0.0873125, 0.032316667, 0.004762]}
+     ]},
+    {"id": "kport_bstop", "fastener": "m4x16_shcs", "tag": "ASSUMED", "note": "M4 x 16 socket head (ISO 4762, A2-70) with a flat washer on the outer face of the 6.35 mm port kickplate, through the kickplate into a locking helical insert (6 mm = 1.5 d) in the end face of the 15.875 mm backstop (x -87.31, edge distance 7.9 mm = 2 d). 4 bolts at z 24.8, 73.3, 121.8, 170.3 (pitch 48.5 mm = 12 d; the lowest clears the foot bolts and the foot rail). Pattern invented: ASSUMED. No isolator (see plate_kstbd). ",
+     "head": [
+       {"what": "contact, washer on the outer face of the port kickplate", "g_w_per_k": 0.1787, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED) x 35.7 mm2 (washer 8 / 4.3)"},
+       {"what": "18-8 flat washer 8 / 4.3 x 0.8, through the thickness", "g_w_per_k": 0.6434, "tag": "DERIVED", "note": "k A / t: 14.4 W/m/K x 35.7 mm2 / 0.8 mm"},
+       {"what": "contact, socket head on the washer", "g_w_per_k": 0.1129, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED) x 22.6 mm2 (annulus 7 / 4.5)"},
+       {"what": "M4 shank, head to bolt node", "g_w_per_k": 0.02491, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 / 5.075 mm (half of the conduction length from under the head to the middle of the engagement)"}
+     ],
+     "thread": [
+       {"what": "M4 shank, bolt node to the middle of the thread engagement", "g_w_per_k": 0.02491, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 (M4 stress area) / 5.075 mm (half of the conduction length from the head seat to the middle of the 6 mm engagement)"},
+       {"what": "thread contact, screw to helical insert", "g_w_per_k": 0.3341, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED, loaded flanks) x 66.8 mm2 (cylinder at the 3.545 mm pitch diameter over the 6 mm = 1.5 d engagement)"},
+       {"what": "thread contact, helical insert (18-8, locking) to the aluminium part", "g_w_per_k": 0.4618, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 92.4 mm2 (cylinder at the 4.9 mm pitch diameter of the insert over 6 mm); the wire of the insert itself is neglected"}
+     ],
+     "contact": [
+       {"what": "constriction in the port kickplate web", "g_w_per_k": 2.955, "tag": "DERIVED", "note": "in-plane constriction in the 6.35 mm sheet from the 10 mm zone into a strip one bolt share wide: G = 1 pi k t / ln(1 / sin(pi a / p)), a 5 mm, p 47.625 mm, one side (the bolt line is at the edge)"},
+       {"what": "port kickplate web, bolt line to the centre of the aft zone, one bolt share wide", "material": "al6061", "section_m": [0.047625, 0.00635], "length_m": 0.031075, "tag": "DERIVED", "note": "k t w / L: 47.625 mm x 6.35 mm over 31.075 mm (x -87.31 to -56.2375)"},
+       {"what": "bare Al-Al contact in the clamped zone around the bolt", "g_w_per_k": 0.4384, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 62.6 mm2 (annulus 10 mm = 2.5 d outside, 4.5 mm clearance hole inside); 2.0 N m and nut factor 0.2 give 2.5 kN and 40 MPa in the zone (ASSUMED). Faying faces bare or conversion coated, no tape, no anodize. The foot outside the zone is taken as not in contact"},
+       {"what": "constriction into the end of the 15.875 mm backstop", "g_w_per_k": 3.34, "tag": "DERIVED", "note": "4 k a = 4 x 167 W/m/K x 5 mm: constriction from the 10 mm contact zone into a thick part (disc on a half space)"},
+       {"what": "backstop, end face to the centre of its outer zone, one bolt share wide", "material": "al6061", "section_m": [0.047625, 0.015875], "length_m": 0.020433333, "tag": "DERIVED", "note": "k t w / L: 47.625 mm (190.5 / 4) x 15.875 mm over 20.4333 mm"}
+     ],
+     "bolts": [
+       {"a": "kport_x1z1", "b": "bstop_y1z1", "at_m": [-0.0873125, -0.0762, 0.024762]},
+       {"a": "kport_x1z1", "b": "bstop_y1z1", "at_m": [-0.0873125, -0.0762, 0.073262]},
+       {"a": "kport_x1z1", "b": "bstop_y1z2", "at_m": [-0.0873125, -0.0762, 0.121762]},
+       {"a": "kport_x1z2", "b": "bstop_y1z2", "at_m": [-0.0873125, -0.0762, 0.170262]}
+     ]},
+    {"id": "kstbd_bstop", "fastener": "m4x20_shcs", "tag": "ASSUMED", "note": "M4 x 20 socket head (ISO 4762, A2-70) with a flat washer in a counterbore 8.5 x 4.5 mm of the 15.875 mm starboard kickplate (the heads must be below the outer face: the inboard wall of the housing is 2 mm away), through the kickplate into a locking helical insert (6 mm = 1.5 d) in the end face of the 15.875 mm backstop (x -87.31, edge distance 7.9 mm = 2 d). 4 bolts at z 24.8, 73.3, 121.8, 170.3 (pitch 48.5 mm = 12 d; the lowest clears the foot bolts and the foot rail). Pattern invented: ASSUMED. No isolator (see plate_kstbd). ",
+     "head": [
+       {"what": "contact, washer on the floor of the counterbore", "g_w_per_k": 0.1787, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED) x 35.7 mm2 (washer 8 / 4.3)"},
+       {"what": "18-8 flat washer 8 / 4.3 x 0.8, through the thickness", "g_w_per_k": 0.6434, "tag": "DERIVED", "note": "k A / t: 14.4 W/m/K x 35.7 mm2 / 0.8 mm"},
+       {"what": "contact, socket head on the washer", "g_w_per_k": 0.1129, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED) x 22.6 mm2 (annulus 7 / 4.5)"},
+       {"what": "M4 shank, head to bolt node", "g_w_per_k": 0.01666, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 / 7.5875 mm (half of the conduction length from under the head to the middle of the engagement)"}
+     ],
+     "thread": [
+       {"what": "M4 shank, bolt node to the middle of the thread engagement", "g_w_per_k": 0.01666, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 8.78 mm2 (M4 stress area) / 7.5875 mm (half of the conduction length from the head seat to the middle of the 6 mm engagement)"},
+       {"what": "thread contact, screw to helical insert", "g_w_per_k": 0.3341, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED, loaded flanks) x 66.8 mm2 (cylinder at the 3.545 mm pitch diameter over the 6 mm = 1.5 d engagement)"},
+       {"what": "thread contact, helical insert (18-8, locking) to the aluminium part", "g_w_per_k": 0.4618, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 92.4 mm2 (cylinder at the 4.9 mm pitch diameter of the insert over 6 mm); the wire of the insert itself is neglected"}
+     ],
+     "contact": [
+       {"what": "constriction into the 15.875 mm starboard kickplate", "g_w_per_k": 3.34, "tag": "DERIVED", "note": "4 k a = 4 x 167 W/m/K x 5 mm: constriction from the 10 mm contact zone into a thick part (disc on a half space)"},
+       {"what": "starboard kickplate, bolt line to the centre of the aft zone, one bolt share wide", "material": "al6061", "section_m": [0.047625, 0.015875], "length_m": 0.0269875, "tag": "DERIVED", "note": "k t w / L: 47.625 mm x 15.875 mm over 26.9875 mm"},
+       {"what": "bare Al-Al contact in the clamped zone around the bolt", "g_w_per_k": 0.4384, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 62.6 mm2 (annulus 10 mm = 2.5 d outside, 4.5 mm clearance hole inside); 2.0 N m and nut factor 0.2 give 2.5 kN and 40 MPa in the zone (ASSUMED). Faying faces bare or conversion coated, no tape, no anodize. The foot outside the zone is taken as not in contact"},
+       {"what": "constriction into the end of the 15.875 mm backstop", "g_w_per_k": 3.34, "tag": "DERIVED", "note": "4 k a = 4 x 167 W/m/K x 5 mm: constriction from the 10 mm contact zone into a thick part (disc on a half space)"},
+       {"what": "backstop, end face to the centre of its outer zone, one bolt share wide", "material": "al6061", "section_m": [0.047625, 0.015875], "length_m": 0.020433333, "tag": "DERIVED", "note": "k t w / L: 47.625 mm (190.5 / 4) x 15.875 mm over 20.4333 mm"}
+     ],
+     "bolts": [
+       {"a": "kstbd_x1z1", "b": "bstop_y3z1", "at_m": [-0.0873125, 0.068625, 0.024762]},
+       {"a": "kstbd_x1z1", "b": "bstop_y3z1", "at_m": [-0.0873125, 0.068625, 0.073262]},
+       {"a": "kstbd_x1z2", "b": "bstop_y3z2", "at_m": [-0.0873125, 0.068625, 0.121762]},
+       {"a": "kstbd_x1z2", "b": "bstop_y3z2", "at_m": [-0.0873125, 0.068625, 0.170262]}
+     ]},
+    {"id": "plate_deck", "fastener": "n8x5_8_a286", "tag": "ASSUMED", "src": "INPUTS 2.4, 13.4; research/pc_mount_and_deck.md 4", "note": "Mount of the plate on the pallet-carrier deck (fixed interface): #8-32 x 5/8 A286 socket head from the top of the plate into the 18-8 helical inserts of the deck (Aegis, INPUTS 2.4 answer 2), isolated by payload hardware (owner 2026-12-01): a G10 shoulder washer 9.525 / 4.5 x 1.6 mm under an 18-8 flat washer under the head, its sleeve in the 6.4 mm plate hole (no contact counted), and a G10 washer 9.525 / 4.5 x 1.6 mm between plate and deck. The 1.6 mm washer is what stands between plate and deck: the gap is 1.6 mm (not drawn; the plate bottom stays at z = 0). Hole grid DERIVED from the vendor STEP and the owner's statement of 2026-12-03 (connection tubes at the starboard end, s = -1): site x 0, +/-50.8, +/-101.6 mm, site y +206.36, +130.16, +53.96, -22.24, -98.44, -174.64, -208.29 mm; body y = site y + 63.5 mm, so the rows under the plate are body y -111.14, -34.94, +41.26, +117.46, +193.66 mm. Which holes are used is ASSUMED: 9 of the 25 under the plate, on the two edge columns x +/-101.6 next to the walls that stiffen the plate: the port margin row (x -101.6, 0, +101.6), the rear margin behind the backstop (-101.6 at y -34.94 and +41.26), and four in the housing floor (+/-101.6 at +117.46 and +193.66). Not used: the holes under the motor housing, the stage and the imaging head (no tool access), and (+101.6, -34.94), (+101.6, +41.26), which fall on the hole tabs of the launch lock. The four housing-floor bolts need access inside the housing (open question). Head and thread legs make the bolt path, the contact is the washer between plate and deck",
+     "head": [
+       {"what": "contact, plate top to the G10 shoulder washer", "g_w_per_k": 0.05535, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "h 1000 W/m2/K (ASSUMED; 300 / 1000 / 3000) x 55.4 mm2 (washer 9.525 / 4.5 mm)"},
+       {"what": "G10 shoulder washer, flange through the thickness", "g_w_per_k": 0.01937, "tag": "DERIVED", "src": "research/pc_mount_and_deck.md 4", "note": "k A / t: 0.56 W/m/K x 55.4 mm2 / 1.6 mm"},
+       {"what": "contact, G10 washer to the 18-8 flat washer", "g_w_per_k": 0.05535, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "h 1000 W/m2/K (ASSUMED; 300 / 1000 / 3000) x 55.4 mm2 (washer 9.525 / 4.5 mm)"},
+       {"what": "18-8 flat washer 9.5 / 4.5 x 0.8, through the thickness", "g_w_per_k": 0.9963, "tag": "DERIVED", "note": "k A / t: 14.4 W/m/K x 55.4 mm2 / 0.8 mm"},
+       {"what": "contact, socket head on the flat washer", "g_w_per_k": 0.1109, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED; 3000 to 10000) x 22.2 mm2 (annulus 6.9 / 4.4 mm)"},
+       {"what": "#8 shank, head to bolt node", "g_w_per_k": 0.01975, "tag": "DERIVED", "src": "research/pc_mount_and_deck.md 3", "note": "k A / L: 13 W/m/K (A286) x 9.03 mm2 / 5.94325 mm: half of the conduction length 11.8865 mm = 0.8 washer + 1.6 G10 + 4.762 plate + 1.6 G10 + 3.1245 (half of the 1.5 d engagement)"}
+     ],
+     "thread": [
+       {"what": "#8 shank, bolt node to the middle of the thread engagement", "g_w_per_k": 0.01975, "tag": "DERIVED", "src": "research/pc_mount_and_deck.md 3", "note": "k A / L: 13 W/m/K x 9.03 mm2 / 5.94325 mm (the other half)"},
+       {"what": "thread contact, A286 screw to the 18-8 insert of the deck", "g_w_per_k": 0.3583, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 71.7 mm2 (cylinder at the 3.65 mm pitch diameter over 6.249 mm = 1.5 d)"},
+       {"what": "thread contact, insert to the conversion-coated hole of the deck", "g_w_per_k": 0.4613, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 92.3 mm2; the holes are conversion coated, not anodized (Aegis)"}
+     ],
+     "contact": [
+       {"what": "contact, plate bottom to the G10 washer", "g_w_per_k": 0.05535, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "h 1000 W/m2/K (ASSUMED; 300 / 1000 / 3000) x 55.4 mm2 (washer 9.525 / 4.5 mm)"},
+       {"what": "G10 washer 9.525 / 4.5 x 1.6 between plate and deck, through the thickness", "g_w_per_k": 0.01937, "tag": "DERIVED", "src": "research/pc_mount_and_deck.md 4", "note": "k A / t: 0.56 W/m/K x 55.4 mm2 / 1.6 mm"},
+       {"what": "contact, G10 washer to the anodized deck", "g_w_per_k": 0.05535, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 4", "note": "h 1000 W/m2/K (ASSUMED; 300 / 1000 / 3000) x 55.4 mm2 (washer 9.525 / 4.5 mm)"}
+     ],
+     "bolts": [
+       {"a": "plate_y1x1", "b": "mount", "at_m": [-0.1016, -0.11114, 0.0]},
+       {"a": "plate_y1x2", "b": "mount", "at_m": [0.0, -0.11114, 0.0]},
+       {"a": "plate_y1x3", "b": "mount", "at_m": [0.1016, -0.11114, 0.0]},
+       {"a": "plate_y2x1", "b": "mount", "at_m": [-0.1016, -0.03494, 0.0]},
+       {"a": "plate_y3x1", "b": "mount", "at_m": [-0.1016, 0.04126, 0.0]},
+       {"a": "plate_y4x1", "b": "mount", "at_m": [-0.1016, 0.11746, 0.0]},
+       {"a": "plate_y4x3", "b": "mount", "at_m": [0.1016, 0.11746, 0.0]},
+       {"a": "plate_y5x1", "b": "mount", "at_m": [-0.1016, 0.19366, 0.0]},
+       {"a": "plate_y5x3", "b": "mount", "at_m": [0.1016, 0.19366, 0.0]}
+     ]},
+    {"id": "a5_lock_tab", "fastener": "m3x8_shcs_a5", "tag": "ASSUMED", "note": "Rear tab of the launch lock on the mounting plate: 1 x M3 x 8, ISO 4762 socket head, A2-70 (18-8), with an ISO 7092 flat washer, from above through a 3.4 mm hole into a locking helical insert in the 4.762 mm mounting plate (4.5 mm = 1.5 d; the insert takes nearly the full plate thickness and the screw ends inside the plate, above the 1.6 mm gap to the deck). Why M3 from above: M4 at 1.5 d (6 mm) fits neither the 4.762 mm plate nor the 3 mm tabs, and there is no room for a boss under the plate; from above the lock and the blocking plate come off with the payload on the deck, and no part changes thickness. The CAD tabs have 5.0 mm holes: to be 3.4 mm. The positions are the CAD tab holes at the v2 position of the lock; they are not deck bolts (the deck holes near them stay unused). Strength under kick and launch loads not analysed. Bare joint, no isolator: in the cold stowed cases the plate under the lock is 2 to 4 K colder than the SWIR lens (assembly-1 run), so the lock cannot warm the lens; the liner of the saddle is the isolation, and a lock on isolators would still sit at the temperature of the cavity walls it radiates to. A metal-to-metal joint keeps its preload",
+     "head": [
+       {"what": "contact, washer on the rear tab of the lock", "g_w_per_k": 0.1012, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED; 3000 to 10000) x 20.2 mm2 (washer 6 / 3.2)"},
+       {"what": "18-8 flat washer 6 / 3.2 x 0.5 (ISO 7092), through the thickness", "g_w_per_k": 0.5827, "tag": "DERIVED", "note": "k A / t: 14.4 W/m/K x 20.2 mm2 / 0.5 mm"},
+       {"what": "contact, socket head on the washer", "g_w_per_k": 0.0734, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED) x 14.7 mm2 (annulus 5.5 / 3.4)"},
+       {"what": "M3 shank, head to bolt node", "g_w_per_k": 0.02519, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 5.03 mm2 (M3 stress area) / 2.875 mm (half of the conduction length from under the head to the middle of the engagement)"}
+     ],
+     "thread": [
+       {"what": "M3 shank, bolt node to the middle of the thread engagement", "g_w_per_k": 0.02519, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 5.03 mm2 / 2.875 mm (the other half)"},
+       {"what": "thread contact, screw to helical insert", "g_w_per_k": 0.1891, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED, loaded flanks) x 37.8 mm2 (cylinder at the 2.675 mm pitch diameter over the 4.5 mm = 1.5 d engagement)"},
+       {"what": "thread contact, helical insert (18-8, locking) to the mounting plate", "g_w_per_k": 0.258, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 51.6 mm2 (cylinder at the 3.65 mm tap diameter of the insert over 4.5 mm); the wire of the insert itself is neglected"}
+     ],
+     "contact": [
+       {"what": "3 mm shell of the block, rear half, centre to base", "material": "al6061", "section_m": [0.1258, 0.003], "length_m": 0.033, "tag": "DERIVED", "note": "k t w / L of the 3 mm shell: half of the wall section of v2 (251.6 mm around the block) over 33 mm, block centre to base (as v2)"},
+       {"what": "rear wall, convergence into the root of the tab", "g_w_per_k": 1.507, "tag": "DERIVED", "note": "strip constriction in the 3 mm wall: G = pi k t / ln(1 / sin(pi w / (2 W))), w 28.8 mm (straight width of the tab), W 125.8 mm"},
+       {"what": "tab, wall line to the clamped zone", "g_w_per_k": 2.631, "tag": "DERIVED", "note": "G = k t 2 pi / acosh(d / a) = 167 x 0.003 x 2 pi / acosh(6.77 / 3.75)"},
+       {"what": "contact, tab on the mounting plate, in the clamped zone", "g_w_per_k": 0.2457, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 7000 W/m2/K (ASSUMED; 3000 / 7000 / 20000 in the research note) x 35.1 mm2 (annulus 7.5 mm = 2.5 d outside, 3.4 mm clearance hole inside); 1.0 N m and nut factor 0.2 give 1.7 kN and 47 MPa in the zone (ASSUMED). Faying faces bare or conversion coated: the silver Teflon tape is cut away under the part. The face outside the zone is taken as not in contact"},
+       {"what": "constriction in the mounting plate", "g_w_per_k": 2.671, "tag": "DERIVED", "note": "in-plane constriction in the 4.762 mm plate from the 7.5 mm zone into a strip one bolt share wide: G = 2 pi k t / ln(1 / sin(pi a / p)), a 3.75 mm, p 76.2 mm (the 76.2 mm width of the plate zone; both sides)"}
+     ],
+     "bolts": [
+       {"a": "launch_lock", "b": "plate_y2x3", "at_m": [0.05593, -0.0013, 0.004762]}
+     ]},
+    {"id": "a5_shield_foot", "fastener": "m3x10_shcs_a5", "tag": "ASSUMED", "note": "Foot of the blocking plate and forward flange of the launch lock on the mounting plate: 2 x M3 x 10 through both, ISO 4762 socket head, A2-70 (18-8), with an ISO 7092 flat washer, from above through a 3.4 mm hole into a locking helical insert in the 4.762 mm mounting plate (4.5 mm = 1.5 d; the insert takes nearly the full plate thickness and the screw ends inside the plate, above the 1.6 mm gap to the deck). Why M3 from above: M4 at 1.5 d (6 mm) fits neither the 4.762 mm plate nor the 3 mm tabs, and there is no room for a boss under the plate; from above the lock and the blocking plate come off with the payload on the deck, and no part changes thickness. The CAD tabs have 5.0 mm holes: to be 3.4 mm. The positions are the CAD tab holes at the v2 position of the lock; they are not deck bolts (the deck holes near them stay unused). Strength under kick and launch loads not analysed. Stack under the head: washer, foot 2 mm, flange 3 mm, plate. The head bears on the foot (node shield), the thread is in the plate zone; the two clamped interfaces are the conductors a5_shield_flange and a5_flange_plate_y2x3 / _y3x3, so this joint has no contact list. Sharing the screws is the reading of the CAD (equal hole pitch 78.8 mm and equal width 98.8 mm of the two parts): ASSUMED",
+     "head": [
+       {"what": "contact, washer on the foot of the blocking plate", "g_w_per_k": 0.1012, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED; 3000 to 10000) x 20.2 mm2 (washer 6 / 3.2)"},
+       {"what": "18-8 flat washer 6 / 3.2 x 0.5 (ISO 7092), through the thickness", "g_w_per_k": 0.5827, "tag": "DERIVED", "note": "k A / t: 14.4 W/m/K x 20.2 mm2 / 0.5 mm"},
+       {"what": "contact, socket head on the washer", "g_w_per_k": 0.0734, "tag": "ASSUMED", "src": "research/pc_mount_and_deck.md 3", "note": "h 5000 W/m2/K (ASSUMED) x 14.7 mm2 (annulus 5.5 / 3.4)"},
+       {"what": "M3 shank, head to bolt node", "g_w_per_k": 0.01869, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 5.03 mm2 (M3 stress area) / 3.875 mm (half of the conduction length from under the head to the middle of the engagement)"}
+     ],
+     "thread": [
+       {"what": "M3 shank, bolt node to the middle of the thread engagement", "g_w_per_k": 0.01869, "tag": "DERIVED", "note": "k A / L: 14.4 W/m/K x 5.03 mm2 / 3.875 mm (the other half)"},
+       {"what": "thread contact, screw to helical insert", "g_w_per_k": 0.1891, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED, loaded flanks) x 37.8 mm2 (cylinder at the 2.675 mm pitch diameter over the 4.5 mm = 1.5 d engagement)"},
+       {"what": "thread contact, helical insert (18-8, locking) to the mounting plate", "g_w_per_k": 0.258, "tag": "ASSUMED", "note": "h 5000 W/m2/K (ASSUMED) x 51.6 mm2 (cylinder at the 3.65 mm tap diameter of the insert over 4.5 mm); the wire of the insert itself is neglected"}
+     ],
+     "bolts": [
+       {"a": "shield", "b": "plate_y2x3", "at_m": [0.1016, -0.0407, 0.004762]},
+       {"a": "shield", "b": "plate_y3x3", "at_m": [0.1016, 0.0381, 0.004762]}
+     ]}
+  ]
+}
