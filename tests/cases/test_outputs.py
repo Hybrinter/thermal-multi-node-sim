@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from tcs.cases.assemble import Assembler, EnvSetup
@@ -13,10 +14,17 @@ from tcs.cases.outputs import (
     InputFiles,
     copy_inputs,
     findings_md,
+    orbit_history,
     peak_rows,
     write_case_files,
 )
-from tcs.cases.solve_case import CaseSolution, Failed, TransientSolution, solve_case
+from tcs.cases.solve_case import (
+    CaseSolution,
+    Failed,
+    OrbitSolution,
+    TransientSolution,
+    solve_case,
+)
 from tcs.inputs.case_schema import resolve_cases
 from tcs.inputs.load import cases_from_text
 from tcs.inputs.load_config import CONFIG_FILES, DEFAULT_CONFIG_DIR
@@ -139,3 +147,44 @@ def test_findings_md() -> None:
         "| E5 | INFO | t.json:cases[a] | cold |",
     ]
     assert findings_md("g / t", []).endswith("No findings.\n")
+
+
+CONTROLLED: dict[str, Any] = {**PLACE, "id": "c", "kind": "orbit", "beta_deg": 0.0,
+                              "flux": "bench_high", "control": "latch", "life": "bol"}  # fmt: skip
+
+
+def test_history_of_a_controlled_case_holds_the_applied_modes(
+    control_setup: EnvSetup, configs: Configs, tmp_path: Path
+) -> None:
+    """history.csv of a controlled orbit and of a controlled transient: the mode of every
+    row is the scheme's name of the mode the solver applied over the step ending there, so
+    it changes exactly where ``series.mode`` changes; the sunlit flag is that of the
+    orbit."""
+    sols = _solve(
+        control_setup, configs, CONTROLLED,
+        {"id": "h", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "duration_orbits": 1, "history": True},
+    )  # fmt: skip
+    orbit, tr = sols["c"], sols["h"]
+    assert isinstance(orbit, OrbitSolution) and isinstance(tr, TransientSolution)
+    for sol in sols.values():
+        write_case_files(tmp_path, sol, GRAPH)
+    control = orbit.problem.control
+    assert control is not None
+    series = orbit.result.series
+    assert series.mode is not None
+    hist = read_history(tmp_path / "cases" / "c" / "history.csv")
+    assert len(hist.rows) == series.t_s.size
+    got = [r.mode for r in hist.rows]
+    assert got == [control.mode_names[int(m)] for m in series.mode]
+    assert set(got) == {"on", "low"}
+    changed = [i for i in range(1, len(got)) if got[i] != got[i - 1]]
+    assert changed == (np.flatnonzero(np.diff(series.mode)) + 1).tolist()
+    assert len(changed) >= 6
+    assert hist.rows[0].sunlit and not hist.rows[len(got) // 2].sunlit
+    direct = orbit_history(orbit)
+    assert [r.mode for r in direct.rows] == got
+    run_hist = read_history(tmp_path / "cases" / "h" / "history.csv")
+    h = tr.run.history
+    assert h is not None and h.mode is not None
+    assert [r.mode for r in run_hist.rows] == [control.mode_names[int(m)] for m in h.mode]

@@ -169,3 +169,35 @@ def test_orientation_cells(tray_setup: EnvSetup, configs: Configs) -> None:
     assert orientation_word(turned) == "x=ram z=nadir"
     assert (rows[0].attitude, rows[0].orientation) == (None, "x=ram z=nadir")
     assert rows[0].orientation_index is not None and 0 <= rows[0].orientation_index < 24
+
+
+def test_controlled_orbit_rows(control_setup: EnvSetup, configs: Configs) -> None:
+    """A controlled orbit: regime operating (limits of the operating regime), no schedule
+    and no duty, the envelope peaks, converged is the stop test; a transient of two
+    orbits like it gives two orbits."""
+    controlled = {**PLACE, "id": "c", "kind": "orbit", "beta_deg": 0.0, "flux": "bench_high",
+                  "control": "latch", "life": "bol"}  # fmt: skip
+    sols = _solve(
+        control_setup, configs, controlled,
+        {"id": "t", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "duration_orbits": 2},
+    )  # fmt: skip
+    orbit = sols["c"]
+    assert isinstance(orbit, OrbitSolution)
+    res = orbit.result
+    assert res.controlled is not None
+    rows = _rows(control_setup, sols)
+    c_rows = [r for r in rows if r.case == "c"]
+    assert [r.node for r in c_rows] == ["a", "b"]
+    a, b = c_rows
+    assert a.regime is Regime.OPERATING and b.regime is Regime.OPERATING
+    assert (a.limit_cold_c, a.limit_hot_c) == pytest.approx((0.0, 70.0))
+    assert (b.limit_cold_c, b.limit_hot_c) == pytest.approx((-10.0, 60.0))
+    assert (a.schedule, a.duty, a.mode) == (None, None, None)
+    assert a.t_max_c == pytest.approx(k_to_c(float(res.t_max_k[0])))
+    assert a.t_max_c == pytest.approx(k_to_c(float(res.controlled.t_max_k[0])))
+    assert a.margin_hot_k == pytest.approx(70.0 - a.t_max_c)
+    assert (a.converged, a.orbits) == (res.controlled.settled, res.orbits)
+    t_rows = [r for r in rows if r.case == "t"]
+    assert t_rows[0].regime is Regime.OPERATING and t_rows[0].orbits == 2
+    assert t_rows[0].schedule is None and t_rows[0].converged is None

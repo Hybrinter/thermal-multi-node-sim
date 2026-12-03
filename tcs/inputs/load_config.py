@@ -166,7 +166,12 @@ def _integrator(f: Fields) -> IntegratorConfig:
 def _orbit(f: Fields) -> OrbitConfig:
     """Read ``orbit.json``. Inputs: f (Fields). Outputs: OrbitConfig."""
     return OrbitConfig(
-        dt_s=_positive(f, "dt_s"), tol_k=_positive(f, "tol_k"), max_orbits=_count(f, "max_orbits")
+        dt_s=_positive(f, "dt_s"),
+        tol_k=_positive(f, "tol_k"),
+        max_orbits=_count(f, "max_orbits"),
+        settle_orbits=_count(f, "settle_orbits"),
+        settle_tol_k=_positive(f, "settle_tol_k"),
+        settle_duty_tol=_positive(f, "settle_duty_tol"),
     )
 
 

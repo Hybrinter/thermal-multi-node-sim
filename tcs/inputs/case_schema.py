@@ -9,8 +9,12 @@ Non-obvious behaviour:
     - A field that a kind does not use is None. A transient with ``like`` leaves the point
       fields it does not write None; ``resolve_cases`` fills them from its ``like`` case.
       ``like`` is a load-time copy, not a run-time dependency (``references``).
-    - When a transient writes its own ``schedule`` it does not take ``duty`` from its
-      ``like`` case: a duty belongs to the schedule it was written for.
+    - An ``orbit`` or ``transient`` case has either a ``schedule`` (a fixed power
+      schedule of ``study.json``) or a ``control`` (a control scheme of the graph, which
+      chooses the power mode from the temperatures), never both.
+    - A transient that writes its own ``schedule`` or ``control`` takes neither of the
+      two from its ``like`` case, and not ``duty``: a duty belongs to the schedule it was
+      written for.
     - Orientation (free environments): the directions in the local orbital (LVLH) frame
       to which the +x and the +z axis of the site frame point. LVLH as in ``tcs.types``:
       +x ram, -x wake, +y starboard, -y port, +z nadir, -z zenith (right-handed,
@@ -180,6 +184,8 @@ class CaseDef:
         beta_deg (float | None): ``bound_hot`` (one value), ``orbit``, ``transient``;
         flux, schedule (str | None); duty (float | None): None for the schedule's duty;
         life (Life | None): ``orbit``, ``transient``;
+        control (str | None): ``orbit``, ``transient``, id of a control scheme of the
+        graph, in place of ``schedule``;
         like (str | None): ``transient``, id of an ``orbit`` case;
         start (Start | None): ``transient``;
         duration_s (float | None), duration_orbits (int | None),
@@ -211,6 +217,7 @@ class CaseDef:
     history: bool
     heatflow: bool
     prov: Provenance
+    control: str | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -230,7 +237,7 @@ class CaseFile:
 
 POINT_FIELDS: tuple[str, ...] = (
     "environment", "pose", "attitude", "orientation", "beta_deg", "flux", "schedule", "duty",
-    "life",
+    "life", "control",
 )  # fmt: skip
 
 
@@ -248,10 +255,12 @@ def _resolved(case: CaseDef, base: CaseDef) -> CaseDef:
     """A transient with the point fields it does not write taken from ``base``.
 
     Inputs: case (CaseDef): the transient; base (CaseDef): its ``like`` case.
-    Outputs: CaseDef. Notes: ``duty`` is taken only when the transient keeps the schedule.
+    Outputs: CaseDef. Notes: ``schedule``, ``control`` and ``duty`` are taken together,
+    and only when the transient writes neither a schedule nor a control.
     """
+    own_power = case.schedule is not None or case.control is not None
     duty = case.duty
-    if duty is None and case.schedule is None:
+    if duty is None and not own_power:
         duty = base.duty
     return dataclasses.replace(
         case,
@@ -261,9 +270,10 @@ def _resolved(case: CaseDef, base: CaseDef) -> CaseDef:
         orientation=case.orientation if case.orientation is not None else base.orientation,
         beta_deg=case.beta_deg if case.beta_deg is not None else base.beta_deg,
         flux=case.flux if case.flux is not None else base.flux,
-        schedule=case.schedule if case.schedule is not None else base.schedule,
+        schedule=case.schedule if own_power else base.schedule,
         duty=duty,
         life=case.life if case.life is not None else base.life,
+        control=case.control if own_power else base.control,
     )
 
 
@@ -293,6 +303,7 @@ type PointKey = tuple[
     str | None,
     float | None,
     Life | None,
+    str | None,
 ]
 
 
@@ -303,7 +314,7 @@ def _point(case: CaseDef) -> PointKey:
     """
     return (
         case.environment, case.pose, case.attitude, case.orientation, case.beta_deg,
-        case.flux, case.schedule, case.duty, case.life,
+        case.flux, case.schedule, case.duty, case.life, case.control,
     )  # fmt: skip
 
 
@@ -312,7 +323,8 @@ def same_point(a: CaseDef, b: CaseDef) -> bool:
 
     Inputs: a, b (CaseDef): resolved cases.
     Outputs: bool: environment, pose, attitude, orientation, beta, flux set, schedule,
-        duty and life are equal (duty compared as written; None is the schedule's duty).
+        duty, life and control scheme are equal (duty compared as written; None is the
+        schedule's duty).
     """
     return _point(a) == _point(b)
 

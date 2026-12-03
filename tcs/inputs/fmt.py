@@ -10,15 +10,17 @@ Layout rules:
       written one record per line (materials, finishes, poses, power rows, nodes,
       conductors, sky regions, cases, flux sets, schedules). Other top-level values stay
       on one line.
-    - Inside a record, a non-empty ``mass``, ``surfaces`` or ``parts`` list is expanded
-      one item per line, three columns deeper than the record; the keys before the
-      first expanded list share the record's first line.
+    - Inside a record, a non-empty ``mass``, ``surfaces``, ``parts`` or ``rules`` list is
+      expanded one item per line, three columns deeper than the record; the keys before
+      the first expanded list share the record's first line.
     - Keys of nested objects follow one global order (``HEAD`` then unknown keys in
       written order then ``TAIL``), so provenance comes last on every line. ``HEAD``
       holds the record orders of every file kind as subsequences: a case record
       (``id, title, kind, environment, pose, attitude, orientation, mode,
-      beta_search_deg, beta_deg, flux, schedule, duty, life, like, start, duration_h,
-      duration_orbits, until_settled, history, heatflow``), a case ``start``
+      beta_search_deg, beta_deg, flux, schedule, control, duty, life, like, start,
+      duration_h, duration_orbits, until_settled, history, heatflow``), a rule of a
+      control scheme (``id, mode, sense, limit, trip_offset_k, reset_offset_k, when``),
+      a case ``start``
       (``uniform_c, state_file, default_c, end_of``), ``until_settled`` (``reference,
       max_orbits``), ``orientation`` (``x, z``), a mission window (``start, end``) and a
       boundary temperature (``high, low``).
@@ -38,7 +40,7 @@ from .load_json import Json, JsonObject, parse_json
 TOP_ORDER: dict[str, tuple[str, ...]] = {
     "tcs-graph/1": (
         "schema", "name", "description", "frame", "totals", "materials", "finishes",
-        "poses", "power", "mount", "nodes", "conductors",
+        "poses", "power", "controls", "mount", "nodes", "conductors",
     ),
     "tcs-env/1": (
         "schema", "name", "description", "frame", "attitude", "poses", "placement", "mount",
@@ -61,7 +63,10 @@ TOP_ORDER: dict[str, tuple[str, ...]] = {
         "schema", "description", "residual_tol_w", "step_tol_k", "max_step_k",
         "max_iterations_per_step", "max_split_depth", "bdf2_max_step_ratio",
     ),
-    "tcs-config-orbit/1": ("schema", "description", "dt_s", "tol_k", "max_orbits"),
+    "tcs-config-orbit/1": (
+        "schema", "description", "dt_s", "tol_k", "max_orbits", "settle_orbits", "settle_tol_k",
+        "settle_duty_tol",
+    ),
     "tcs-config-transient/1": (
         "schema", "description", "dt_s", "settle_tol_k", "settle_confirm_orbits",
         "default_max_orbits",
@@ -74,9 +79,10 @@ TOP_ORDER: dict[str, tuple[str, ...]] = {
 
 HEAD: tuple[str, ...] = (
     "id", "node", "to", "what", "label", "title", "color", "kind", "set", "shape", "group",
-    "a", "b", "poses",
+    "a", "b", "poses", "default", "sunlit", "eclipse",
     "environment", "pose", "attitude", "orientation", "mode", "on_mode", "off_mode",
-    "beta_search_deg", "beta_deg", "flux", "schedule", "duty", "life", "like", "start", "end",
+    "beta_search_deg", "beta_deg", "flux", "schedule", "control", "duty", "life", "like",
+    "start", "end",
     "uniform_c", "state_file", "default_c", "end_of", "duration_h", "duration_orbits",
     "until_settled", "reference", "max_orbits", "history", "heatflow", "x", "z", "view_xy",
     "heat_capacity_j_per_k", "temp_c", "high", "low", "origin_m", "rotate", "corner_m",
@@ -84,7 +90,8 @@ HEAD: tuple[str, ...] = (
     "moves", "x_m", "y_m", "z_m", "radius_m", "az_deg", "el_deg", "half_angle_deg", "side",
     "masked_by", "finish", "footprint", "material", "mass_kg", "size_m", "section_m",
     "length_m", "g_w_per_k", "count", "g_on_w_per_k", "g_off_w_per_k", "on_above_c",
-    "off_below_c", "sense", "q_max_w", "starts_on", "w", "power_w", "cp_j_per_kg_k",
+    "off_below_c", "sense", "q_max_w", "starts_on", "limit", "trip_offset_k",
+    "reset_offset_k", "when", "w", "power_w", "cp_j_per_kg_k",
     "k_w_per_m_k", "rho_kg_per_m3", "absorptance", "bol", "eol", "emittance", "min_temp_c",
     "solar_w_per_m2", "albedo", "olr_w_per_m2", "altitude_m", "albedo_sza_correction", "min",
     "max", "cold_survival_c", "cold_operating_c", "hot_operating_c", "hot_survival_c",
@@ -92,8 +99,8 @@ HEAD: tuple[str, ...] = (
     "visibility_directions", "visibility_points_per_surface", "flux_steps_per_orbit",
     "switch",
 )  # fmt: skip
-TAIL: tuple[str, ...] = ("tag", "src", "note", "mass", "limits", "surfaces", "parts")
-EXPANDED: frozenset[str] = frozenset({"mass", "surfaces", "parts"})
+TAIL: tuple[str, ...] = ("tag", "src", "note", "mass", "limits", "surfaces", "parts", "rules")
+EXPANDED: frozenset[str] = frozenset({"mass", "surfaces", "parts", "rules"})
 _HEAD_RANK = {key: i for i, key in enumerate(HEAD)}
 _TAIL_RANK = {key: i for i, key in enumerate(TAIL)}
 
@@ -144,7 +151,7 @@ def inline(value: Json) -> str:
 
 
 def _is_expanded(key: str, value: Json) -> bool:
-    """True for a non-empty mass/surfaces/parts list of objects. Outputs: bool."""
+    """True for a non-empty mass/surfaces/parts/rules list of objects. Outputs: bool."""
     return (
         key in EXPANDED
         and isinstance(value, list)

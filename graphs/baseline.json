@@ -3,7 +3,7 @@
   "name": "baseline",
   "description": "Payload geometry taken from the CAD assembly gimbal.3.SLDASM (PACT 11.19): base plate, two kickplates and backstop as bolted plates, motor housing through the port kickplate with the stage controller on its lid, Jetson and EPS on the outer face of the starboard kickplate, imaging head as a box with two lens cylinders, launch lock and lens blocking plate. Silver Teflon 10 mil is the finish of every exposed aluminium face. The two contacts of the lens barrels in the launch lock (conductors lock_vis and lock_swir) exist in the stowed pose only. Installed as graphs/baseline.json; it replaced the graph of the first study on 2026-12-02.",
   "frame": "Body frame, metres. +x = stowed lens direction (ram on-facility), +y = outward normal of the starboard kickplate, which carries the Jetson and the EPS (the motor is on the port kickplate, -y), +z = open aperture side (nadir on-facility). z = 0 is the face the payload stands on. x = 0 and y = 0 are the centre lines of the 0.2286 x 0.254 m base plate. From the CAD frame of gimbal.3.SLDASM, in mm: x = X - 672.156, y = 1281.733 - Z, z = Y - 635.384. Surfaces are written in the operating pose.",
-  "totals": {"mass_kg": 7.268, "power_w": {"imaging": 50.0}, "tag": "DERIVED", "src": "INPUTS 13.2, 5.2", "note": "mass is the sum of the CAD and data sheet masses below (INPUTS 3.2 gave 6.1 kg); power GIVEN"},
+  "totals": {"mass_kg": 7.268, "power_w": {"imaging": 50.0, "cameras_on": 22.2222222}, "tag": "DERIVED", "src": "INPUTS 13.2, 5.2", "note": "mass is the sum of the CAD and data sheet masses below (INPUTS 3.2 gave 6.1 kg); power GIVEN"},
   "materials": {
     "al6061": {"cp_j_per_kg_k": 896.0, "k_w_per_m_k": 167.0, "rho_kg_per_m3": 2700.0, "tag": "VERIFIED", "src": "INPUTS 8.4 (density ASSUMED)"},
     "copper": {"cp_j_per_kg_k": 385.0, "tag": "VERIFIED", "src": "INPUTS 8.4"},
@@ -27,13 +27,20 @@
     "stowed": {"group": "imaging", "axis": "y", "pivot_m": [0.030275, 0.0, 0.095262], "angle_deg": 90.0, "note": "every surface of the nodes in group imaging turns about the stage axis; the lens axes are parallel to the base plate, the lens fronts face +x behind the blocking plate and the barrels lie over the launch lock"}
   },
   "power": [
-    {"node": "vis_camera", "w": {"imaging": 5.0}, "tag": "GIVEN", "src": "INPUTS 5.2"},
-    {"node": "swir_camera", "w": {"imaging": 5.0}, "tag": "GIVEN", "src": "INPUTS 5.2"},
+    {"node": "vis_camera", "w": {"imaging": 5.0, "cameras_on": 5.0}, "tag": "GIVEN", "src": "INPUTS 5.2"},
+    {"node": "swir_camera", "w": {"imaging": 5.0, "cameras_on": 5.0}, "tag": "GIVEN", "src": "INPUTS 5.2"},
     {"node": "motor_stator", "w": {"imaging": 5.0}, "tag": "GIVEN", "src": "INPUTS 13.3", "note": "half of the 10 W motor budget (0 W while holding)"},
     {"node": "motor_controller", "w": {"imaging": 5.0}, "tag": "GIVEN", "src": "INPUTS 13.3", "note": "half of the 10 W motor budget"},
-    {"node": "jetson", "w": {"imaging": 25.0, "idle": 10.0, "heater": 25.0}, "tag": "GIVEN", "src": "INPUTS 5.2, 2.2"},
-    {"node": "eps", "w": {"imaging": 5.0, "idle": 1.1111111, "heater": 2.7777778}, "tag": "DERIVED", "src": "INPUTS 5.2", "note": "10 percent of the EPS input: 1/9 of the power delivered to the other sources in the same mode"}
+    {"node": "jetson", "w": {"imaging": 25.0, "cameras_on": 10.0, "idle": 10.0, "heater": 25.0}, "tag": "GIVEN", "src": "INPUTS 5.2, 2.2"},
+    {"node": "eps", "w": {"imaging": 5.0, "cameras_on": 2.2222222, "idle": 1.1111111, "heater": 2.7777778}, "tag": "DERIVED", "src": "INPUTS 5.2", "note": "10 percent of the EPS input: 1/9 of the power delivered to the other sources in the same mode"}
   ],
+  "controls": {
+    "latch": {"default": {"sunlit": "imaging", "eclipse": "idle"}, "tag": "ASSUMED", "src": "INPUTS 2.2", "note": "first trial thresholds (owner, 2026-12-02): stop imaging 2 K below the hot operating limit of the visible camera and resume 3 K lower; in eclipse switch the cameras on 2 K above a cold survival limit of the optics and off 3 K higher",
+     "rules": [
+       {"id": "vis_hot", "mode": "idle", "sense": ["vis_camera"], "limit": "hot_operating_c", "trip_offset_k": -2.0, "reset_offset_k": -5.0},
+       {"id": "cold", "mode": "cameras_on", "sense": ["vis_lens_front", "vis_lens_barrel", "swir_lens", "vis_camera", "swir_camera"], "limit": "cold_survival_c", "trip_offset_k": 2.0, "reset_offset_k": 5.0, "when": "eclipse"}
+     ]}
+  },
   "mount": {"node": "plate", "footprint": {"id": "mount_footprint", "x_m": [-0.1143, 0.1143], "y_m": [-0.127, 0.127], "z_m": 0.0, "tag": "DERIVED", "src": "INPUTS 13.2", "note": "the 228.6 x 254.0 mm base plate; an environment cuts it out of its deck or tray"}},
   "nodes": [
     {"id": "vis_lens_front", "label": "Visible lens, front element", "group": "imaging", "view_xy": [5, 0],

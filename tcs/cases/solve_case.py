@@ -9,7 +9,8 @@ Non-obvious behaviour:
       ``bound_hot``, ``LOW`` for ``bound_cold``) in study order. Its point has beta 0,
       life ``BOL`` and no schedule; the bounds module sets beta and life itself.
     - The point of an ``orbit`` or ``transient`` case takes the duty of the schedule
-      (``schedule_duty``) when the case writes none.
+      (``schedule_duty``) when the case writes none. A case with a control scheme has no
+      schedule and no duty.
     - Transient start (N,), network node order: ``uniform`` sets every node; ``end_of``
       takes the last row of the last orbit of an ``orbit`` solution or ``final_k`` of a
       ``transient`` solution; ``state_file`` takes the deg C value of each node name from
@@ -21,7 +22,9 @@ Non-obvious behaviour:
     - An ``until_settled`` transient whose point equals the point of its reference reuses
       the reference problem (the same loads, no second assembly).
     - A reference that is ``Failed``, missing from ``deps``, or an ``orbit`` that did not
-      converge gives ``Failed`` with ``blocked_by`` set, without a solve (spec 3.3).
+      converge gives ``Failed`` with ``blocked_by`` set, without a solve (spec 3.3). An
+      orbit with a control scheme that did not meet its stop test does not block: its
+      peaks are the envelope of two runs and stay usable (rule E9 reports it).
     - ``RuntimeError``, ``ValueError`` and ``ArithmeticError`` of a solve give
       ``Failed`` with ``blocked_by`` None. Other exceptions propagate (tool errors).
     - The records hold arrays and plain records only (the problem included: network,
@@ -138,11 +141,14 @@ def point_of(case: CaseDef, study: Study) -> Point:
 
     Inputs: case (CaseDef): resolved (``like`` applied); study (Study).
     Outputs: Point: ``duty`` as written, or the duty of the schedule (``schedule_duty``)
-        when the case writes none.
+        when the case writes none; no schedule and no duty with a control scheme.
     Notes: raises ValueError when a point field is missing.
     """
-    schedule = _need(case.schedule, "schedule", case)
-    duty = case.duty if case.duty is not None else schedule_duty(study, schedule)
+    schedule: str | None = None
+    duty: float | None = None
+    if case.control is None:
+        schedule = _need(case.schedule, "schedule", case)
+        duty = case.duty if case.duty is not None else schedule_duty(study, schedule)
     return Point(
         environment=_need(case.environment, "environment", case),
         pose=_need(case.pose, "pose", case),
@@ -153,6 +159,7 @@ def point_of(case: CaseDef, study: Study) -> Point:
         schedule=schedule,
         duty=duty,
         life=_need(case.life, "life", case),
+        control=case.control,
     )
 
 
@@ -224,7 +231,8 @@ def _blocked(case: CaseDef, deps: Mapping[str, CaseSolution]) -> Failed | None:
         if isinstance(dep, Failed):
             return Failed(case, f"case '{ref}' failed", ref)
         if isinstance(dep, OrbitSolution) and not dep.result.converged:
-            return Failed(case, f"case '{ref}' did not converge", ref)
+            if dep.result.controlled is None:
+                return Failed(case, f"case '{ref}' did not converge", ref)
     return None
 
 
@@ -299,7 +307,7 @@ def _stop(
     if case.duration_s is not None:
         return Duration(case.duration_s)
     if case.duration_orbits is not None:
-        return Duration(case.duration_orbits * problem.plan.period_s)
+        return Duration(case.duration_orbits * problem.period_s)
     settle = _need(case.until_settled, "stop rule", case)
     ref = deps[settle.reference]
     if not isinstance(ref, OrbitSolution):

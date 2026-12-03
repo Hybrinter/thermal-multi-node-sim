@@ -27,6 +27,13 @@ the flux grid plus the 1 s step samples of the power (R13); the flux is interpol
 linearly and periodically at the extra samples. The steady loads are the orbit mean of
 the absorbed loads plus the time-weighted mean power (R12).
 
+Control scheme (a point with ``control``): the power is not known before the solve. The
+load schedule holds the environment loads only, on the flux grid; ``Problem.control``
+holds the scheme in arrays (the power of every mode, the two default modes and the
+rules with their trip and reset temperatures in K); the solver adds the power of the
+mode it chooses at every step. ``mean_loads_w`` is then the orbit mean of the environment
+loads alone, and the problem has no mode plan.
+
 Constant power (``steady_problem``): the caller gives the environment loads per node and
 a graph mode; the problem has no schedule, and its mode plan is that of a constant
 schedule in that mode. A point without a schedule (a bound case) uses this path;
@@ -44,13 +51,14 @@ Frames: a station environment uses ``station_frames(attitude)``; a free one
 environment with sky regions (``build.exchange_for`` per orientation).
 
 Classes: EnvSetup, Problem, Bands, Assembler. Functions: periodic_interp, periodic_mean,
-node_names, output_nodes.
+node_names, output_nodes, controller_of.
 
 Satisfies: spec 3.1, 3.2, 4.2, 4.3, notes R7, R10, R11, R12, R13, R33.
 """
 
 from collections import OrderedDict
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 
@@ -66,12 +74,19 @@ from ..cases.envload import (
     station_frames,
     unit_loads,
 )
+from ..control import (
+    WHEN_ALWAYS,
+    WHEN_ECLIPSE,
+    WHEN_SUNLIT,
+    CompiledControl,
+    Controller,
+)
 from ..env import orbit_period_s
 from ..geometry.cache import GeometryResult
 from ..geometry.place import PlacedGeometry, kernel_regions
 from ..inputs.derive import conductor_g_w_per_k, node_heat_capacity_j_per_k
 from ..inputs.env_schema import Environment, EnvNodeKind
-from ..inputs.graph_schema import ConductorDef, Graph
+from ..inputs.graph_schema import ConductorDef, Graph, RuleWhen
 from ..inputs.study_schema import Study
 from ..resolve.build import exchange_for, finish_table
 from ..resolve.exchange import (
@@ -87,7 +102,13 @@ from ..resolve.refloads import flux_params
 from ..settings import Configs
 from ..types import Conductor, FloatArray, Life, LoadSchedule, Network, Node, RadLink
 from .point import Point, is_free
-from .schedule import ModePlan, mode_plan, node_power, power_at, sample_times
+from .schedule import ModePlan, mode_plan, node_power, power_at, sample_times, sunlit_at
+
+_WHEN: dict[RuleWhen, int] = {
+    RuleWhen.ALWAYS: WHEN_ALWAYS,
+    RuleWhen.SUNLIT: WHEN_SUNLIT,
+    RuleWhen.ECLIPSE: WHEN_ECLIPSE,
+}
 
 DEFAULT_START_K: float = 293.15
 LRU_SIZE: int = 64
@@ -117,22 +138,27 @@ class Problem:
 
     Inputs: network (Network); schedule (LoadSchedule | None): periodic loads, None when
         only the steady state is needed or the power is constant; mean_loads_w
-        (FloatArray, (N,)): steady loads; plan (ModePlan); beta_deg, altitude_m (float):
-        for the sunlit flag;
+        (FloatArray, (N,)): steady loads (with a control scheme: the environment loads
+        alone); plan (ModePlan | None): None with a control scheme; beta_deg, altitude_m
+        (float): for the sunlit flag;
         mount_index (int | None): conductor index of ``mount``; outputs (tuple[int,
         ...]): indices of the nodes written to the tables; e3_error (float): largest
-        relative bookkeeping error of the two bands (rule E3).
+        relative bookkeeping error of the two bands (rule E3); period_s (float): orbit
+        period; control (CompiledControl | None): the control scheme of the point, in
+        network node order; the loads then hold no power.
     """
 
     network: Network
     schedule: LoadSchedule | None
     mean_loads_w: FloatArray  # np.ndarray[float64, (N,)]
-    plan: ModePlan
+    plan: ModePlan | None
     beta_deg: float
     altitude_m: float
     mount_index: int | None
     outputs: tuple[int, ...]
     e3_error: float
+    period_s: float
+    control: CompiledControl | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -180,6 +206,19 @@ def periodic_mean(times: FloatArray, values: FloatArray, period: float) -> Float
     nxt = np.vstack([values[1:], values[:1]])  # np.ndarray[float64, (M, N)]
     out: FloatArray = np.sum(0.5 * (values + nxt) * dt[:, None], axis=0) / period
     return out
+
+
+def controller_of(problem: Problem) -> Controller | None:
+    """The controller of a problem: its scheme with the sunlit flag of its orbit.
+
+    Inputs: problem (Problem). Outputs: Controller | None: None without a scheme.
+    Notes: the sunlit flag is ``schedule.sunlit_at`` at the beta and altitude of the
+        problem, on the time axis of the load schedule (s from orbit noon).
+    """
+    if problem.control is None:
+        return None
+    sunlit = partial(sunlit_at, problem.beta_deg, problem.altitude_m, problem.period_s)
+    return Controller(problem.control, sunlit)
 
 
 def node_names(graph: Graph, env: Environment) -> tuple[str, ...]:
@@ -438,11 +477,62 @@ class Assembler:
         earth_ir = p_ir @ a_ir.to_nodes @ m_ir  # np.ndarray[float64, (T, N)]
         return inc.t_s, solar, albedo, earth_ir, e3
 
+    def compiled_control(self, control_id: str) -> CompiledControl:
+        """A control scheme of the graph in arrays, in network node order.
+
+        Inputs: control_id (str): id of a scheme in ``controls`` of the graph.
+        Outputs: CompiledControl: the modes are ``ControlDef.modes()``; the trip and
+            reset temperature of each sensed node is its own limit plus the offset.
+        Notes: raises ValueError for an unknown scheme or a sensed node that is not in
+            the network or has not the limit of its rule (validation reports both).
+        """
+        graph = self.setup.graph
+        scheme = graph.controls.get(control_id)
+        if scheme is None:
+            raise ValueError(f"control scheme '{control_id}' is not in the graph; add it.")
+        modes = scheme.modes()
+        limits = {node.id: node.limits for node in graph.nodes}
+        starts = [0]
+        sense: list[int] = []
+        trip: list[float] = []
+        reset: list[float] = []
+        for rule in scheme.rules:
+            for name in rule.sense:
+                node_limits = limits.get(name)
+                value = None if node_limits is None else node_limits.value_k(rule.limit)
+                if value is None or name not in self.index:
+                    raise ValueError(
+                        f"control scheme '{control_id}', rule '{rule.id}': node '{name}' "
+                        f"has no {rule.limit.value}."
+                    )
+                sense.append(self.index[name])
+                trip.append(value + rule.trip_offset_k)
+                reset.append(value + rule.reset_offset_k)
+            starts.append(len(sense))
+        power = [node_power(graph, mode, self.names) for mode in modes]
+        control = CompiledControl(
+            mode_names=modes,
+            mode_power_w=np.array(power, dtype=np.float64),
+            default_sunlit=modes.index(scheme.default_sunlit),
+            default_eclipse=modes.index(scheme.default_eclipse),
+            rule_ids=tuple(rule.id for rule in scheme.rules),
+            rule_start=np.array(starts, dtype=np.int64),
+            sense_node=np.array(sense, dtype=np.int64),
+            trip_k=np.array(trip, dtype=np.float64),
+            reset_k=np.array(reset, dtype=np.float64),
+            rule_hot=np.array([rule.limit.hot for rule in scheme.rules], dtype=np.bool_),
+            rule_when=np.array([_WHEN[rule.when] for rule in scheme.rules], dtype=np.int64),
+            rule_mode=np.array([modes.index(rule.mode) for rule in scheme.rules], dtype=np.int64),
+        )
+        control.check(len(self.names))
+        return control
+
     def plan(self, point: Point) -> ModePlan:
         """Mode plan of a point.
 
         Inputs: point (Point). Outputs: ModePlan.
-        Notes: raises ValueError for a point without a schedule (use ``steady_problem``).
+        Notes: raises ValueError for a point without a schedule (use ``steady_problem``;
+            a point with a control scheme has no plan either).
         """
         if point.schedule is None:
             raise ValueError("a point without a schedule has no mode plan; give a mode.")
@@ -456,7 +546,9 @@ class Assembler:
         Outputs: Bands.
         Notes: the surface loads are mapped from the incident loads on the flux grid and
             then interpolated; interpolation is linear, so their sum per node equals the
-            node loads of ``problem`` at the same times to rounding. Needs a schedule.
+            node loads of ``problem`` at the same times to rounding. Needs a schedule or
+            a control scheme; with a scheme ``power`` is zero (the caller takes the
+            power from the modes of the solution).
         """
         inc = self.incident(point).incident
         areas = self.exchange(point).areas_m2  # np.ndarray[float64, (S,)]
@@ -467,15 +559,20 @@ class Assembler:
             periodic_interp(inc.t_s, (inc.solar_w_per_m2 * areas) @ s_sol, period, times),
             periodic_interp(inc.t_s, (inc.albedo_w_per_m2 * areas) @ s_sol, period, times),
             periodic_interp(inc.t_s, (inc.earth_ir_w_per_m2 * areas) @ s_ir, period, times),
-            power_at(self.plan(point), self.setup.graph, self.names, times),
+            np.zeros((np.size(times), len(self.names)), dtype=np.float64)
+            if point.control is not None
+            else power_at(self.plan(point), self.setup.graph, self.names, times),
         )
 
     def sample_times(self, point: Point) -> tuple[FloatArray, float]:
         """Sample times of the load schedule of a point and the period.
 
-        Inputs: point (Point). Outputs: (FloatArray, (M,), period (float)).
+        Inputs: point (Point). Outputs: (FloatArray, (M,), period (float)); the flux grid
+            for a point with a control scheme.
         """
         inc = self.incident(point).incident
+        if point.control is not None:
+            return inc.t_s, inc.period_s
         return sample_times(inc.t_s, self.plan(point)), inc.period_s
 
     def _mount_index(self, network: Network) -> int | None:
@@ -485,14 +582,31 @@ class Assembler:
     def problem(self, point: Point, with_schedule: bool) -> Problem:
         """Solver input of one point with its power schedule.
 
-        Inputs: point (Point): needs a schedule; with_schedule (bool): False leaves the
-            periodic schedule out (steady solves only).
-        Outputs: Problem.
+        Inputs: point (Point): needs a schedule or a control scheme; with_schedule
+            (bool): False leaves the periodic schedule out (steady solves only).
+        Outputs: Problem. With a control scheme the loads are the environment loads on
+            the flux grid and ``control`` is set (module notes).
         """
         t_s, solar, albedo, earth_ir, e3 = self.flux_bands(point)
         period = self.incident(point).incident.period_s
-        plan = self.plan(point)
         env_load = solar + albedo + earth_ir  # np.ndarray[float64, (T, N)]
+        if point.control is not None:
+            control = self.compiled_control(point.control)
+            network = self.network(point)
+            return Problem(
+                network=network,
+                schedule=LoadSchedule(t_s, env_load, period) if with_schedule else None,
+                mean_loads_w=periodic_mean(t_s, env_load, period),
+                plan=None,
+                beta_deg=point.beta_deg,
+                altitude_m=self.setup.study.orbit.altitude_m,
+                mount_index=self._mount_index(network),
+                outputs=self.outputs,
+                e3_error=e3,
+                period_s=period,
+                control=control,
+            )
+        plan = self.plan(point)
         times = sample_times(t_s, plan)  # np.ndarray[float64, (M,)]
         q = periodic_interp(t_s, env_load, period, times)  # np.ndarray[float64, (M, N)]
         q = q + power_at(plan, self.setup.graph, self.names, times)
@@ -509,6 +623,7 @@ class Assembler:
             mount_index=self._mount_index(network),
             outputs=self.outputs,
             e3_error=e3,
+            period_s=period,
         )
 
     def steady_problem(
@@ -542,4 +657,5 @@ class Assembler:
             mount_index=self._mount_index(network),
             outputs=self.outputs,
             e3_error=e3_error,
+            period_s=period,
         )

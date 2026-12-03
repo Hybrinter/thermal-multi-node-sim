@@ -21,6 +21,7 @@ from tcs.cases.solve_case import (
     TransientSolution,
     end_state_k,
     peaks_k,
+    point_of,
     solve_case,
 )
 from tcs.inputs.case_schema import CaseDef, resolve_cases
@@ -175,3 +176,84 @@ def test_solutions_pickle(chain_setup: EnvSetup, configs: Configs) -> None:
     np.testing.assert_array_equal(end_state_k(orbit), end_state_k(sols["o"]))
     np.testing.assert_array_equal(tr.run.final_k, end_state_k(sols["t"]))
     assert back["f"] == sols["f"]
+
+
+CONTROLLED: dict[str, Any] = {**PLACE, "id": "c", "kind": "orbit", "beta_deg": 0.0,
+                              "flux": "bench_high", "control": "latch", "life": "bol"}  # fmt: skip
+
+
+def test_point_of_a_controlled_case(control_setup: EnvSetup) -> None:
+    """A case with a control scheme has no schedule and no duty; a transient like it takes
+    the scheme, one that writes a schedule does not."""
+    cases = _cases(
+        CONTROLLED,
+        {"id": "t", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "duration_orbits": 1},
+        {"id": "s", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "duration_orbits": 1, "schedule": "win"},
+    )  # fmt: skip
+    study = control_setup.study
+    c, t, s = (point_of(cases[k], study) for k in ("c", "t", "s"))
+    assert (c.control, c.schedule, c.duty) == ("latch", None, None)
+    assert t == c
+    assert (s.control, s.schedule, s.duty) == (None, "win", schedule_duty(study, "win"))
+    assert dataclasses.replace(s, schedule=None, duty=None, control="latch") == c
+
+
+def test_controlled_orbit_and_transients_end_to_end(
+    control_setup: EnvSetup, configs: Configs
+) -> None:
+    """A controlled orbit, a transient of one orbit from its end and one until settled on
+    it: solved, the transient's duration is the period of the problem, the solutions keep
+    the modes and survive pickle."""
+    cases = _cases(
+        CONTROLLED,
+        {"id": "one", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "duration_orbits": 1, "history": True},
+        {"id": "settle", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "until_settled": {"reference": "c", "max_orbits": 20}},
+    )  # fmt: skip
+    sols = _solve_all(control_setup, cases, configs)
+    c, one, settle = sols["c"], sols["one"], sols["settle"]
+    assert isinstance(c, OrbitSolution) and c.result.converged
+    assert c.result.controlled is not None and c.problem.plan is None
+    assert c.problem.control is not None and c.point.control == "latch"
+    assert isinstance(one, TransientSolution)
+    assert one.run.duration_s == pytest.approx(c.problem.period_s, rel=1e-12)
+    assert one.run.orbits_run == 1 and one.run.orbit_share is not None
+    assert one.run.history is not None and one.run.history.mode is not None
+    np.testing.assert_array_equal(one.start_k, c.result.series.temps_k[-1])
+    assert isinstance(settle, TransientSolution) and settle.run.stopped is Stopped.SETTLED
+    assert settle.problem is c.problem
+    back = pickle.loads(pickle.dumps(sols))
+    orbit = back["c"]
+    assert isinstance(orbit, OrbitSolution) and orbit.result.controlled is not None
+    assert orbit.problem.control is not None
+    assert orbit.problem.control.mode_names == ("on", "low")
+    np.testing.assert_array_equal(orbit.result.controlled.share, c.result.controlled.share)
+    assert orbit.result.series.mode is not None
+    np.testing.assert_array_equal(orbit.result.series.mode, c.result.series.mode)
+
+
+def test_unsettled_controlled_orbit_does_not_block(
+    control_setup: EnvSetup, configs: Configs
+) -> None:
+    """A controlled orbit that did not meet its stop test (max_orbits below twice
+    settle_orbits) is still a reference: its transients run; an unconverged orbit with a
+    schedule blocks as before."""
+    short = dataclasses.replace(configs, orbit=dataclasses.replace(configs.orbit, max_orbits=5))
+    cases = _cases(
+        CONTROLLED,
+        {"id": "t", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "until_settled": {"reference": "c", "max_orbits": 2}},
+    )  # fmt: skip
+    asm = Assembler(control_setup, ViewStore())
+    orbit = solve_case(asm, cases["c"], short, {}, None)
+    assert isinstance(orbit, OrbitSolution) and not orbit.result.converged
+    assert orbit.result.controlled is not None and not orbit.result.controlled.settled
+    res = solve_case(asm, cases["t"], short, {"c": orbit}, None)
+    assert isinstance(res, TransientSolution), res
+    assert res.run.orbits_run <= 2
+    plain = dataclasses.replace(orbit, result=dataclasses.replace(orbit.result, controlled=None))
+    blocked = solve_case(asm, cases["t"], short, {"c": plain}, None)
+    assert isinstance(blocked, Failed) and blocked.blocked_by == "c"

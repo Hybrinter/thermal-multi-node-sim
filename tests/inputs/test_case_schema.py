@@ -115,6 +115,69 @@ def test_resolve_drops_duty_with_new_schedule() -> None:
     assert _by_id(resolved, "of_power_loss").beta_deg == 75.0
 
 
+def _power(case_file: CaseFile, case_id: str, **fields: object) -> CaseFile:
+    """The case file with some fields of one case replaced."""
+    cases = tuple(
+        dataclasses.replace(c, **fields) if c.id == case_id else c  # type: ignore[arg-type]
+        for c in case_file.cases
+    )
+    return dataclasses.replace(case_file, cases=cases)
+
+
+def _controlled() -> CaseFile:
+    """The installed file with of_imaging_hot run by the latch scheme (no schedule, no
+    duty); of_imaging_settle is like it and writes no power field."""
+    return _power(_installed(), "of_imaging_hot", schedule=None, duty=None, control="latch")
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, (None, "latch", None)),
+        ({"schedule": "off"}, ("off", None, None)),
+        ({"schedule": "imaging", "duty": 0.25}, ("imaging", None, 0.25)),
+        ({"control": "other"}, (None, "other", None)),
+    ],
+)
+def test_resolve_like_a_controlled_orbit(
+    fields: dict[str, object], expected: tuple[str | None, str | None, float | None]
+) -> None:
+    """A transient like a controlled orbit takes its control only when it writes neither
+    a schedule nor a control: (schedule, control, duty) after resolving."""
+    case_file = _power(_controlled(), "of_imaging_settle", **fields)
+    settle = _by_id(resolve_cases(case_file), "of_imaging_settle")
+    assert (settle.schedule, settle.control, settle.duty) == expected
+    assert settle.beta_deg == 75.0 and settle.flux == "high_combined"
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, ("imaging", None, 0.5)),
+        ({"duty": 0.25}, ("imaging", None, 0.25)),
+        ({"control": "latch"}, (None, "latch", None)),
+    ],
+)
+def test_resolve_control_over_a_schedule(
+    fields: dict[str, object], expected: tuple[str | None, str | None, float | None]
+) -> None:
+    """A transient like a scheduled orbit with a duty keeps schedule and duty unless it
+    writes a control; then it takes neither the schedule nor the duty."""
+    case_file = _power(_installed(), "of_imaging_settle", **fields)
+    settle = _by_id(resolve_cases(case_file), "of_imaging_settle")
+    assert (settle.schedule, settle.control, settle.duty) == expected
+
+
+def test_same_point_compares_control() -> None:
+    """Two points that differ only in their control scheme are not the same point; the
+    resolved transient like a controlled orbit is."""
+    resolved = resolve_cases(_controlled())
+    hot = _by_id(resolved, "of_imaging_hot")
+    assert same_point(_by_id(resolved, "of_imaging_settle"), hot)
+    assert not same_point(hot, dataclasses.replace(hot, control="night"))
+    assert not same_point(hot, dataclasses.replace(hot, control=None, schedule="latch"))
+
+
 def test_references() -> None:
     """end_of and until_settled are references; like is not."""
     cases = _installed().cases

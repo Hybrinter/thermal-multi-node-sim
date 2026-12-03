@@ -26,7 +26,7 @@ Non-obvious behaviour:
       replace the page of the whole check.
     - Other files of the run folder are left as they are; files of the same name in the
       case folder are replaced. The folders are created when the case file has not run.
-    - The result rules of the solved cases (E1 to E8, B1, ``checks.case_findings``) are
+    - The result rules of the solved cases (E1 to E12, B1,``checks.case_findings``) are
       printed. A case that did not converge is written; its E2 ERROR gives exit code 1.
     - Exit code 0, or 1 when the request is wrong, an input, state-file or geometry ERROR
       stops it, the solve fails (nothing is written) or a result rule gives an ERROR.

@@ -121,6 +121,9 @@ _CYCLE_FLOOR_K = 1.0e-12
 _MAX_BRANCH_SWITCHES = 4
 _GUESS_CEILING_K = 1000.0
 BRACKET_OFFSET_K = 5.0
+SHARE_BINS = 240
+"""Parts of one period in which ``solve_cyclic_controlled`` records the time of every
+mode (22.5 s at a period of 90 minutes), the step by which its share windows slide."""
 """Kelvin added to the hot start and taken from the cold start of
 ``solve_cyclic_controlled``, so that the two starts also differ on a node that no
 power mode reaches."""
@@ -1096,8 +1099,8 @@ class ControlledOrbit:
             the period, with ``mode`` and ``rule``; ``converged`` is ``settled``,
             ``orbits_run`` the orbits of that run, ``cycle_error_k`` its last drift.
         window_orbits (int): W, the last orbits of each run that the results below are
-            taken over; at least the settle window K, more when the mode shares of single
-            orbits differ.
+            taken over: the settle window K, or K times a power of 2 when the pattern
+            does not repeat every orbit.
         t_max_k, t_min_k (FloatArray (N,)): the largest and the smallest temperature of
             every node over the last W orbits of both runs, K.
         share (FloatArray (M,)): time share of every mode, the mean of those orbits.
@@ -1143,13 +1146,67 @@ def mode_shares(segment: OrbitSegment, n_modes: int) -> FloatArray:
     return out
 
 
+def mode_bins(segment: OrbitSegment, n_modes: int, n_bins: int) -> FloatArray:
+    """Time of every mode in equal parts of one segment.
+
+    Inputs: segment (OrbitSegment) with ``mode``; n_modes (int); n_bins (int): equal
+        parts of the time span of the segment.
+    Outputs: FloatArray (n_bins, M): the time of mode m inside part b, as a share of the
+        whole span; a column sums to the share of that mode (``mode_shares``).
+    Notes: a step that crosses the edge of a part is divided between the two parts by
+        time, which is exact because its mode holds over the whole step. Raises
+        ValueError without modes.
+    """
+    if segment.mode is None:
+        raise ValueError("the segment has no modes; it was integrated without a controller")
+    t = segment.t_s
+    span = float(t[-1] - t[0])
+    h = np.diff(t)  # np.ndarray[float64, (S,)]
+    edges = t[0] + span * np.arange(n_bins + 1) / n_bins  # np.ndarray[float64, (B + 1,)]
+    out = np.zeros((n_bins, n_modes), dtype=np.float64)  # np.ndarray[float64, (B, M)]
+    for m in range(n_modes):
+        spent = np.concatenate(([0.0], np.cumsum(h * (segment.mode[1:] == m))))
+        out[:, m] = np.diff(np.interp(edges, t, spent)) / span
+    return out
+
+
+def mode_changes(segment: OrbitSegment, before: int | None) -> int:
+    """Mode changes in one segment.
+
+    Inputs: segment (OrbitSegment) with ``mode``; before (int | None): the mode of the
+        last step of the segment before, None for the first segment of a run.
+    Outputs: int: steps whose mode differs from the step before, the first step
+        compared with ``before``.
+    Notes: raises ValueError without modes.
+    """
+    if segment.mode is None:
+        raise ValueError("the segment has no modes; it was integrated without a controller")
+    modes = segment.mode[1:]
+    if modes.size == 0:
+        return 0
+    changes = int(np.count_nonzero(modes[1:] != modes[:-1]))
+    if before is not None and int(modes[0]) != before:
+        changes += 1
+    return changes
+
+
 class _BracketRun:
     """One of the two runs of ``solve_cyclic_controlled``: a stepper and its orbit records.
 
     Inputs (constructor): stepper (OrbitStepper) with a controller; n_modes (int).
     """
 
-    __slots__ = ("stepper", "n_modes", "maxs", "mins", "shares", "switches", "segment", "_last")
+    __slots__ = (
+        "stepper",
+        "n_modes",
+        "maxs",
+        "mins",
+        "shares",
+        "bins",
+        "switches",
+        "segment",
+        "_last",
+    )
 
     def __init__(self, stepper: OrbitStepper, n_modes: int) -> None:
         """Store the stepper and empty records. Inputs: see the class. Outputs: None."""
@@ -1158,6 +1215,7 @@ class _BracketRun:
         self.maxs: list[FloatArray] = []
         self.mins: list[FloatArray] = []
         self.shares: list[FloatArray] = []
+        self.bins: list[FloatArray] = []
         self.switches: list[int] = []
         self.segment: OrbitSegment | None = None
         self._last: int | None = None
@@ -1171,13 +1229,10 @@ class _BracketRun:
         assert seg.mode is not None
         self.maxs.append(np.max(seg.temps_k, axis=0))
         self.mins.append(np.min(seg.temps_k, axis=0))
-        self.shares.append(mode_shares(seg, self.n_modes))
-        modes = seg.mode[1:]
-        changes = int(np.count_nonzero(modes[1:] != modes[:-1]))
-        if self._last is not None and int(modes[0]) != self._last:
-            changes += 1
-        self.switches.append(changes)
-        self._last = int(modes[-1])
+        self.bins.append(mode_bins(seg, self.n_modes, SHARE_BINS))
+        self.shares.append(np.sum(self.bins[-1], axis=0))
+        self.switches.append(mode_changes(seg, self._last))
+        self._last = int(seg.mode[-1])
         self.segment = seg
 
     def envelope(self, start: int, stop: int | None) -> tuple[FloatArray, FloatArray]:
@@ -1212,21 +1267,30 @@ def _bracket_gap(runs: Sequence[_BracketRun], k: int) -> FloatArray:
 def _share_gap(runs: Sequence[_BracketRun], w: int) -> float:
     """The difference the share test of ``solve_cyclic_controlled`` compares.
 
-    Inputs: runs (the two runs, each with at least w orbits); w (int), the orbits the
+    Inputs: runs (the two runs, each with at least 2 w orbits); w (int), the orbits the
     shares are averaged over.
     Outputs: float: the larger of (a) the difference of the mean share of a mode over the
-    last w orbits between the two runs and (b) in either run, the spread of the share of
-    a mode from orbit to orbit, divided by w.
-    Notes: (b) is the error of the mean. A latch that runs free of the orbit is cut at a
-    different point of its cycle by every orbit end, so the share of one orbit changes
-    while the pattern is settled; over w orbits the cut parts add up to at most about
-    one dwell, which is the spread of one orbit, so the mean is good to spread / w. A
-    pattern that repeats every orbit has no spread and needs no averaging.
+    last w orbits between the two runs and (b) in either run, the spread of the mean
+    share of a mode over w orbits when the w orbits start at any of the
+    ``w SHARE_BINS + 1`` points of the last 2 w orbits that leave room for them.
+    Notes: (b) measures the error of the mean. A latch that runs free of the orbit is
+    cut at a different point of its cycle by the two ends of a span of w orbits, so
+    the mean depends on where the span starts, by as much as it is off the long-run
+    mean. A pattern tied to the orbit gives the same mean from every start. The spread
+    of whole orbits does not show this: several orbits in a row can hold the same number
+    of whole dwells and have the same share while the next one differs.
     """
-    shares = [np.array(run.shares[-w:]) for run in runs]  # each np.ndarray[float64, (w, M)]
-    between = float(np.max(np.abs(shares[0].mean(axis=0) - shares[1].mean(axis=0))))
-    spread = max(float(np.max(np.ptp(s, axis=0))) for s in shares)
-    return max(between, spread / w)
+    n = w * SHARE_BINS
+    last: list[FloatArray] = []
+    spread = 0.0
+    for run in runs:
+        bins = np.concatenate(run.bins[-2 * w :])  # np.ndarray[float64, (2 w B, M)]
+        total = np.concatenate((np.zeros((1, bins.shape[1])), np.cumsum(bins, axis=0)))
+        sliding = (total[n:] - total[:-n]) / w  # np.ndarray[float64, (w B + 1, M)]
+        spread = max(spread, float(np.max(np.ptp(sliding, axis=0))))
+        last.append(sliding[-1])
+    between = float(np.max(np.abs(last[0] - last[1])))
+    return max(between, spread)
 
 
 def solve_cyclic_controlled(
@@ -1248,10 +1312,11 @@ def solve_cyclic_controlled(
             the power of the modes.
         controller (Controller): the control scheme.
         dt_s (float): largest step, s.
-        settle_orbits (int): K, the length of the settle window in orbits, >= 1.
+        settle_orbits (int): K, the shortest settle window in orbits, >= 1.
         settle_tol_k (float): tolerance of the window peaks, K.
         settle_share_tol (float): tolerance of the mean mode shares.
-        max_orbits (int): largest number of periods of each run, >= 2 K.
+        max_orbits (int): largest number of periods of each run, >= 1. Below 2 K the
+            stop test cannot be made and the run ends unsettled.
         steady (SteadyConfig): settings of the two start solves.
         integrator (IntegratorConfig): Newton and BDF2 settings of a time step.
     Outputs: ControlledOrbit.
@@ -1269,36 +1334,37 @@ def solve_cyclic_controlled(
           and from below in the other, and the offset separates the two starts also on a
           node that no power reaches. A start solve that does not converge is replaced
           by the node default temperatures.
-        - Temperature test, after at least 2 K orbits: for every node the largest and
-          the smallest temperature over the last K orbits agree to ``settle_tol_k``
-          between the two runs and, in each run, with the K orbits before. It says the
-          thermal state has arrived.
-        - Share test, while the temperature test holds: the mean share of every mode
-          over the last W orbits agrees to ``settle_share_tol`` between the two runs,
-          and the spread of the share from orbit to orbit, divided by W, is within it
-          (``_share_gap``). W starts as K at the first orbit that meets the temperature
-          test and grows by one per orbit; an orbit that fails the temperature test
-          starts it again. So a pattern that repeats every orbit stops at once, and a
-          latch that runs free of the orbit (no eclipse) is averaged over as many orbits
-          as its share needs. The two runs can fall into step, so their agreement alone
-          does not show that the mean is good; the spread term does.
-        - The run stops when both tests hold. The reported peaks are the envelope of the
-          last W orbits of both runs, so they contain what is left of the bracket; the
-          shares are the mean over the same orbits. Without a stop W is K.
+        - Windows. A latch cycle is in general not a whole fraction of the period, so
+          the settled pattern repeats only after several orbits, or never exactly: the
+          peaks of some nodes and the mode share of one orbit then change from orbit to
+          orbit by more than the tolerances while nothing drifts. The stop test is
+          therefore made on windows of W = K, 2 K, 4 K, ... orbits (every W with 2 W
+          orbits run), and the run stops at the first W that meets both tests below.
+        - Temperature test of a window: for every node the largest and the smallest
+          temperature over the last W orbits agree to ``settle_tol_k`` between the two
+          runs and, in each run, with the W orbits before.
+        - Share test of a window: the mean share of every mode over the last W orbits
+          agrees to ``settle_share_tol`` between the two runs, and in each run the mean
+          over W orbits changes by no more than it when the W orbits start anywhere in
+          the last 2 W orbits (``_share_gap``). The two runs can fall into step, so
+          their agreement alone does not show that the mean is good; the second part
+          does.
+        - So a pattern that repeats every orbit stops with W = K, and a latch that runs
+          free of the orbit (no eclipse) is compared and averaged over as many orbits as
+          its pattern needs. The reported peaks are the envelope of the last W orbits of
+          both runs, so they contain what is left of the bracket; the shares are the
+          mean over the same orbits. Without a stop, W is the window that came closest
+          (the smallest gap in units of its tolerance), and the gaps are those of it.
         - Limits. Two runs that end in different patterns never meet the test;
-          ``gap_k`` and ``gap_share`` then show how far apart. A latch cycle that is
-          close to a whole fraction of the period changes its share slowly over many
-          orbits; the spread seen in W orbits is then smaller than the real one and the
-          mean can be off by up to half the real spread. ``share_min`` and
-          ``share_max`` of the hot-start run over all orbits (``orbit_share``) show it.
+          ``gap_k`` and ``gap_share`` then show how far apart.
         - Latches start cleared in both runs. Raises ValueError without a period or with
-          ``max_orbits`` below 2 K.
+          ``settle_orbits`` or ``max_orbits`` below 1.
     """
     if schedule.period_s is None:
         raise ValueError("solve_cyclic_controlled needs a periodic schedule")
     k = settle_orbits
-    if k < 1 or max_orbits < 2 * k:
-        raise ValueError("settle_orbits must be at least 1 and max_orbits at least twice it")
+    if k < 1 or max_orbits < 1:
+        raise ValueError("settle_orbits and max_orbits must be at least 1")
     validate(net)
     cn0 = compile_network(net)
     control = controller.control
@@ -1319,23 +1385,23 @@ def solve_cyclic_controlled(
     gap_k = np.full(cn0.n, math.inf)  # np.ndarray[float64, (N,)]
     gap_share = math.inf
     w = k
-    held = 0  # orbits in a row that met the temperature test
-    while True:
+    while not settled:
         for run in runs:
             run.step()
         done = runs[0].stepper.orbits_done
-        if done >= 2 * k:
-            gap_k = _bracket_gap(runs, k)
-            held = held + 1 if float(np.max(gap_k)) <= settle_tol_k else 0
-            w = k + max(held - 1, 0)
-            gap_share = _share_gap(runs, w)
-            if held > 0 and gap_share <= settle_share_tol:
-                settled = True
-                break
+        closest = math.inf
+        length = k
+        while 2 * length <= done and not settled:
+            window_k = _bracket_gap(runs, length)
+            window_share = _share_gap(runs, length)
+            ratio = max(float(np.max(window_k)) / settle_tol_k, window_share / settle_share_tol)
+            if ratio < closest:
+                closest, w, gap_k, gap_share = ratio, length, window_k, window_share
+            settled = ratio <= 1.0
+            length *= 2
         if done >= max_orbits:
             break
-    if not settled:
-        w = k
+    w = min(w, runs[0].stepper.orbits_done)
     hot, cold = runs
     win_hot, win_cold = hot.envelope(-w, None), cold.envelope(-w, None)
     shares = np.array(hot.shares[-w:] + cold.shares[-w:])  # np.ndarray[float64, (2 W, M)]

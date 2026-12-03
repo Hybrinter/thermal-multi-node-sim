@@ -1,13 +1,18 @@
 """One mutation of the example per graph rule; each must give exactly that rule."""
 
+import copy
 from collections.abc import Callable
 from typing import Any
 
+import pytest
+
+from tcs.inputs.validate import ValidationReport
 from tcs.types import Finding, Severity
 
 Mutate = Callable[[Any], list[Finding]]
 Node = Callable[[dict[str, Any], str], dict[str, Any]]
 Item = Callable[[list[dict[str, Any]], str], dict[str, Any]]
+Run = Callable[[Any], ValidationReport]
 
 
 def rules(findings: list[Finding]) -> set[str]:
@@ -270,3 +275,166 @@ def test_o3_unused_finish(example: dict[str, Any], new_findings: Mutate) -> None
     assert [(f.rule, f.severity, f.obj) for f in found] == [
         ("O3", Severity.INFO, "baseline.json:finishes.black_paint")
     ]
+
+
+def _latch(example: dict[str, Any]) -> dict[str, Any]:
+    """The raw latch scheme of the example graph."""
+    found: dict[str, Any] = example["graph"]["controls"]["latch"]
+    return found
+
+
+def _rule(example: dict[str, Any], rule_id: str) -> dict[str, Any]:
+    """A raw rule of the latch scheme."""
+    found: dict[str, Any] = next(r for r in _latch(example)["rules"] if r["id"] == rule_id)
+    return found
+
+
+LATCH = "baseline.json:controls.latch"
+
+
+def test_controls_baseline_is_clean(example: dict[str, Any], run: Run) -> None:
+    """The installed scheme gives no finding, and a second scheme may reuse its rule ids."""
+    assert [f for f in run(example).findings if ":controls" in f.obj] == []
+    controls = example["graph"]["controls"]
+    controls["night"] = copy.deepcopy(controls["latch"])
+    assert [f for f in run(example).findings if ":controls" in f.obj] == []
+
+
+@pytest.mark.parametrize(("scheme_id", "word"), [("Latch", "must match"), ("mount", "reserved")])
+def test_s3_control_id(
+    example: dict[str, Any], new_findings: Mutate, scheme_id: str, word: str
+) -> None:
+    """A scheme id that breaks the pattern or is reserved is S3."""
+    controls = example["graph"]["controls"]
+    controls[scheme_id] = controls.pop("latch")
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S3", f"baseline.json:controls.{scheme_id}")]
+    assert word in found[0].message
+
+
+def test_s3_rule_id(example: dict[str, Any], new_findings: Mutate) -> None:
+    """A rule id that breaks the pattern is S3 at the rule."""
+    _rule(example, "cold")["id"] = "Cold"
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S3", f"{LATCH}.rules[Cold]")]
+
+
+def test_s3_duplicate_rule_id(example: dict[str, Any], new_findings: Mutate) -> None:
+    """A rule id used twice in one scheme is S3, reported once."""
+    _rule(example, "cold")["id"] = "vis_hot"
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S3", f"{LATCH}.rules[vis_hot]")]
+    assert "used twice" in found[0].message
+
+
+@pytest.mark.parametrize("mode", ["off", "cameras_on", "heater"])
+def test_rule_mode_off_or_power_mode(
+    example: dict[str, Any], new_findings: Mutate, mode: str
+) -> None:
+    """A rule may command off or any mode of a power row."""
+    _rule(example, "vis_hot")["mode"] = mode
+    assert new_findings(example) == []
+
+
+def test_s4_rule_mode(example: dict[str, Any], new_findings: Mutate) -> None:
+    """A rule mode in no power row is S4."""
+    _rule(example, "vis_hot")["mode"] = "sleep"
+    found = new_findings(example)
+    assert [(f.rule, f.severity, f.obj) for f in found] == [
+        ("S4", Severity.ERROR, f"{LATCH}.rules[vis_hot].mode")
+    ]
+    assert "'sleep'" in found[0].message
+
+
+@pytest.mark.parametrize("part", ["sunlit", "eclipse"])
+def test_s4_default_mode(example: dict[str, Any], new_findings: Mutate, part: str) -> None:
+    """A default mode in no power row is S4 at that default; off is allowed."""
+    default = _latch(example)["default"]
+    default[part] = "sleep"
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S4", f"{LATCH}.default.{part}")]
+    default[part] = "off"
+    assert new_findings(example) == []
+
+
+def test_s4_sense_unknown_node(example: dict[str, Any], new_findings: Mutate) -> None:
+    """A sensed node that does not exist is S4."""
+    _rule(example, "cold")["sense"].append("vis_lens_rear")
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S4", f"{LATCH}.rules[cold].sense")]
+    assert "'vis_lens_rear'" in found[0].message
+
+
+@pytest.mark.parametrize("node_id", ["eps", "vis_lens_front"])
+def test_s4_sense_node_without_limit(
+    example: dict[str, Any], new_findings: Mutate, node_id: str
+) -> None:
+    """A sensed node without the rule's limit is S4: eps has no limits, the front lens
+    no hot operating limit."""
+    _rule(example, "vis_hot")["sense"] = ["vis_camera", node_id]
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S4", f"{LATCH}.rules[vis_hot].sense")]
+    assert f"'{node_id}'" in found[0].message and "hot_operating_c" in found[0].message
+
+
+def test_s5_sense_empty_or_twice(example: dict[str, Any], new_findings: Mutate) -> None:
+    """An empty sense list is S5, and so is a node named twice."""
+    rule = _rule(example, "vis_hot")
+    rule["sense"] = []
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S5", f"{LATCH}.rules[vis_hot].sense")]
+    assert "empty" in found[0].message
+    rule["sense"] = ["vis_camera", "vis_camera"]
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S5", f"{LATCH}.rules[vis_hot].sense")]
+    assert "twice" in found[0].message
+
+
+@pytest.mark.parametrize(
+    ("rule_id", "shift", "word"),
+    [
+        ("vis_hot", 0.0, "below"),
+        ("vis_hot", 1.0, "below"),
+        ("cold", 0.0, "above"),
+        ("cold", -1.0, "above"),
+    ],
+)
+def test_s5_offset_order(
+    example: dict[str, Any], new_findings: Mutate, rule_id: str, shift: float, word: str
+) -> None:
+    """A hot rule resets below its trip, a cold rule above it; equal offsets are S5 on
+    both sides, as is a reset past the trip."""
+    rule = _rule(example, rule_id)
+    rule["reset_offset_k"] = rule["trip_offset_k"] + shift
+    found = new_findings(example)
+    assert [(f.rule, f.obj) for f in found] == [("S5", f"{LATCH}.rules[{rule_id}].reset_offset_k")]
+    assert word in found[0].message
+
+
+@pytest.mark.parametrize(
+    ("limit", "node_id", "trip", "reset"),
+    [
+        ("hot_survival_c", "vis_camera", -1.0, -1.001),
+        ("cold_operating_c", "vis_camera", 1.0, 1.001),
+    ],
+)
+def test_offset_order_by_limit_side(
+    example: dict[str, Any],
+    new_findings: Mutate,
+    limit: str,
+    node_id: str,
+    trip: float,
+    reset: float,
+) -> None:
+    """The side of the limit, not its kind, sets the order: a survival limit is hot like
+    the operating one and an operating limit is cold like the survival one."""
+    rule = _rule(example, "vis_hot")
+    rule.update(limit=limit, sense=[node_id], trip_offset_k=trip, reset_offset_k=reset)
+    assert new_findings(example) == []
+
+
+def test_s6_control_tag(example: dict[str, Any], new_findings: Mutate) -> None:
+    """A scheme needs a tag."""
+    del _latch(example)["tag"]
+    found = new_findings(example)
+    assert [(f.rule, f.severity, f.obj) for f in found] == [("S6", Severity.ERROR, LATCH)]

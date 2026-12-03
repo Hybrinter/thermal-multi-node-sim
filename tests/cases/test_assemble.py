@@ -9,11 +9,20 @@ from typing import Any
 import numpy as np
 import pytest
 
-from tcs.cases.assemble import Assembler, EnvSetup, periodic_interp, periodic_mean
+from tcs.cases.assemble import (
+    Assembler,
+    EnvSetup,
+    controller_of,
+    periodic_interp,
+    periodic_mean,
+)
 from tcs.cases.envload import ViewStore
 from tcs.cases.point import Point
 from tcs.cases.schedule import node_power
-from tcs.types import Life
+from tcs.control import WHEN_ALWAYS, WHEN_ECLIPSE, WHEN_SUNLIT
+from tcs.inputs.graph_schema import LimitName
+from tcs.orbit import eclipse_fraction
+from tcs.types import Life, c_to_k
 
 Bench = tuple[Path, Path, Path]
 
@@ -168,3 +177,108 @@ def test_bench_writer_round_trip(
     """The bench writer writes three files from the chain dictionaries."""
     paths = bench_writer(tmp_path / "w", *chain_dicts)
     assert all(p.exists() for p in paths)
+
+
+def test_compiled_control_arrays(control_setup: EnvSetup) -> None:
+    """``compiled_control`` of the control bench against hand values: modes in
+    ``ControlDef.modes()`` order (not the order of the power row), power rows in network
+    order with a zero row for ``off``, trip and reset of each sensed node from its own
+    limit."""
+    asm = Assembler(control_setup, ViewStore())
+    assert asm.names == ("a", "b", "sink", "space")
+    c = asm.compiled_control("two_rules")
+    c.check(4)
+    assert c.mode_names == ("low", "off", "on")
+    np.testing.assert_array_equal(
+        c.mode_power_w, [[2.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [10.0, 0.0, 0.0, 0.0]]
+    )
+    assert (c.default_sunlit, c.default_eclipse) == (0, 1)
+    assert c.rule_ids == ("a_hot", "cold")
+    assert c.rule_start.tolist() == [0, 1, 3] and c.sense_node.tolist() == [0, 0, 1]
+    want_trip = [c_to_k(70.0 - 5.0), c_to_k(0.0 + 2.0), c_to_k(-10.0 + 2.0)]
+    want_reset = [c_to_k(70.0 - 8.0), c_to_k(0.0 + 5.0), c_to_k(-10.0 + 5.0)]
+    np.testing.assert_allclose(c.trip_k, want_trip, rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(c.reset_k, want_reset, rtol=0.0, atol=1e-12)
+    assert c.rule_hot.tolist() == [True, False]
+    assert c.rule_when.tolist() == [WHEN_SUNLIT, WHEN_ECLIPSE]
+    assert c.rule_mode.tolist() == [1, 2]
+    latch = asm.compiled_control("latch")
+    assert latch.mode_names == ("on", "low") and latch.rule_when.tolist() == [WHEN_ALWAYS]
+    assert latch.trip_k == pytest.approx([c_to_k(50.0)]) and latch.rule_mode.tolist() == [1]
+    steady = asm.compiled_control("steady")
+    assert steady.mode_names == ("on",) and steady.n_rules == 0
+    assert steady.rule_start.tolist() == [0] and steady.sense_node.size == 0
+    np.testing.assert_array_equal(steady.mode_power_w, [[10.0, 0.0, 0.0, 0.0]])
+    with pytest.raises(ValueError, match="'nothing'"):
+        asm.compiled_control("nothing")
+    graph = control_setup.graph
+    scheme = graph.controls["latch"]
+    rule = dataclasses.replace(scheme.rules[0], sense=("b",), limit=LimitName.HOT_SURVIVAL)
+    bad = dataclasses.replace(scheme, rules=(rule,))
+    setup = dataclasses.replace(
+        control_setup, graph=dataclasses.replace(graph, controls={"latch": bad})
+    )
+    with pytest.raises(ValueError, match="hot_survival_c"):
+        Assembler(setup, ViewStore()).compiled_control("latch")
+
+
+def test_controlled_problem_holds_environment_loads_only(
+    corner_control_setup: EnvSetup, make_point: Callable[..., Point]
+) -> None:
+    """A point with a control scheme: no plan, the scheme in arrays, the period, and a
+    schedule of the environment loads on the flux grid, equal to the schedule ``off`` of
+    the same point; its bands have zero power."""
+    asm = Assembler(corner_control_setup, ViewStore())
+    off_point = make_point(corner_control_setup, 60.0, "off")
+    point = make_point(corner_control_setup, 60.0, None, control="steady")
+    assert point.schedule is None and point.duty is None
+    ctrl, off = asm.problem(point, True), asm.problem(off_point, True)
+    assert ctrl.plan is None and off.plan is not None and off.control is None
+    assert ctrl.control is not None and ctrl.control.mode_names == ("on",)
+    np.testing.assert_array_equal(ctrl.control.mode_power_w, [[2.0, 0.0, 0.0]])
+    assert ctrl.period_s == off.period_s == off.plan.period_s
+    assert ctrl.schedule is not None and off.schedule is not None
+    assert ctrl.schedule.period_s == ctrl.period_s
+    np.testing.assert_array_equal(ctrl.schedule.t_s, off.schedule.t_s)
+    np.testing.assert_allclose(ctrl.schedule.q_w, off.schedule.q_w, rtol=1e-12, atol=1e-12)
+    assert float(np.ptp(ctrl.schedule.q_w[:, 0])) > 0.1
+    np.testing.assert_allclose(ctrl.mean_loads_w, off.mean_loads_w, rtol=1e-12, atol=1e-12)
+    assert asm.problem(point, False).schedule is None
+    inc = asm.incident(point).incident
+    times, period = asm.sample_times(point)
+    np.testing.assert_array_equal(times, inc.t_s)
+    assert period == ctrl.period_s
+    win = dataclasses.replace(off_point, schedule="win", duty=0.3)
+    assert asm.sample_times(win)[0].size > times.size
+    t = np.linspace(0.0, period, 37)
+    bands, plain = asm.bands_at(point, t), asm.bands_at(off_point, t)
+    assert bands.power.shape == (37, 3) and not np.any(bands.power)
+    for x, y in ((bands.solar, plain.solar), (bands.albedo, plain.albedo),
+                 (bands.earth_ir, plain.earth_ir)):  # fmt: skip
+        np.testing.assert_array_equal(x, y)
+    assert float(np.max(bands.solar)) > 0.0
+
+
+def test_controller_of_follows_the_eclipse(
+    control_setup: EnvSetup, control_points_of: Callable[[EnvSetup], dict[str, Point]]
+) -> None:
+    """No scheme, no controller; with a scheme the sunlit flag is that of the orbit: at
+    beta 0 sunlit at noon, in eclipse at midnight, for the eclipse fraction of the orbit;
+    at beta 75 (above the 70 deg of 410 km) never in eclipse."""
+    asm = Assembler(control_setup, ViewStore())
+    points = control_points_of(control_setup)
+    assert controller_of(asm.problem(points["on"], False)) is None
+    prob = asm.problem(points["latch"], False)
+    ctl = controller_of(prob)
+    assert ctl is not None and ctl.control.mode_names == ("on", "low")
+    n = 100_000
+    t = np.arange(n) * prob.period_s / n
+    flag = ctl.sunlit(t)
+    assert flag[0] and not flag[n // 2]
+    lit = 1.0 - eclipse_fraction(0.0, prob.altitude_m)
+    assert 0.55 < lit < 0.7
+    assert abs(float(np.mean(flag)) - lit) <= 2.0 / n
+    assert bool(np.all(ctl.sunlit(t + 3.0 * prob.period_s) == flag))
+    high = asm.problem(dataclasses.replace(points["latch"], beta_deg=75.0), False)
+    high_ctl = controller_of(high)
+    assert high_ctl is not None and bool(np.all(high_ctl.sunlit(t)))

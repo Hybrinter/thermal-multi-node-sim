@@ -186,7 +186,7 @@ def _timed_of(solution: OrbitSolution | TransientSolution) -> _Timed:
         return _Timed(
             solution.case, solution.point, problem.outputs, names, res.t_max_k, res.t_min_k,
             series.t_mean_k, series.rate_k_per_min, res.branches[0].temps_k, res.converged,
-            res.orbits, series.imbalance, series.q_mount_w, None, problem.plan.period_s,
+            res.orbits, series.imbalance, series.q_mount_w, None, problem.period_s,
         )  # fmt: skip
     run = solution.run
     totals = run.totals
@@ -195,7 +195,7 @@ def _timed_of(solution: OrbitSolution | TransientSolution) -> _Timed:
     return _Timed(
         solution.case, solution.point, problem.outputs, names, totals.t_max_k, totals.t_min_k,
         totals.t_mean_k, totals.rate_k_per_min, None, converged, run.orbits_run,
-        totals.imbalance, totals.q_mount_w, settle, problem.plan.period_s,
+        totals.imbalance, totals.q_mount_w, settle, problem.period_s,
     )  # fmt: skip
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from tcs.inputs.fmt import format_file, format_text, inline, is_canonical
+from tcs.inputs.load_json import Json
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = [
@@ -151,3 +152,68 @@ def test_case_file_order() -> None:
         '"duration_h": 1.0, "duration_orbits": 3, "until_settled": {"reference": "o", '
         '"max_orbits": 50}, "history": "full", "heatflow": true, "note": "n"}'
     )
+
+
+def test_control_scheme_order() -> None:
+    """controls comes after power; a scheme writes default (sunlit, eclipse) and its
+    provenance on its first line, then its rules one per line in the rule key order."""
+    raw = {
+        "controls": {"latch": {
+            "rules": [
+                {"when": "eclipse", "reset_offset_k": 5.0, "trip_offset_k": 2.0,
+                 "limit": "cold_survival_c", "sense": ["a"], "mode": "heater", "id": "cold"},
+                {"reset_offset_k": -5.0, "limit": "hot_operating_c", "id": "hot",
+                 "trip_offset_k": -2.0, "sense": ["a", "b"], "mode": "off"},
+            ],
+            "note": "n", "tag": "ASSUMED", "default": {"eclipse": "idle", "sunlit": "imaging"},
+        }},
+        "mount": {"node": "a"},
+        "power": [{"w": {"imaging": 1.0}, "node": "a"}],
+        "name": "g",
+        "schema": "tcs-graph/1",
+    }  # fmt: skip
+    text = format_text(json.dumps(raw))
+    assert text.splitlines() == [
+        "{",
+        '  "schema": "tcs-graph/1",',
+        '  "name": "g",',
+        '  "power": [',
+        '    {"node": "a", "w": {"imaging": 1.0}}',
+        "  ],",
+        '  "controls": {',
+        '    "latch": {"default": {"sunlit": "imaging", "eclipse": "idle"}, "tag": "ASSUMED", '
+        '"note": "n",',
+        '     "rules": [',
+        '       {"id": "cold", "mode": "heater", "sense": ["a"], "limit": "cold_survival_c", '
+        '"trip_offset_k": 2.0, "reset_offset_k": 5.0, "when": "eclipse"},',
+        '       {"id": "hot", "mode": "off", "sense": ["a", "b"], "limit": "hot_operating_c", '
+        '"trip_offset_k": -2.0, "reset_offset_k": -5.0}',
+        "     ]}",
+        "  },",
+        '  "mount": {"node": "a"}',
+        "}",
+    ]
+    assert format_text(text) == text
+
+
+def test_case_control_after_schedule() -> None:
+    """A case writes control after schedule and before duty."""
+    case: dict[str, Json] = {
+        "duty": 0.5, "control": "latch", "schedule": "imaging", "flux": "high_olr"
+    }  # fmt: skip
+    assert inline(case) == (
+        '{"flux": "high_olr", "schedule": "imaging", "control": "latch", "duty": 0.5}'
+    )
+
+
+def test_orbit_config_settle_keys_order() -> None:
+    """The three settle keys of the orbit config follow max_orbits in their order."""
+    text = format_text(
+        '{"settle_duty_tol": 0.01, "settle_tol_k": 0.1, "settle_orbits": 3, "max_orbits": 50, '
+        '"tol_k": 0.01, "dt_s": 10.0, "description": "d", "schema": "tcs-config-orbit/1"}'
+    )
+    keys = [line.split('"')[1] for line in text.splitlines()[1:-1]]
+    assert keys == [
+        "schema", "description", "dt_s", "tol_k", "max_orbits", "settle_orbits", "settle_tol_k",
+        "settle_duty_tol",
+    ]  # fmt: skip

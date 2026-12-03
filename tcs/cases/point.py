@@ -1,13 +1,15 @@
 """One point of a case: the conditions a single solve runs under (spec 3.2, 4.1).
 
 A point is one environment, pose, attitude (station environment) or orientation (free
-environment), beta, flux set, power schedule with its duty, and life. There are no grids:
-one case is one point.
+environment), beta, flux set, power schedule with its duty or control scheme, and life.
+There are no grids: one case is one point.
 
 Non-obvious behaviour:
     - ``schedule`` is None for a problem with constant power and no schedule (a bound
       case); such a point has no mode plan, so ``Assembler.problem`` refuses it and
       ``Assembler.steady_problem`` takes the mode instead.
+    - ``control`` names a control scheme of the graph; the point then has no schedule
+      and no duty (the duty is a result).
     - ``orientation`` is an index from 0 to 23 into ``axis_aligned_rotations()``; it is
       None in a station environment, where ``attitude`` is set instead.
     - ``schedule_duty`` gives the duty of a ``noon_window`` schedule in ``study.json``
@@ -36,7 +38,8 @@ class Point:
         environments; beta_deg (float); flux (str): flux set id; schedule (str | None):
         schedule id, None for constant power without a schedule (a bound case);
         duty (float | None): effective duty of a ``noon_window`` schedule, None for a
-        ``constant`` schedule or no schedule; life (Life).
+        ``constant`` schedule or no schedule; life (Life); control (str | None): id of
+        a control scheme of the graph, set in place of ``schedule``.
     """
 
     environment: str
@@ -48,6 +51,7 @@ class Point:
     schedule: str | None
     duty: float | None
     life: Life
+    control: str | None = None
 
 
 def is_free(env: Environment) -> bool:

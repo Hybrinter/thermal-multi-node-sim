@@ -335,6 +335,105 @@ def test_s5_duration_orbits(cases_raw: dict[str, Any], check_cases: CaseCheck) -
     assert _found(check_cases(cases_raw)) == [("S5", "cases[of_power_loss].duration_orbits")]
 
 
+def _control(raw: dict[str, Any], case_id: str, scheme: str) -> dict[str, Any]:
+    """Run one orbit by a control scheme in place of its schedule and duty."""
+    case = _case(raw, case_id)
+    case.pop("schedule")
+    case.pop("duty", None)
+    case["control"] = scheme
+    return case
+
+
+def test_controlled_orbit_is_clean(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
+    """An orbit run by a scheme of the graph and the transient like it give no finding."""
+    _control(cases_raw, "of_imaging_hot", "latch")
+    assert _case(cases_raw, "of_imaging_settle")["like"] == "of_imaging_hot"
+    assert check_cases(cases_raw) == []
+
+
+def test_transient_writes_control(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
+    """A transient may replace the schedule of its like case by a control scheme."""
+    case = _case(cases_raw, "of_power_loss")
+    del case["schedule"]
+    case["control"] = "latch"
+    assert check_cases(cases_raw) == []
+
+
+def test_s4_unknown_control(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
+    """A control scheme that the graph does not have is S4 on the case that writes it, not
+    on the transient that takes it by like."""
+    _control(cases_raw, "of_imaging_hot", "night")
+    found = check_cases(cases_raw)
+    assert [(f.rule, f.severity) for f in found] == [("S4", Severity.ERROR)]
+    assert _found(found) == [("S4", "cases[of_imaging_hot].control")]
+    assert "'night'" in found[0].message
+
+
+def test_s4_unknown_control_on_transient(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
+    """A transient that writes an unknown control scheme is S4."""
+    case = _case(cases_raw, "of_power_loss")
+    del case["schedule"]
+    case["control"] = "night"
+    assert _found(check_cases(cases_raw)) == [("S4", "cases[of_power_loss].control")]
+
+
+def test_s5_duty_with_control(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
+    """A duty written with a control scheme is S5 on the orbit that writes both."""
+    case = _control(cases_raw, "of_imaging_hot", "latch")
+    case["duty"] = 0.5
+    found = [
+        f for f in check_cases(cases_raw) if f.obj == "baseline.json:cases[of_imaging_hot].duty"
+    ]
+    assert [(f.rule, f.severity) for f in found] == [("S5", Severity.ERROR)]
+    assert "no duty" in found[0].message
+
+
+def test_s5_duty_with_control_is_a_point_rule(
+    cases_raw: dict[str, Any], check_cases: CaseCheck
+) -> None:
+    """The control and duty pair is read on the resolved point, as the schedule and duty
+    pair: the transient like the orbit takes both and is reported too."""
+    case = _control(cases_raw, "of_imaging_hot", "latch")
+    case["duty"] = 0.5
+    assert _found(check_cases(cases_raw)) == [
+        ("S5", "cases[of_imaging_hot].duty"),
+        ("S5", "cases[of_imaging_settle].duty"),
+    ]
+
+
+def test_s5_duty_with_control_on_transient(
+    cases_raw: dict[str, Any], check_cases: CaseCheck
+) -> None:
+    """A transient that writes a control scheme and a duty is S5."""
+    case = _case(cases_raw, "of_power_loss")
+    del case["schedule"]
+    case.update(control="latch", duty=0.5)
+    assert _found(check_cases(cases_raw)) == [("S5", "cases[of_power_loss].duty")]
+
+
+@pytest.mark.parametrize(
+    ("key", "value"), [(None, None), ("schedule", "off"), ("control", "latch")]
+)
+def test_s4_transient_without_like_needs_power(
+    cases_raw: dict[str, Any], check_cases: CaseCheck, key: str | None, value: str | None
+) -> None:
+    """A transient without like needs a schedule or a control scheme; either is enough."""
+    case = _case(cases_raw, "of_power_loss")
+    del case["like"]
+    del case["schedule"]
+    case.update(
+        environment="on_facility", pose="operating", attitude="XVV_POS", beta_deg=0.0,
+        flux="low_olr", life="bol",
+    )  # fmt: skip
+    if key is None:
+        found = check_cases(cases_raw)
+        assert _found(found) == [("S4", "cases[of_power_loss]")]
+        assert "schedule or control" in found[0].message
+        return
+    case[key] = value
+    assert check_cases(cases_raw) == []
+
+
 def test_s6_bad_tag(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
     """A tag that is not valid is S6; a case needs no tag."""
     _case(cases_raw, "of_idle_cold")["tag"] = "GUESSED"

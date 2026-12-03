@@ -55,7 +55,7 @@ def _written_point(case: CaseDef) -> list[str]:
     """Point fields a case writes itself. Inputs: case (CaseDef). Outputs: list[str]."""
     values = (
         case.environment, case.pose, case.attitude, case.orientation, case.beta_deg,
-        case.flux, case.schedule, case.duty, case.life,
+        case.flux, case.schedule, case.duty, case.life, case.control,
     )  # fmt: skip
     return [name for name, value in zip(POINT_FIELDS, values, strict=True) if value is not None]
 
@@ -192,6 +192,18 @@ def _check_study(out: Out, case: CaseDef, point: CaseDef, graph: Graph, study: S
         out.add("S4", f"{path}.flux", f"flux set '{case.flux}' is not in '{study.source}'.")
     if case.schedule is not None and case.schedule not in study.schedules:
         out.add("S4", f"{path}.schedule", f"schedule '{case.schedule}' is not in '{study.source}'.")
+    if case.control is not None and case.control not in graph.controls:
+        out.add(
+            "S4",
+            f"{path}.control",
+            f"control scheme '{case.control}' is not in 'controls' of '{graph.source}'.",
+        )
+    if point.control is not None and point.duty is not None:
+        out.add(
+            "S5",
+            f"{path}.duty",
+            "a control scheme takes no duty (the duty is a result); remove 'duty'.",
+        )
     side = BOUND_SIDES.get(case.kind)
     if side is not None and not any(f.side is side for f in study.flux_sets.values()):
         out.add(
@@ -239,8 +251,10 @@ def _check_like(out: Out, case: CaseDef, by_id: dict[str, CaseDef]) -> None:
             "a transient with 'like' takes the environment of its 'like' case; remove it.",
         )
     if case.like is None:
-        needed = ("environment", "pose", "beta_deg", "flux", "schedule", "life")
+        needed = ("environment", "pose", "beta_deg", "flux", "life")
         missing = [name for name in needed if name not in written]
+        if "schedule" not in written and "control" not in written:
+            missing.append("schedule or control")
         if missing:
             out.add(
                 "S4",
@@ -288,7 +302,7 @@ def _check_refs(out: Out, case: CaseDef, point: CaseDef, resolved: dict[str, Cas
                 at,
                 f"case '{settle.reference}' has another point; the reference must have "
                 "the same environment, pose, attitude or orientation, beta, flux set, "
-                "schedule, duty and life.",
+                "schedule or control scheme, duty and life.",
             )
 
 

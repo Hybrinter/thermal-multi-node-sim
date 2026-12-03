@@ -207,11 +207,42 @@ def test_beta_search_must_be_a_list(cases_raw: dict[str, Any]) -> None:
     ]
 
 
-@pytest.mark.parametrize("key", ["environment", "pose", "beta_deg", "flux", "schedule", "life"])
+@pytest.mark.parametrize("key", ["environment", "pose", "beta_deg", "flux", "life"])
 def test_orbit_needs_its_point(cases_raw: dict[str, Any], key: str) -> None:
     """An orbit case needs every point field but duty."""
     del _case(cases_raw, "of_imaging_hot")[key]
     assert _errors(_load(cases_raw)) == [("S2", f"baseline.json:cases[of_imaging_hot].{key}")]
+
+
+def test_orbit_needs_a_schedule_or_a_control(cases_raw: dict[str, Any]) -> None:
+    """An orbit case writes exactly one of ``schedule`` and ``control``."""
+    case = _case(cases_raw, "of_imaging_hot")
+    at = [("S2", "baseline.json:cases[of_imaging_hot]")]
+    case["control"] = "latch"
+    found = _load(cases_raw)
+    assert _errors(found) == at
+    assert "exactly one of 'schedule', 'control'; it has 2" in found[0].message
+    del case["schedule"], case["duty"]
+    loaded = cases_from_text(format_json(cases_raw), "baseline.json")
+    assert loaded.findings == () and loaded.value is not None
+    orbit = next(c for c in loaded.value.cases if c.id == "of_imaging_hot")
+    assert (orbit.schedule, orbit.control, orbit.duty) == (None, "latch", None)
+    del case["control"]
+    assert _errors(_load(cases_raw)) == at
+
+
+def test_transient_takes_schedule_or_control_not_both(cases_raw: dict[str, Any]) -> None:
+    """A transient may write one of the two, or neither with ``like``."""
+    case = _case(cases_raw, "of_power_loss")
+    assert "schedule" in case
+    case["control"] = "latch"
+    found = _load(cases_raw)
+    assert _errors(found) == [("S2", "baseline.json:cases[of_power_loss]")]
+    assert "not both" in found[0].message
+    del case["schedule"]
+    loaded = cases_from_text(format_json(cases_raw), "baseline.json")
+    assert loaded.findings == () and loaded.value is not None
+    assert next(c for c in loaded.value.cases if c.id == "of_power_loss").control == "latch"
 
 
 def test_bound_needs_mode(cases_raw: dict[str, Any]) -> None:

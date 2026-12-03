@@ -697,6 +697,42 @@ def test_request_no_charts() -> None:
     assert not request_of(args).charts
 
 
+def test_run_with_a_controlled_orbit(
+    tmp_path: Path,
+    charts: None,
+    control_run_bench_writer: Callable[[Path], Bench],
+    case_file_writer: Callable[[Path, str, list[dict[str, Any]]], Path],
+) -> None:
+    """A run of the control bench (tray environment) with a controlled orbit (history and
+    heat-flow page) and a transient settled on it: exit code 0, no ERROR finding, the
+    history holds the mode names of the scheme and the summary has both cases."""
+    bench = control_run_bench_writer(tmp_path / "tool")
+    cases = case_file_writer(tmp_path / "cases", NAME, [
+        {**PLACE, "id": "c", "kind": "orbit", "beta_deg": 0.0, "flux": "bench_high",
+         "control": "latch", "life": "bol", "heatflow": True},
+        {"id": "s", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "until_settled": {"reference": "c", "max_orbits": 20}},
+    ])  # fmt: skip
+    out = tmp_path / "runs"
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        code = execute_run(_request(bench, cases, out))
+    printed = buffer.getvalue()
+    assert code == 0, printed
+    run_dir = out / "chain" / NAME
+    data = json.loads((run_dir / "run.json").read_text("utf-8"))
+    assert data["findings"]["ERROR"] == 0, (run_dir / "findings.md").read_text("utf-8")
+    status = {c["id"]: c["status"] for c in data["case_results"]}
+    assert status == {"c": "solved", "s": "solved"}
+    with (run_dir / "cases" / "c" / "history.csv").open(encoding="utf-8", newline="") as f:
+        modes = {row["mode"] for row in csv.DictReader(f)}
+    assert modes == {"on", "low"}
+    assert (run_dir / "cases" / "c" / "heatflow.html").is_file()
+    assert (run_dir / "cases" / "c" / "flows.csv").is_file()
+    assert {r.case for r in read_summary(run_dir / "summary.csv")} == {"c", "s"}
+    assert "| ERROR |" not in (run_dir / "findings.md").read_text("utf-8")
+
+
 _RACER = """
 import json, os, sys, time
 from pathlib import Path

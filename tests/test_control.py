@@ -479,9 +479,9 @@ def test_bracket_finds_the_orbit_that_a_repeat_test_would_miss(configs: Configs)
 
 def test_free_running_latch_cycle_is_averaged_over_more_orbits(configs: Configs) -> None:
     """With flat loads the latch cycle (here about half a period) is not tied to the
-    period, so the mode share of one orbit keeps changing by several times the tolerance
-    and the mean of three orbits never repeats. The share is then averaged over as many
-    orbits as its spread needs: the run settles and gives the long-run mean."""
+    period: the mode share of one orbit keeps changing by several times the tolerance,
+    and three orbits in a row can have the same share that is far from the long-run
+    mean. The stop test takes a longer window, and the result is the long-run mean."""
     net, schedule, controller = _slow_bench(730.0)
     flat = LoadSchedule(schedule.t_s, np.zeros_like(schedule.q_w) + [3.0, 0.0, 0.0], PERIOD_S)
     k, tol_share = 3, 0.005
@@ -489,20 +489,38 @@ def test_free_running_latch_cycle_is_averaged_over_more_orbits(configs: Configs)
         net, flat, controller, 5.0, k, 0.05, tol_share, 300, configs.steady, configs.integrator
     )
     assert out.settled and out.gap_share <= tol_share
-    spread = float(out.share_max[1] - out.share_min[1])
-    assert spread > 10.0 * tol_share
-    assert out.window_orbits >= spread / tol_share > k
-    assert out.result.orbits_run < 100
+    assert out.window_orbits > k and out.window_orbits % k == 0
+    assert out.result.orbits_run >= 2 * out.window_orbits
+    assert out.result.orbits_run < 150
     stepper = OrbitStepper(
         net, flat, np.array([280.0, 280.0, 270.0]), 5.0, configs.integrator, controller
     )
-    segments = [stepper.step() for _ in range(300)]
-    shares = np.array([mode_shares(seg, 2) for seg in segments[-150:]])
-    three = np.convolve(shares[:, 1], np.ones(k) / k, mode="valid")
-    assert np.ptp(three) > 4.0 * tol_share
+    segments = [stepper.step() for _ in range(300)][-150:]
+    shares = np.array([mode_shares(seg, 2) for seg in segments])
+    idle = shares[:, 1]
+    assert np.ptp(idle) > 10.0 * tol_share
+    same = [i for i in range(idle.size - k + 1) if np.ptp(idle[i : i + k]) < 1.0e-12]
+    assert same and abs(idle[same[0]] - idle.mean()) > 2.0 * tol_share
     assert np.max(np.abs(shares.mean(axis=0) - out.share)) <= tol_share
-    long_max = np.max([seg.temps_k.max(axis=0) for seg in segments[-150:]], axis=0)
+    long_max = np.max([seg.temps_k.max(axis=0) for seg in segments], axis=0)
     assert np.max(np.abs(long_max - out.t_max_k)) <= 0.05
+
+
+def test_mode_bins_divide_a_step_by_time(kernel: str, configs: Configs) -> None:
+    """The parts of ``mode_bins`` add up to ``mode_shares``, and a step that crosses the
+    edge of a part is divided between the two parts."""
+    net, schedule, controller, start = _radiating_pair()
+    seg = OrbitStepper(net, schedule, start, 10.0, configs.integrator, controller).step()
+    bins = solve.mode_bins(seg, 2, 7)
+    assert bins.shape == (7, 2)
+    assert np.allclose(bins.sum(axis=0), mode_shares(seg, 2), atol=1.0e-12)
+    assert np.allclose(bins.sum(axis=1), 1.0 / 7.0, atol=1.0e-12)
+    hand = solve.OrbitSegment(
+        np.array([0.0, 4.0, 10.0]), np.zeros((3, 1)), np.zeros((3, 0), dtype=np.bool_),
+        np.array([1, 1, 0]), np.array([0, 0, -1]),
+    )  # fmt: skip
+    assert np.allclose(solve.mode_bins(hand, 2, 2), [[0.1, 0.4], [0.5, 0.0]])
+    assert solve.mode_changes(hand, None) == 1 and solve.mode_changes(hand, 0) == 2
 
 
 def test_pattern_tied_to_the_orbit_needs_no_averaging(configs: Configs) -> None:
@@ -528,9 +546,15 @@ def test_bracket_starts_differ_on_every_free_node(configs: Configs) -> None:
     assert out.gap_k[1] > BRACKET_OFFSET_K and out.gap_k[2] == 0.0
     assert math.isfinite(out.gap_share)
     assert np.all(out.t_max_k >= out.t_min_k)
-    with pytest.raises(ValueError, match="max_orbits"):
+    short = solve_cyclic_controlled(
+        net, schedule, controller, 5.0, 3, 0.05, 0.01, 2, configs.steady, configs.integrator
+    )
+    assert not short.settled and short.window_orbits == 2
+    assert math.isinf(short.gap_share) and bool(np.all(np.isinf(short.gap_k)))
+    assert short.orbit_share.shape == (2, 2)
+    with pytest.raises(ValueError, match="at least 1"):
         solve_cyclic_controlled(
-            net, schedule, controller, 5.0, 3, 0.05, 0.01, 5, configs.steady, configs.integrator
+            net, schedule, controller, 5.0, 0, 0.05, 0.01, 5, configs.steady, configs.integrator
         )
     flat = LoadSchedule(np.array([0.0]), np.zeros((1, 3)), None)
     with pytest.raises(ValueError, match="periodic"):

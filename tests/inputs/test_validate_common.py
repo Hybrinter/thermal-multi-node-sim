@@ -1,6 +1,7 @@
-"""Id rules and the finding collector."""
+"""Id rules, the finding collector and the provenance walk of a graph."""
 
-from tcs.inputs.validate_common import SEVERITY, Out, check_id, check_unique
+from tcs.inputs.load import Inputs
+from tcs.inputs.validate_common import SEVERITY, Out, ProvRecord, check_id, check_unique, graph_prov
 from tcs.types import Severity
 
 
@@ -28,3 +29,15 @@ def test_severities() -> None:
     assert SEVERITY["T4"] is Severity.INFO
     assert SEVERITY["K2"] is Severity.ERROR
     assert "O2" not in SEVERITY and "O4" not in SEVERITY
+
+
+def test_graph_prov_control_scheme(installed: Inputs) -> None:
+    """A control scheme is one record that requires a tag; its rules carry no provenance of
+    their own."""
+    graph = installed.graph
+    assert graph is not None
+    records = graph_prov(graph)
+    assert graph.controls["latch"].prov.tag == "ASSUMED"
+    assert [r for r in records if r.path.startswith("controls")] == [
+        ProvRecord("controls.latch", graph.controls["latch"].prov, True)
+    ]

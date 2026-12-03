@@ -3,7 +3,7 @@
 Under ``run_dir = runs/<graph>/<cases>/`` (the temporary folder while the run writes):
     - ``summary.csv`` and ``margins.csv`` (rows given; the margins rows are
       ``margin_rows`` of the summary rows, made by the caller, which prints them too);
-    - ``findings.md``: the findings of the cases (rules I1, E1 to E8, B1);
+    - ``findings.md``: the findings of the cases (rules I1, E1 to E12, B1);
     - per case, ``cases/<case id>/``:
         orbit: ``history.csv`` (the last orbit) and ``state.json`` (end state);
         transient: ``peaks.csv``, ``state.json`` and, with ``"history": true``,
@@ -57,7 +57,7 @@ from ..report.tables import (
     write_summary,
 )
 from ..report.validation_md import unique_findings
-from ..types import ZERO_C_K, Finding, FloatArray, Severity, k_to_c
+from ..types import ZERO_C_K, Finding, FloatArray, IntArray, Severity, k_to_c
 from .assemble import Problem
 from .schedule import mode_at, sunlit_at
 from .solve_case import CaseSolution, OrbitSolution, TransientSolution
@@ -83,16 +83,33 @@ class InputFiles:
     config_dir: Path
 
 
-def _history(problem: Problem, beta_deg: float, t_s: FloatArray, temps_k: FloatArray) -> History:
+def _history(
+    problem: Problem,
+    beta_deg: float,
+    t_s: FloatArray,
+    temps_k: FloatArray,
+    mode: IntArray | None,
+) -> History:
     """History table of a time series of one problem.
 
     Inputs: problem (Problem); beta_deg (float); t_s (FloatArray (T,)): s, from orbit noon
-        or from a run that starts at orbit noon; temps_k (FloatArray (T, N)), K.
-    Outputs: History: the output nodes in deg C.
+        or from a run that starts at orbit noon; temps_k (FloatArray (T, N)), K; mode
+        (IntArray (T,) | None): with a control scheme, the mode of the step that ends at
+        each row.
+    Outputs: History: the output nodes in deg C. The mode of a row is the mode of the
+        schedule at that time, or with a control scheme the mode the solver applied over
+        the step that ends there.
+    Notes: raises ValueError for a problem with neither a mode plan nor recorded modes.
     """
-    plan = problem.plan
-    sunlit = sunlit_at(beta_deg, problem.altitude_m, plan.period_s, t_s)
-    modes = mode_at(plan, t_s)
+    sunlit = sunlit_at(beta_deg, problem.altitude_m, problem.period_s, t_s)
+    modes: tuple[str, ...]
+    if problem.control is not None and mode is not None:
+        names = problem.control.mode_names
+        modes = tuple(names[int(m)] for m in mode)
+    elif problem.plan is not None:
+        modes = mode_at(problem.plan, t_s)
+    else:
+        raise ValueError("internal: the history has neither a mode plan nor recorded modes")
     cols = list(problem.outputs)
     temps_c = temps_k[:, cols] - ZERO_C_K  # np.ndarray[float64, (T, n)]
     rows = tuple(
@@ -109,7 +126,9 @@ def orbit_history(solution: OrbitSolution) -> History:
     Inputs: solution (OrbitSolution). Outputs: History, ``t_s`` from orbit noon.
     """
     series = solution.result.series
-    return _history(solution.problem, solution.point.beta_deg, series.t_s, series.temps_k)
+    return _history(
+        solution.problem, solution.point.beta_deg, series.t_s, series.temps_k, series.mode
+    )
 
 
 def transient_history(solution: TransientSolution) -> History | None:
@@ -121,7 +140,7 @@ def transient_history(solution: TransientSolution) -> History | None:
     hist = solution.run.history
     if hist is None:
         return None
-    return _history(solution.problem, solution.point.beta_deg, hist.t_s, hist.temps_k)
+    return _history(solution.problem, solution.point.beta_deg, hist.t_s, hist.temps_k, hist.mode)
 
 
 def peak_rows(solution: TransientSolution) -> list[PeakRow]:

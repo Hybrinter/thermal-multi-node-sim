@@ -19,6 +19,17 @@ Benches:
       (plate facing +z in front of the wall), both grey (absorptance 0.3, emittance 0.5),
       conductor 0.02 W/K; the plates see each other, so each absorbs reflections of the
       other's loads. Points at beta 60 and beta 0, schedule ``win``.
+    - ``control`` (``control_graph``): the chain with mode ``low`` (a 2 W), limits on b
+      (cold operating -10 C, hot operating 60 C) and the control schemes ``steady`` (``on``
+      in sunlight and eclipse, no rule), ``day_night`` (``on`` / ``off``, no rule),
+      ``latch`` (``on`` / ``on``, rule ``a_hot``: ``low`` from 50 C, the hot operating
+      limit + ``LATCH_TRIP_K``, back below 48 C, + ``LATCH_RESET_K``; with no environment
+      load it switches about ten times per orbit, free of the orbit) and ``two_rules``
+      (compiled only: defaults ``low`` / ``off``, a hot rule on a in sunlight and a cold
+      rule on a and b in eclipse). Fixtures ``control_setup``, ``control_setup_writer``,
+      ``control_points_of`` (points at beta 0 named after the schemes, plus the constant
+      schedules ``on`` and ``off``), ``control_run_bench_writer`` (with the tray
+      environment); ``corner_control_setup`` is the corner bench with ``steady``.
 
 Run benches (``RunBench``, ``write_run_bench``, ``write_case_file``, ``write_configs``;
 fixtures ``tray_run_bench``, ``tray_run_bench_writer``, ``case_file_writer``,
@@ -188,11 +199,14 @@ def point_of(
     schedule: str | None,
     flux: str = HIGH,
     life: Life = Life.BOL,
+    *,
+    control: str | None = None,
 ) -> Point:
-    """A bench point in XVV_POS, pose p; the duty is that of the schedule in the study."""
+    """A bench point in XVV_POS, pose p; the duty is that of the schedule in the study.
+    ``control`` names a control scheme of the graph (give schedule None with it)."""
     duty = None if schedule is None else schedule_duty(setup.study, schedule)
     return Point(setup.env.name, "p", Attitude.XVV_POS, None, float(beta_deg), flux,
-                 schedule, duty, life)  # fmt: skip
+                 schedule, duty, life, control)  # fmt: skip
 
 
 @pytest.fixture
@@ -235,7 +249,7 @@ def chain_setup_writer() -> Callable[[Path, Configs], EnvSetup]:
 
 @pytest.fixture
 def make_point() -> Callable[..., Point]:
-    """The bench point builder ``point_of(setup, beta, schedule, flux, life)``."""
+    """The bench point builder ``point_of(setup, beta, schedule, flux, life, *, control)``."""
     return point_of
 
 
@@ -302,6 +316,106 @@ def tray_env() -> dict[str, Any]:
 def tray_setup(tmp_path: Path, configs: Configs) -> EnvSetup:
     """EnvSetup of the chain with an environment diffusion node (the tray bench)."""
     return setup_of(write_bench(tmp_path / "in", copy.deepcopy(CHAIN_GRAPH), tray_env(),
+                                study_dict()), configs)  # fmt: skip
+
+
+CONTROL_LOW_W = 2.0
+LATCH_TRIP_K = -20.0
+LATCH_RESET_K = -22.0
+
+
+def control_graph() -> dict[str, Any]:
+    """The graph of the control bench: the chain with mode ``low``, limits on b and four
+    control schemes (see the module notes)."""
+    graph = copy.deepcopy(CHAIN_GRAPH)
+    graph["power"] = [{"node": "a", "w": {"on": 10.0, "low": CONTROL_LOW_W}, "tag": T}]
+    graph["nodes"][1]["limits"] = {"cold_operating_c": -10.0, "hot_operating_c": 60.0, "tag": T}
+    graph["controls"] = {
+        "steady": {"default": {"sunlit": "on", "eclipse": "on"}, "tag": T},
+        "day_night": {"default": {"sunlit": "on", "eclipse": "off"}, "tag": T},
+        "latch": {
+            "default": {"sunlit": "on", "eclipse": "on"},
+            "tag": T,
+            "rules": [
+                {
+                    "id": "a_hot",
+                    "mode": "low",
+                    "sense": ["a"],
+                    "limit": "hot_operating_c",
+                    "trip_offset_k": LATCH_TRIP_K,
+                    "reset_offset_k": LATCH_RESET_K,
+                }
+            ],
+        },
+        "two_rules": {
+            "default": {"sunlit": "low", "eclipse": "off"},
+            "tag": T,
+            "rules": [
+                {
+                    "id": "a_hot",
+                    "mode": "off",
+                    "sense": ["a"],
+                    "limit": "hot_operating_c",
+                    "trip_offset_k": -5.0,
+                    "reset_offset_k": -8.0,
+                    "when": "sunlit",
+                },
+                {
+                    "id": "cold",
+                    "mode": "on",
+                    "sense": ["a", "b"],
+                    "limit": "cold_operating_c",
+                    "trip_offset_k": 2.0,
+                    "reset_offset_k": 5.0,
+                    "when": "eclipse",
+                },
+            ],
+        },
+    }
+    return graph  # fmt: skip
+
+
+def write_control_setup(folder: Path, configs: Configs) -> EnvSetup:
+    """Write the control bench to a folder and return its EnvSetup."""
+    return setup_of(write_bench(folder, control_graph(), copy.deepcopy(CHAIN_ENV), study_dict()),
+                    configs)  # fmt: skip
+
+
+@pytest.fixture
+def control_setup(tmp_path: Path, configs: Configs) -> EnvSetup:
+    """EnvSetup of the control bench."""
+    return write_control_setup(tmp_path / "in", configs)
+
+
+@pytest.fixture(scope="session")
+def control_setup_writer() -> Callable[[Path, Configs], EnvSetup]:
+    """``write_control_setup(folder, configs)`` (for module-scoped fixtures)."""
+    return write_control_setup
+
+
+def control_points(setup: EnvSetup) -> dict[str, Point]:
+    """Points of the control bench at beta 0: one per scheme (named after it) and the
+    constant schedules ``on`` and ``off``."""
+    out = {name: point_of(setup, 0.0, None, control=name)
+           for name in ("steady", "day_night", "latch", "two_rules")}  # fmt: skip
+    out["on"] = point_of(setup, 0.0, "on")
+    out["off"] = point_of(setup, 0.0, "off")
+    return out
+
+
+@pytest.fixture(scope="session")
+def control_points_of() -> Callable[[EnvSetup], dict[str, Point]]:
+    """``control_points(setup)``: the points of a control bench setup by name."""
+    return control_points
+
+
+@pytest.fixture
+def corner_control_setup(tmp_path: Path, configs: Configs) -> EnvSetup:
+    """EnvSetup of the corner bench with the no-rule scheme ``steady`` (wall ``on`` in
+    sunlight and eclipse): environment loads that change over the orbit."""
+    graph = copy.deepcopy(CORNER_GRAPH)
+    graph["controls"] = {"steady": {"default": {"sunlit": "on", "eclipse": "on"}, "tag": T}}
+    return setup_of(write_bench(tmp_path / "in", graph, copy.deepcopy(CORNER_ENV),
                                 study_dict()), configs)  # fmt: skip
 
 
@@ -375,6 +489,17 @@ def tray_run_bench(tmp_path: Path) -> RunBench:
 def tray_run_bench_writer() -> Callable[[Path], RunBench]:
     """``write_tray_run_bench`` (for module-scoped fixtures)."""
     return write_tray_run_bench
+
+
+def write_control_run_bench(folder: Path) -> RunBench:
+    """Run bench of the control bench graph with the tray environment in a folder."""
+    return write_run_bench(folder, control_graph(), tray_env(), study_dict())
+
+
+@pytest.fixture(scope="session")
+def control_run_bench_writer() -> Callable[[Path], RunBench]:
+    """``write_control_run_bench`` (for module-scoped fixtures)."""
+    return write_control_run_bench
 
 
 @pytest.fixture(scope="session")

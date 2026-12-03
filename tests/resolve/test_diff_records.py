@@ -173,3 +173,103 @@ def test_finish_absorptance_per_life_and_min_temp() -> None:
     assert black.kind is ChangeKind.ADDED and black.item == "black"
     surface = groups["surfaces"].items[0]
     assert [(f.name, f.a, f.b) for f in surface.fields] == [("finish", '"white"', '"black"')]
+
+
+def _controlled() -> dict[str, Json]:
+    """The small graph with two control schemes, the first with one rule."""
+    graph = _graph()
+    graph["controls"] = {
+        "latch": {
+            "default": {"sunlit": "imaging", "eclipse": "off"},
+            "tag": "ASSUMED",
+            "rules": [
+                {
+                    "id": "hot",
+                    "mode": "off",
+                    "sense": ["box"],
+                    "limit": "hot_survival_c",
+                    "trip_offset_k": -2.0,
+                    "reset_offset_k": -5.0,
+                }
+            ],
+        },
+        "plain": {"default": {"sunlit": "imaging", "eclipse": "imaging"}, "tag": "ASSUMED"},
+    }
+    return graph
+
+
+def _latch_rules(graph: dict[str, Json]) -> list[Json]:
+    """The rule list of the latch scheme."""
+    controls = graph["controls"]
+    assert isinstance(controls, dict) and isinstance(controls["latch"], dict)
+    rules = controls["latch"]["rules"]
+    assert isinstance(rules, list)
+    return rules
+
+
+def test_controls_group_after_power() -> None:
+    """Schemes form their own group between power and mount; unchanged schemes give
+    nothing."""
+    titles = [g.title for g in compare_records(_controlled(), _controlled())]
+    assert titles[titles.index("power") : titles.index("power") + 3] == [
+        "power",
+        "controls",
+        "mount",
+    ]
+    assert _changed(_controlled(), _controlled()) == {}
+
+
+def test_controls_changed_trip_offset() -> None:
+    """A changed trip offset is one field of the scheme, by rule position."""
+    b = _controlled()
+    rule = _latch_rules(b)[0]
+    assert isinstance(rule, dict)
+    rule["trip_offset_k"] = -1.5
+    assert _changed(_controlled(), b) == {"controls": ["latch"]}
+    item = _groups(_controlled(), b)["controls"].items[0]
+    assert item.kind is ChangeKind.CHANGED
+    assert [(f.name, f.a, f.b) for f in item.fields] == [("rules[0].trip_offset_k", "-2.0", "-1.5")]
+
+
+def test_controls_added_rule_and_default() -> None:
+    """An added rule shows its fields as new; a changed default is a field of the scheme."""
+    b = _controlled()
+    _latch_rules(b).append({"id": "cold", "mode": "imaging", "limit": "cold_operating_c"})
+    controls = b["controls"]
+    assert isinstance(controls, dict) and isinstance(controls["plain"], dict)
+    controls["plain"]["default"] = {"sunlit": "imaging", "eclipse": "off"}
+    groups = _groups(_controlled(), b)
+    assert _changed(_controlled(), b) == {"controls": ["latch", "plain"]}
+    latch, plain = groups["controls"].items
+    assert {(f.name, f.a, f.b) for f in latch.fields} == {
+        ("rules[1].id", "(absent)", '"cold"'),
+        ("rules[1].mode", "(absent)", '"imaging"'),
+        ("rules[1].limit", "(absent)", '"cold_operating_c"'),
+    }
+    assert [(f.name, f.a, f.b) for f in plain.fields] == [("default.eclipse", '"imaging"', '"off"')]
+
+
+def test_controls_added_and_removed_scheme() -> None:
+    """A removed scheme and an added one are whole items of the controls group."""
+    b = _controlled()
+    controls = b["controls"]
+    assert isinstance(controls, dict)
+    controls["night"] = controls.pop("latch")
+    items = _groups(_controlled(), b)["controls"].items
+    assert [(i.kind, i.item) for i in items] == [
+        (ChangeKind.REMOVED, "latch"),
+        (ChangeKind.ADDED, "night"),
+    ]
+    assert '"trip_offset_k": -2.0' in items[0].detail
+    assert set(_changed(_controlled(), b)) == {"controls"}
+
+
+def test_baseline_without_its_scheme() -> None:
+    """End to end: removing the controls of the example graph is one removed scheme and
+    no change of the graph group."""
+    a, _ = parse_json(BASELINE.read_text(encoding="utf-8"))
+    b = copy.deepcopy(a)
+    assert isinstance(b, dict)
+    del b["controls"]
+    assert _changed(a, b) == {"controls": ["latch"]}
+    assert _groups(a, b)["controls"].items[0].kind is ChangeKind.REMOVED

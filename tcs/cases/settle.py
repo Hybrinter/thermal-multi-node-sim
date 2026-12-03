@@ -23,10 +23,20 @@ Non-obvious behaviour:
       entry); 0 when it is outside in the last orbit. The settling orbit of the run is the
       largest over the nodes, 0 when any node is not settled; the settling time is the
       end time of that orbit.
+    - With a control scheme (``problem.control``) the latches start cleared and are
+      carried from orbit to orbit. The run records the time share of every mode and the
+      mode changes of each orbit; the full history holds the mode and the rule of every
+      step.
+    - Switch-on temperature (rule E11): a node is switched on by a step whose mode gives
+      it power above 0 while the step before gave it exactly 0; the temperature that
+      counts is the one at the start of that step. The run starts unpowered, so its
+      first step switches on every node it powers. The run keeps the lowest such
+      temperature of every node over all its segments (``on_min_k``), also without the
+      full history.
     - A solver failure (RuntimeError) propagates.
 
 Classes: Duration, UntilSettled, Stopped, RunHistory, TransientRun.
-Functions: settle_orbits, confirmed, run_transient.
+Functions: settle_orbits, confirmed, switch_on_min_k, run_transient.
 
 Satisfies: spec 3.3, 9 (Settling, Per-orbit values).
 """
@@ -39,10 +49,10 @@ import numpy as np
 import numpy.typing as npt
 
 from ..settings import Configs
-from ..solve import OrbitSegment, OrbitStepper
+from ..solve import OrbitSegment, OrbitStepper, mode_changes, mode_shares
 from ..types import BoolArray, FloatArray
 from .accumulate import Accumulator, RunTotals
-from .assemble import Problem
+from .assemble import Problem, controller_of
 
 IntArray = npt.NDArray[np.int64]
 WHOLE_TOL_S: float = 1.0e-9
@@ -88,13 +98,17 @@ class RunHistory:
     """The full history of a run.
 
     Inputs (fields): t_s (FloatArray (T,)): s from the start of the run; temps_k
-        (FloatArray (T, N)), K; switch_on (BoolArray (T, K)). The rows shared by two
-        orbits appear once.
+        (FloatArray (T, N)), K; switch_on (BoolArray (T, K)); mode, rule (IntArray (T,)
+        | None): with a control scheme, the power mode of the step ending at each row
+        and the rule that commands it (-1 for a default mode), row 0 as row 1. The rows
+        shared by two orbits appear once.
     """
 
     t_s: FloatArray  # np.ndarray[float64, (T,)]
     temps_k: FloatArray  # np.ndarray[float64, (T, N)]
     switch_on: BoolArray  # np.ndarray[bool, (T, K)]
+    mode: IntArray | None = None  # np.ndarray[int64, (T,)]
+    rule: IntArray | None = None  # np.ndarray[int64, (T,)]
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -124,6 +138,13 @@ class TransientRun:
         last_orbit (OrbitSegment): the last whole orbit, or the part orbit when there is
             no whole one.
         history (RunHistory | None): the full history when asked for.
+        orbit_share (FloatArray (O, M) | None): with a control scheme, the time share of
+            every mode in each orbit (a last part orbit is a row too).
+        orbit_switches (IntArray (O,) | None): with a control scheme, the mode changes
+            of each orbit.
+        on_min_k (FloatArray (N,) | None): with a control scheme, the lowest switch-on
+            temperature of every node over the run (``switch_on_min_k``), K; ``inf``
+            for a node that was never switched on.
     """
 
     node_names: tuple[str, ...]
@@ -143,6 +164,40 @@ class TransientRun:
     final_k: FloatArray  # np.ndarray[float64, (N,)]
     last_orbit: OrbitSegment
     history: RunHistory | None
+    orbit_share: FloatArray | None = None  # np.ndarray[float64, (O, M)]
+    orbit_switches: IntArray | None = None  # np.ndarray[int64, (O,)]
+    on_min_k: FloatArray | None = None  # np.ndarray[float64, (N,)]
+
+
+def switch_on_min_k(
+    temps_k: FloatArray, mode: IntArray, mode_power_w: FloatArray, before: int | None
+) -> FloatArray:
+    """Lowest temperature at which each node is switched on (see module notes).
+
+    Inputs:
+        temps_k (FloatArray (T, N)): temperatures, K; row i - 1 is the start of step i.
+        mode (IntArray (T,)): the mode of the step ending at each row; row 0 is not a
+            step (it repeats row 1) and is not read.
+        mode_power_w (FloatArray (M, N)): power of every node in every mode, W.
+        before (int | None): the mode of the step before step 1; None when nothing was
+            powered before (the start of a run). A repeating orbit passes its own last
+            mode, since the orbit repeats.
+    Outputs: FloatArray (N,): the lowest temperature at the start of a step that
+        switches the node on (power above 0 after exactly 0 in the step before), K;
+        ``inf`` where the node is never switched on.
+    """
+    if mode.size < 2:
+        return np.full(mode_power_w.shape[1], np.inf, dtype=np.float64)
+    power = mode_power_w[mode[1:]]  # np.ndarray[float64, (S, N)]
+    if before is None:
+        first = np.zeros((1, mode_power_w.shape[1]), dtype=np.float64)  # (1, N)
+    else:
+        first = mode_power_w[before][None, :]  # np.ndarray[float64, (1, N)]
+    prev = np.concatenate((first, power[:-1]), axis=0)  # np.ndarray[float64, (S, N)]
+    on = (power > 0.0) & (prev == 0.0)  # np.ndarray[bool, (S, N)]
+    starts = np.where(on, temps_k[:-1], np.inf)  # np.ndarray[float64, (S, N)]
+    out: FloatArray = np.min(starts, axis=0, initial=np.inf)
+    return out
 
 
 def settle_orbits(within: BoolArray) -> IntArray:
@@ -191,12 +246,30 @@ def _whole_and_part(seconds: float, period: float) -> tuple[int, float]:
 
 
 class _Run:
-    """Mutable bookkeeping of one run: peaks, accumulation, last orbit and history.
+    """Mutable bookkeeping of one run: peaks, accumulation, last orbit, history, mode
+    shares and changes, and the lowest switch-on temperatures.
 
     Inputs (constructor): problem (Problem); keep_history (bool).
     """
 
-    __slots__ = ("acc", "maxes", "mins", "last", "keep", "t_parts", "temp_parts", "sw_parts")
+    __slots__ = (
+        "acc",
+        "maxes",
+        "mins",
+        "last",
+        "keep",
+        "t_parts",
+        "temp_parts",
+        "sw_parts",
+        "n_modes",
+        "shares",
+        "switches",
+        "mode_parts",
+        "rule_parts",
+        "_mode",
+        "_power",
+        "on_min",
+    )
 
     def __init__(self, problem: Problem, keep_history: bool) -> None:
         """Empty bookkeeping. Inputs: see the class docstring. Outputs: None."""
@@ -208,6 +281,17 @@ class _Run:
         self.t_parts: list[FloatArray] = []
         self.temp_parts: list[FloatArray] = []
         self.sw_parts: list[BoolArray] = []
+        self.n_modes = 0 if problem.control is None else problem.control.n_modes
+        self.shares: list[FloatArray] = []
+        self.switches: list[int] = []
+        self.mode_parts: list[IntArray] = []
+        self.rule_parts: list[IntArray] = []
+        self._mode: int | None = None
+        control = problem.control
+        n = len(problem.network.nodes)
+        # np.ndarray[float64, (M, N)] and np.ndarray[float64, (N,)], None without a scheme
+        self._power: FloatArray | None = None if control is None else control.mode_power_w
+        self.on_min: FloatArray | None = None if control is None else np.full(n, np.inf)
 
     def add(self, segment: OrbitSegment, offset_s: float, whole: bool) -> None:
         """Take one segment.
@@ -221,11 +305,23 @@ class _Run:
         self.mins.append(np.min(segment.temps_k, axis=0))
         if whole or self.last is None:
             self.last = segment
+        controlled = segment.mode is not None and segment.rule is not None
+        if segment.mode is not None and segment.mode.size > 1:
+            self.shares.append(mode_shares(segment, self.n_modes))
+            self.switches.append(mode_changes(segment, self._mode))
+            if self._power is not None and self.on_min is not None:
+                on = switch_on_min_k(segment.temps_k, segment.mode, self._power, self._mode)
+                self.on_min = np.minimum(self.on_min, on)
+            self._mode = int(segment.mode[-1])
         if self.keep:
             first = 0 if not self.t_parts else 1
             self.t_parts.append(offset_s + segment.t_s[first:])
             self.temp_parts.append(segment.temps_k[first:])
             self.sw_parts.append(segment.switch_on[first:])
+            if controlled:
+                assert segment.mode is not None and segment.rule is not None
+                self.mode_parts.append(segment.mode[first:])
+                self.rule_parts.append(segment.rule[first:])
 
     def history(self) -> RunHistory | None:
         """The concatenated history, or None. Outputs: RunHistory | None."""
@@ -235,6 +331,8 @@ class _Run:
             np.concatenate(self.t_parts),
             np.concatenate(self.temp_parts, axis=0),
             np.concatenate(self.sw_parts, axis=0),
+            np.concatenate(self.mode_parts) if self.mode_parts else None,
+            np.concatenate(self.rule_parts) if self.rule_parts else None,
         )
 
 
@@ -279,7 +377,12 @@ def _run_duration(
         raise ValueError("the duration must be above 0")
     assert problem.schedule is not None
     stepper = OrbitStepper(
-        problem.network, problem.schedule, start_k, configs.transient.dt_s, configs.integrator
+        problem.network,
+        problem.schedule,
+        start_k,
+        configs.transient.dt_s,
+        configs.integrator,
+        controller_of(problem),
     )
     period = stepper.period_s
     whole, part = _whole_and_part(stop.seconds, period)
@@ -303,7 +406,12 @@ def _run_settle(
         raise ValueError("max_orbits must be at least 1")
     assert problem.schedule is not None
     stepper = OrbitStepper(
-        problem.network, problem.schedule, start_k, configs.orbit.dt_s, configs.integrator
+        problem.network,
+        problem.schedule,
+        start_k,
+        configs.orbit.dt_s,
+        configs.integrator,
+        controller_of(problem),
     )
     tol = configs.transient.settle_tol_k
     confirm = configs.transient.settle_confirm_orbits
@@ -375,4 +483,7 @@ def _result(
         final_k=stepper.temps_k,
         last_orbit=run.last,
         history=run.history(),
+        orbit_share=np.array(run.shares) if run.shares else None,
+        orbit_switches=np.array(run.switches, dtype=np.int64) if run.shares else None,
+        on_min_k=run.on_min,
     )

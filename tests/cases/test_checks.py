@@ -1,4 +1,5 @@
-"""Tests of tcs.cases.checks: rules E1 to E8 and B1 on solved cases."""
+"""Tests of tcs.cases.checks: rules E1 to E8 and B1 on solved cases (E9 to E12 and B1 with a
+control scheme are in test_checks_control)."""
 
 import copy
 import json

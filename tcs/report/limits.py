@@ -42,8 +42,10 @@ class Regime(enum.Enum):
 def regime_of(word: str | None) -> Regime:
     """Regime of a case from its schedule (orbit, transient) or its mode (bound).
 
-    Inputs: word (str | None): the schedule id or the power mode in force.
-    Outputs: Regime: ``SURVIVAL`` for ``off``, else ``OPERATING`` (None included).
+    Inputs: word (str | None): the schedule id or the power mode in force; None for a
+        case with a control scheme (it has no schedule).
+    Outputs: Regime: ``SURVIVAL`` for ``off``, else ``OPERATING`` (None included, so a
+        case with a control scheme is operating).
     """
     return Regime.SURVIVAL if word == OFF_WORD else Regime.OPERATING
 

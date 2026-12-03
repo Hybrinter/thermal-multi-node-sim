@@ -6,8 +6,10 @@ Non-obvious behaviour:
       no kind takes is an unknown key (S2) as in every other file.
     - Required: ``id``, ``title``, ``kind`` on every case; ``environment`` and ``pose``
       on bounds and ``orbit`` cases (a transient may take them by ``like``); ``mode`` on
-      bounds; ``beta_deg``, ``flux``, ``schedule`` and ``life`` on ``orbit`` cases
-      (``duty`` is optional: left out, the schedule's duty); ``start`` on transients.
+      bounds; ``beta_deg``, ``flux``, ``life`` and one of ``schedule`` and ``control``
+      on ``orbit`` cases (``duty`` is optional: left out, the schedule's duty);
+      ``start`` on transients. A transient may write one of ``schedule`` and
+      ``control``, not both.
     - Exactly one of: ``beta_search_deg`` and ``beta_deg`` on a ``bound_hot``; the stop
       forms ``duration_h``, ``duration_orbits`` and ``until_settled`` on a transient;
       ``uniform_c``, ``state_file`` and ``end_of`` in ``start`` (``state_file`` also
@@ -56,7 +58,8 @@ LIVES = {"bol": Life.BOL, "eol": Life.EOL}
 DIRECTIONS = {member.value.lower(): member for member in LvlhDirection}
 _COMMON = ("id", "title", "kind", "environment", "pose", "attitude", "orientation")
 _PROV = ("tag", "src", "note")
-_POINT = ("beta_deg", "flux", "schedule", "duty", "life")
+_POINT = ("beta_deg", "flux", "schedule", "control", "duty", "life")
+POWER_KEYS = ("schedule", "control")
 STOP_KEYS = ("duration_h", "duration_orbits", "until_settled")
 START_FORMS = ("uniform_c", "state_file", "end_of")
 KIND_KEYS: dict[CaseKind, frozenset[str]] = {
@@ -192,7 +195,17 @@ def _read_case(sink: Sink, raw: Json, path: str) -> CaseDef:
     orbit = kind is CaseKind.ORBIT
     beta = f.opt_number("beta_deg", orbit) if "beta_deg" in allowed else None
     flux = f.text("flux") if orbit else f.opt_text("flux") if point else None
-    schedule = f.text("schedule") if orbit else f.opt_text("schedule") if point else None
+    schedule = f.opt_text("schedule") if point else None
+    control = f.opt_text("control") if point else None
+    if orbit:
+        _exactly_one(sink, f, POWER_KEYS, "orbit")
+    elif transient and all(key in f.data for key in POWER_KEYS):
+        sink.add(
+            "S2",
+            Severity.ERROR,
+            f.path,
+            "a 'transient' case takes 'schedule' or 'control', not both; remove one.",
+        )
     duty = f.opt_number("duty") if point else None
     life = f.word("life", LIVES, orbit) if point else None
     like = f.opt_text("like") if transient else None
@@ -214,7 +227,7 @@ def _read_case(sink: Sink, raw: Json, path: str) -> CaseDef:
     case = CaseDef(
         cid, title, kind, environment, pose, attitude, orientation, mode, search, beta,
         flux, schedule, duty, life, like, start, duration_s, duration_orbits, settle,
-        history, heatflow, f.prov(),
+        history, heatflow, f.prov(), control,
     )  # fmt: skip
     f.done()
     return case

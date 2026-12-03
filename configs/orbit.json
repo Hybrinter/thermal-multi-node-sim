@@ -3,5 +3,8 @@
   "description": "The repeating orbit, and the time step of an until_settled transient.",
   "dt_s": 5.0,
   "tol_k": 0.001,
-  "max_orbits": 2000
+  "max_orbits": 2000,
+  "settle_orbits": 3,
+  "settle_tol_k": 0.05,
+  "settle_duty_tol": 0.005
 }

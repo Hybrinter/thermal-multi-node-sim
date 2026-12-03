@@ -1,16 +1,19 @@
 """Tests of tcs.cases.accumulate: running sums equal the statistics of the full history."""
 
+import dataclasses
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 
 from tcs.cases.accumulate import Accumulator
-from tcs.cases.assemble import Assembler, EnvSetup, Problem
+from tcs.cases.assemble import Assembler, EnvSetup, Problem, controller_of
 from tcs.cases.envload import ViewStore
 from tcs.cases.point import Point
 from tcs.cases.series import make_series
 from tcs.settings import Configs
 from tcs.solve import OrbitSegment, OrbitStepper
-from tcs.types import TransientResult
+from tcs.types import TransientResult, c_to_k
 
 REL = 1e-9
 
@@ -91,3 +94,46 @@ def test_orbit_boundary_step_counts_once(
     assert got.t_max_k[0] == 360.0 and got.t_min_k[0] == 300.0
     with pytest.raises(ValueError):
         Accumulator(prob).totals()
+
+
+def test_controlled_totals_add_the_mode_energy_of_each_segment(
+    control_setup: EnvSetup,
+    control_points_of: Callable[[EnvSetup], dict[str, Point]],
+    configs: Configs,
+) -> None:
+    """Three orbits and a part orbit of the latch scheme: the sums over the segments give
+    the E1 of make_series of the whole history (mode energy included, 1.2e-5 with 30 s
+    steps); without the scheme the same segments do not balance."""
+    prob = Assembler(control_setup, ViewStore()).problem(
+        control_points_of(control_setup)["latch"], True
+    )
+    assert prob.schedule is not None
+    period = prob.period_s
+    stepper = OrbitStepper(prob.network, prob.schedule, np.full(4, c_to_k(45.0)), 30.0,
+                           configs.integrator, controller_of(prob))  # fmt: skip
+    segments = [stepper.step() for _ in range(3)]
+    segments.append(stepper.step_to(0.4 * period))
+    assert all(s.mode is not None for s in segments)
+    acc = Accumulator(prob)
+    for s in segments:
+        acc.add(s)
+    got = acc.totals()
+    full = _full(segments, period)
+    modes = [s.mode for s in segments]
+    rules = [s.rule for s in segments]
+    assert all(m is not None for m in modes) and all(r is not None for r in rules)
+    full = dataclasses.replace(
+        full,
+        mode=np.concatenate([modes[0], *(m[1:] for m in modes[1:] if m is not None)]),
+        rule=np.concatenate([rules[0], *(r[1:] for r in rules[1:] if r is not None)]),
+    )
+    assert full.mode is not None and full.mode.size == full.t_s.size
+    assert int(np.count_nonzero(np.diff(full.mode[1:]))) >= 10
+    want = make_series(prob, full, False)
+    assert want.imbalance < 1e-4
+    assert got.imbalance == pytest.approx(want.imbalance, rel=REL, abs=1e-15)
+    np.testing.assert_allclose(got.t_mean_k, want.t_mean_k, rtol=REL)
+    bare = Accumulator(dataclasses.replace(prob, control=None))
+    for s in segments:
+        bare.add(s)
+    assert bare.totals().imbalance > 0.5

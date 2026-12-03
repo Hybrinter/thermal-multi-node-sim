@@ -1,6 +1,7 @@
 """Tests of tcs.cases.settle: the transient run, its settle rule and its per-orbit values."""
 
 import dataclasses
+import itertools
 from collections.abc import Callable
 
 import numpy as np
@@ -21,7 +22,7 @@ from tcs.cases.settle import (
     settle_orbits,
 )
 from tcs.settings import Configs
-from tcs.types import TransientResult
+from tcs.types import TransientResult, c_to_k
 
 REL = 1e-9
 
@@ -219,3 +220,87 @@ def test_short_duration_keeps_the_part_orbit(
     bad = dataclasses.replace(Duration(1.0), seconds=0.0)
     with pytest.raises(ValueError):
         run_transient(prob, _uniform(prob, 273.15), bad, configs)
+
+
+def _latch(setup: EnvSetup, points_of: Callable[[EnvSetup], dict[str, Point]]) -> Problem:
+    """The control bench with the latch scheme at beta 0."""
+    return Assembler(setup, ViewStore()).problem(points_of(setup)["latch"], True)
+
+
+def _orbit_rows(t_s: np.ndarray, period: float) -> list[int]:
+    """Row index of the start of every orbit in a history, and of its last row."""
+    starts = np.arange(0.0, t_s[-1] - 1e-6, period)
+    return [*np.searchsorted(t_s, starts - 1e-6).tolist(), t_s.size - 1]
+
+
+def test_controlled_duration_records_shares_and_switches(
+    control_setup: EnvSetup,
+    control_points_of: Callable[[EnvSetup], dict[str, Point]],
+    configs: Configs,
+) -> None:
+    """3.4 orbits of the latch scheme: one share row per orbit and part orbit, rows that
+    sum to 1 and equal a recount from the kept history, as do the mode changes; mode and
+    rule of the history have a row per time and agree with the last whole orbit; E1 of
+    the totals is small (3e-6)."""
+    prob = _latch(control_setup, control_points_of)
+    period = prob.period_s
+    run = run_transient(prob, _uniform(prob, c_to_k(40.0)), Duration(3.4 * period), configs,
+                        keep_history=True)  # fmt: skip
+    h = run.history
+    assert h is not None and h.mode is not None and h.rule is not None
+    assert h.mode.shape == h.rule.shape == h.t_s.shape
+    assert h.mode[0] == h.mode[1] and np.array_equal(h.rule == 0, h.mode == 1)
+    assert run.orbit_share is not None and run.orbit_switches is not None
+    assert run.orbit_share.shape == (4, 2) and run.orbit_switches.shape == (4,)
+    np.testing.assert_allclose(run.orbit_share.sum(axis=1), 1.0, rtol=0.0, atol=1e-12)
+    rows = _orbit_rows(h.t_s, period)
+    assert len(rows) == 5
+    for k, (b0, b1) in enumerate(itertools.pairwise(rows)):
+        modes = h.mode[b0 : b1 + 1]
+        steps = np.diff(h.t_s[b0 : b1 + 1])
+        share = np.bincount(modes[1:], weights=steps, minlength=2) / steps.sum()
+        np.testing.assert_allclose(run.orbit_share[k], share, rtol=0.0, atol=1e-12)
+        assert run.orbit_switches[k] == np.count_nonzero(modes[1:] != modes[:-1])
+    assert int(run.orbit_switches.sum()) == np.count_nonzero(np.diff(h.mode))
+    assert int(run.orbit_switches[1:].min()) >= 4
+    last = run.last_orbit
+    assert last.mode is not None and last.rule is not None
+    np.testing.assert_array_equal(last.mode[1:], h.mode[rows[2] + 1 : rows[3] + 1])
+    np.testing.assert_array_equal(last.rule[1:], h.rule[rows[2] + 1 : rows[3] + 1])
+    assert run.totals.imbalance < 1e-4
+    lean = run_transient(prob, _uniform(prob, c_to_k(40.0)), Duration(3.4 * period), configs)
+    assert lean.history is None and lean.orbit_share is not None
+    assert np.array_equal(lean.orbit_share, run.orbit_share)
+    assert np.array_equal(lean.orbit_switches, run.orbit_switches)
+
+
+def test_controlled_run_from_the_orbit_end_settles_on_its_shares(
+    control_setup: EnvSetup,
+    control_points_of: Callable[[EnvSetup], dict[str, Point]],
+    configs: Configs,
+) -> None:
+    """From the end state of the controlled orbit (latches cleared) the run settles on
+    the orbit's peaks, and the share of its last orbit is the orbit's mean share within
+    the share tolerance; an uncontrolled run has no shares."""
+    prob = _latch(control_setup, control_points_of)
+    rep = repeating_orbit(prob, configs)
+    c = rep.controlled
+    assert c is not None and rep.converged
+    run = run_transient(prob, rep.series.temps_k[-1], _settle(rep, 20), configs,
+                        keep_history=True)  # fmt: skip
+    assert run.stopped is Stopped.SETTLED
+    assert run.orbit_share is not None and run.orbit_switches is not None
+    assert run.orbit_share.shape == (run.orbits_run, 2)
+    np.testing.assert_allclose(run.orbit_share.sum(axis=1), 1.0, rtol=0.0, atol=1e-12)
+    assert np.max(np.abs(run.orbit_share[-1] - c.share)) <= configs.orbit.settle_duty_tol
+    assert abs(int(run.orbit_switches[-1]) - c.switches_per_orbit) <= 1.0
+    assert run.totals.imbalance < 1e-6
+    h = run.history
+    assert h is not None and h.mode is not None and h.mode.size == h.t_s.size
+    win = dataclasses.replace(control_points_of(control_setup)["on"], schedule="win", duty=0.3)
+    plain = Assembler(control_setup, ViewStore()).problem(win, True)
+    other = run_transient(plain, _uniform(plain, 273.15), Duration(1.5 * plain.period_s),
+                          configs, keep_history=True)  # fmt: skip
+    assert other.orbit_share is None and other.orbit_switches is None
+    assert other.history is not None and other.history.mode is None
+    assert other.history.rule is None and other.last_orbit.mode is None

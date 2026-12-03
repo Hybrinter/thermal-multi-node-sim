@@ -50,7 +50,7 @@ Non-obvious behaviour:
       records ``charts_drawn``; ``plot`` draws the charts later from the tables.
     - ``run.json`` is written before the charts (the charts read the names in it) and
       again after them with the final times.
-    - The findings of the cases (rules I1, E1 to E8, B1) go to ``findings.md`` of the run
+    - The findings of the cases (rules I1, E1 to E12, B1) go to ``findings.md`` of the run
       folder; the input and geometry findings to ``validation.md``. The counts printed
       and recorded in ``run.json`` are of all of them.
     - Exit code 1 when any ERROR finding exists (results of a solved run are still
