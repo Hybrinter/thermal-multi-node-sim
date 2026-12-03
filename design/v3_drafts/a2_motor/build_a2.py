@@ -9,7 +9,7 @@ and returns a copy in which only the records of this assembly are replaced or ad
     conductors  stator_housing, controller_housing, housing_plate_aft, housing_plate_fwd
                 are removed (the joints replace them)
     joints      mhp_base, mh_stage, mh_lid_foot, mh_lid_top, mc_standoff (added)
-    fasteners   m5x16_fh_a2, m3x35_shcs_a2, m3x8_shcs_a2, m2x8_shcs_a2 (added)
+    fasteners   m5x16_fh_a2, m3x35_shcs_a2, m3x10_shcs_a2, m3x8_shcs_a2, m2x8_shcs_a2 (added)
     totals      mass_kg recomputed from the graph, one sentence added to the note
 
 It does not depend on the order of the other assemblies' transforms: it reads nothing but its
@@ -387,11 +387,11 @@ def joint_lid_foot():
     share = LID_W / len(FOOT_X)
     length = Z_LID_C - Z_FOOT_ROW
     return {
-        "id": "mh_lid_foot", "fastener": "m3x8_shcs_a2", "tag": "ASSUMED", "src": SRC_HOUSING,
+        "id": "mh_lid_foot", "fastener": "m3x10_shcs_a2", "tag": "ASSUMED", "src": SRC_HOUSING,
         "note": LID_COMMON + "Design change of this assembly (ASSUMED, question for the owner): "
                 "the lid and its groove run 10 mm further down, over the face of the solid "
                 f"lower block (lid z {mm(LID_Z[0])} to {mm(LID_Z[1])} instead of "
-                f"{mm(Z_POCKET_FLOOR)} to {mm(LID_Z[1])}), and four M3 x 8 socket heads (ISO "
+                f"{mm(Z_POCKET_FLOOR)} to {mm(LID_Z[1])}), and four M3 x 10 socket heads (ISO "
                 "4762, A2-70) with flat washers go through the lid foot into locking helical "
                 f"inserts (4.5 mm = 1.5 d) in the block: row at z {mm(Z_FOOT_ROW)}, x "
                 + ", ".join(mm(x) for x in FOOT_X) + " (pitch 24 mm = 8 d, 5 mm = 1.7 d from the "
@@ -545,9 +545,14 @@ FASTENERS = {
     "m3x35_shcs_a2": {"material": "a2_70", "mass_kg": 0.0021, "tag": "ASSUMED",
                       "note": "assembly 2: M3 x 35 socket head ISO 4762, A2-70, no washer "
                               "(stage on the lid); about 2.1 g"},
+    "m3x10_shcs_a2": {"material": "a2_70", "mass_kg": 0.0009, "tag": "ASSUMED",
+                      "note": "assembly 2: M3 x 10 socket head ISO 4762, A2-70, with one flat "
+                              "washer 6 / 3.2 x 0.5 (lid foot: 0.5 + 3.5 mm under the head, 6 mm "
+                              "in the block); about 0.9 g"},
     "m3x8_shcs_a2": {"material": "a2_70", "mass_kg": 0.0008, "tag": "ASSUMED",
                      "note": "assembly 2: M3 x 8 socket head ISO 4762, A2-70, with one flat "
-                             "washer 6 / 3.2 x 0.5; about 0.8 g"},
+                             "washer 6 / 3.2 x 0.5 (board on its bosses: 0.5 + 1.6 mm under the "
+                             "head, 5.9 mm in the 6.5 mm of boss and lid); about 0.8 g"},
     "m2x8_shcs_a2": {"material": "a2_70", "mass_kg": 0.0003, "tag": "ASSUMED",
                      "note": "assembly 2: M2 x 8 socket head ISO 4762, A2-70, with one flat "
                              "washer 4.5 / 2.2 x 0.3; about 0.3 g"},
