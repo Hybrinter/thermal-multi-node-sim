@@ -220,6 +220,15 @@ class Fields:
             self.bad(key, "true or false")
         return False
 
+    def opt_boolean(self, key: str) -> bool | None:
+        """Optional true/false. Inputs: key (str). Outputs: bool | None (None when absent
+        or on error)."""
+        value = self._get(key, False)
+        if value is None or isinstance(value, bool):
+            return value
+        self.bad(key, "true or false")
+        return None
+
     def numbers(
         self, key: str, size: int | None = None, required: bool = True
     ) -> tuple[float, ...]:

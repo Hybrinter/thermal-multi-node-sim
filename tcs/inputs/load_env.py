@@ -5,6 +5,9 @@ Non-obvious behaviour:
       provenance) and no ``heat_capacity_j_per_k``; a diffusion node the reverse. A key
       of ``temp_c`` that is not a side is read as a number and kept by name for rule S4
       (``validate_env``); it does not stop the load.
+    - ``power_w`` (optional, any node kind) is read like ``temp_c`` but in W; on a
+      boundary node it is kept for rule T6. ``near_exchange`` is an optional true/false
+      (False when left out).
     - ``poses`` is optional: left out it is None (every graph pose can occur).
     - ``reference_loads.attitude`` is a station attitude name or an orientation number.
     - The old keys ``cases``, ``bars`` and ``heatflow`` are unknown keys (S2) like any
@@ -15,6 +18,8 @@ Functions: read_environment.
 Satisfies: spec 5.1, 5.4, rules S1 and S2 (thermal tool redesign).
 """
 
+from collections.abc import Callable
+
 from ..types import Attitude, Side
 from .env_schema import (
     AttitudeKind,
@@ -24,6 +29,7 @@ from .env_schema import (
     EnvMount,
     EnvNode,
     EnvNodeKind,
+    EnvPower,
     Placement,
     ReferenceLoads,
     SkyCap,
@@ -31,7 +37,7 @@ from .env_schema import (
     SkyRegion,
     SkyShape,
 )
-from .graph_schema import NO_PROVENANCE
+from .graph_schema import NO_PROVENANCE, Provenance
 from .load_graph import check_schema, read_conductors, read_finishes, read_rotation, read_surfaces
 from .load_json import AXES, Json
 from .load_reader import Fields, Sink
@@ -64,27 +70,46 @@ def _read_region(sink: Sink, raw: Json, path: str) -> SkyRegion:
     return sky
 
 
-def _read_temps(g: Fields) -> BoundaryTemp:
-    """Read ``temp_c`` of a boundary node. Inputs: g (Fields). Outputs: BoundaryTemp.
+def _read_sides(
+    g: Fields, value_of: Callable[[str], float]
+) -> tuple[dict[Side, float], tuple[str, ...], Provenance]:
+    """Read a record keyed by side (``temp_c``, ``power_w``).
 
-    Notes: keys other than the sides and provenance are read as temperatures and kept
-    by name in ``other_keys`` (rule S4 reports them).
+    Inputs: g (Fields); value_of (Callable[[str], float]): reads one key (``g.temp`` or
+        ``g.number``).
+    Outputs: (values by side, other keys, provenance).
+    Notes: keys other than the sides and provenance are read as values and kept by name
+    (rule S4 reports them).
     """
     prov = g.prov()
-    temps: dict[Side, float] = {}
+    values: dict[Side, float] = {}
     others: list[str] = []
     for key in [key for key in g.data if key not in _PROV_KEYS]:
-        value = g.temp(key)
+        value = value_of(key)
         if key in SIDE_KEYS:
-            temps[SIDE_KEYS[key]] = value
+            values[SIDE_KEYS[key]] = value
         else:
             others.append(key)
     g.done()
-    return BoundaryTemp(temps, tuple(others), prov)
+    return values, tuple(others), prov
+
+
+def _read_temps(g: Fields) -> BoundaryTemp:
+    """Read ``temp_c`` of a boundary node. Inputs: g (Fields). Outputs: BoundaryTemp."""
+    return BoundaryTemp(*_read_sides(g, g.temp))
+
+
+def _read_power(g: Fields) -> EnvPower:
+    """Read ``power_w`` of a node, W per side. Inputs: g (Fields). Outputs: EnvPower."""
+    return EnvPower(*_read_sides(g, g.number))
 
 
 def _read_node(sink: Sink, raw: Json, path: str) -> EnvNode:
-    """Read one environment node. Inputs: sink; raw; path. Outputs: EnvNode."""
+    """Read one environment node. Inputs: sink; raw; path. Outputs: EnvNode.
+
+    Notes: ``power_w`` is read on a node of either kind, so that rule T6 (not an
+    unknown-key S2) names it on a boundary node.
+    """
     f = Fields(sink, raw, path)
     nid, label = f.text("id"), f.opt_text("label")
     kind = f.word("kind", NODE_KINDS) or EnvNodeKind.BOUNDARY
@@ -97,7 +122,11 @@ def _read_node(sink: Sink, raw: Json, path: str) -> EnvNode:
             temp = _read_temps(g)
     else:
         capacity = f.number("heat_capacity_j_per_k")
-    node = EnvNode(nid, label, kind, view, temp, capacity, read_surfaces(f), f.prov())
+    g = f.sub("power_w", False)
+    power = None if g is None else _read_power(g)
+    near = f.opt_boolean("near_exchange") or False
+    surfaces = read_surfaces(f)
+    node = EnvNode(nid, label, kind, view, temp, capacity, surfaces, f.prov(), power, near)
     f.done()
     return node
 
