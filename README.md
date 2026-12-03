@@ -73,7 +73,8 @@ A controlled orbit is found with two runs from two starts that bracket the resul
 hot run starts from the steady state of the mean loads plus, on every node, the largest
 power any mode of the scheme gives it, raised by 5 K; the cold run from the same with the
 smallest power, lowered by 5 K. A latch cycle is not tied to the orbit, so the pattern
-can take several orbits to repeat (7 at beta 45 on the baseline). The share of a mode in
+can take several orbits to repeat (at beta 45 on the baseline the settled window is 6
+orbits and the imaging share of one orbit runs from 0.239 to 0.242). The share of a mode in
 one orbit then changes from orbit to orbit while nothing drifts. The stop test is
 therefore made on windows of W = `orbit.settle_orbits` orbits, then 2W, 4W, and so on.
 The run stops at the first W where both hold:
