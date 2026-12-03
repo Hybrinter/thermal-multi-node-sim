@@ -19,6 +19,9 @@ order of their bolts, the ids of the re-attached conductors (housing_plate_aft, 
 housing_plate_j, housing_plate_e, lock_plate, shield_plate, strap_camera) and the fastener and
 material ids.
 
+The finish of the carrier deck is one switch, DECK_FINISH (block "carrier deck finish" below):
+"alodine" (owner 2026-12-03, the default) or "clear_anodize" (the earlier reading).
+
 All numbers that are not v2 values are computed here, so the arithmetic in the notes of the
 graph file is the arithmetic that ran. Lengths in metres unless a name ends in _mm.
 """
@@ -73,19 +76,59 @@ A_HEAD_N8 = math.pi / 4 * (0.0069**2 - 0.0044**2)
 A_THREAD_N8 = math.pi * 0.00365 * N8_ENGAGE
 A_INSERT_N8 = math.pi * 0.0047 * N8_ENGAGE
 
+# ------------------------------------------------------------------ carrier deck finish
+# THE ONE SWITCH for the finish of the carrier deck face under the payload. Everything in
+# this file that depends on that face reads DECK (the gap-radiation legs, the wording of the
+# deck-side contact of the joint plate_deck and of the notes); nothing else holds a deck value.
+#   "alodine"        the default. Owner 2026-12-03: "The PC deck is alodized, I got that
+#                    confirmed from Aegis". environments/on_spirit_n1.json finishes.alodine:
+#                    emittance 0.14 (bracket 0.04 to 0.14).
+#   "clear_anodize"  the other reading, research/pc_mount_and_deck.md 1 (Aegis 2026-12-01:
+#                    conversion coat first, then "remaining surfaces are anodized"): emittance
+#                    0.81 (bracket 0.79 to 0.83). To use it, change the one line DECK_FINISH.
+# What does NOT depend on the switch: the bolt path and the washer contact of plate_deck. The
+# deck-side contact is G10 on metal (h of the polymer face, research/pc_mount_and_deck.md 4:
+# "lower 1 / (1/0.0194 + 2/0.0554)", the same term on both faces, no film term); the anodize
+# film term of that note is in its section 3, the bare joint, which is not built here. The
+# thread goes into holes that are conversion coated in both readings (Aegis answer 2).
+DECK_FINISHES = {
+    "alodine": {
+        "emittance": 0.14,
+        "face": "conversion-coated (Alodine) deck",
+        "what": "chromate conversion coat (Alodine, MIL-DTL-5541 Class 3) on 6061-T651",
+        "basis": "finish type GIVEN (owner 2026-12-03, confirmed by Aegis); e 0.14 is the "
+                 "value of environments/on_spirit_n1.json finishes.alodine (Kauder's Alodyne "
+                 "on 6061, bracket 0.04 to 0.14)",
+        "film": "the conversion film is below 1 um and adds no measurable resistance "
+                "(research/pc_mount_and_deck.md 1)",
+        "src": "owner 2026-12-03 (Aegis confirmed); environments/on_spirit_n1.json "
+               "finishes.alodine; research/coatings_and_passive_options.md 1.2",
+    },
+    "clear_anodize": {
+        "emittance": 0.81,
+        "face": "anodized deck",
+        "what": "clear sulfuric anodize (MIL-A-8625 Type II Class 1) on 6061-T651",
+        "basis": "finish type as read from Aegis 2026-12-01 (research/pc_mount_and_deck.md 1), "
+                 "superseded by the owner's statement of 2026-12-03; e 0.81 is the value of "
+                 "environments/on_spirit_n1.json finishes.clear_anodize (bracket 0.79 to 0.83)",
+        "film": "a 12.7 um anodize film under the 55.4 mm2 washer face would be about 3 W/K "
+                "in series (0.4 percent of the contact) and is not counted",
+        "src": "research/pc_mount_and_deck.md 1; environments/on_spirit_n1.json "
+               "finishes.clear_anodize",
+    },
+}
+DECK_FINISH = "alodine"  # the other reading: "clear_anodize"
+
 # gap radiation, plate bottom to deck
-E_BOTTOM = 0.14  # chemical conversion coat on the plate bottom (ASSUMED finish)
-E_DECK = 0.81  # environments/on_spirit_n1.json finishes.clear_anodize (the carrier deck)
+E_BOTTOM = 0.14  # chemical conversion coat on the plate bottom (ASSUMED finish; owner: free)
 T_REF = 293.0
+H_BLACK = 4 * SIGMA * T_REF**3  # W/m^2/K between black plates at T_REF
+A_FOOT = 0.2286 * 0.381  # m^2, the footprint = the 15 plate zones
 
 
 def e_gap(e_bottom: float, e_deck: float) -> float:
     """Effective emittance of two parallel plates."""
     return 1.0 / (1.0 / e_bottom + 1.0 / e_deck - 1.0)
-
-
-E_EFF = e_gap(E_BOTTOM, E_DECK)
-H_RAD = E_EFF * 4 * SIGMA * T_REF**3
 
 # deck holes: body y = site y + 60.34 mm (environments/on_spirit_n1.json placement)
 DECK_ROWS = [-0.1143, -0.0381, 0.0381, 0.1143, 0.1905]  # body y of the rows under the plate
@@ -548,7 +591,8 @@ def foot_joint(jid, note, bolts, pitch_plate, strip_w, strip_t, strip_len, wall,
             "bolts": bolts}
 
 
-def build_joints():
+def build_joints(deck: dict):
+    """The seven joints; `deck` is one entry of DECK_FINISHES (wording of plate_deck only)."""
     joints = []
     common = ("M4 x 12 flat head (ISO 10642, A2-70) from below through a countersunk 4.5 mm "
               "hole of the 4.762 mm plate into a locking helical insert (6 mm = 1.5 d) in the "
@@ -669,11 +713,11 @@ def build_joints():
     bulk_note = f"k A / t: 0.56 W/m/K x {A_G10 * 1e6:.1f} mm2 / 1.6 mm"
     src4 = "research/pc_mount_and_deck.md 4"
     y1, y2, y3, y4, y5 = DECK_ROWS
-    deck = [(-0.1016, y1), (0.0, y1), (0.1016, y1), (-0.1016, y2), (-0.1016, y3),
-            (-0.1016, y4), (0.1016, y4), (-0.1016, y5), (0.1016, y5)]  # order frozen
+    holes = [(-0.1016, y1), (0.0, y1), (0.1016, y1), (-0.1016, y2), (-0.1016, y3),
+             (-0.1016, y4), (0.1016, y4), (-0.1016, y5), (0.1016, y5)]  # order frozen
     joints.append({
         "id": "plate_deck", "fastener": "n8x5_8_a286", "tag": "ASSUMED",
-        "src": "INPUTS 2.4, 13.4; research/pc_mount_and_deck.md 4",
+        "src": "INPUTS 2.4, 13.4; research/pc_mount_and_deck.md 4; " + deck["src"],
         "note": "Mount of the plate on the pallet-carrier deck (fixed interface): #8-32 x 5/8 "
                 "A286 socket head from the top of the plate into the 18-8 helical inserts of "
                 "the deck (Aegis, INPUTS 2.4 answer 2), isolated by payload hardware (owner "
@@ -681,7 +725,14 @@ def build_joints():
                 "washer under the head, its sleeve in the 6.4 mm plate hole (no contact "
                 "counted), and a G10 washer 9.525 / 4.5 x 1.6 mm between plate and deck. The "
                 "1.6 mm washer is what stands between plate and deck: the gap is 1.6 mm (not "
-                "drawn; the plate bottom stays at z = 0). Hole grid DERIVED from the vendor "
+                "drawn; the plate bottom stays at z = 0). Deck face: " + deck["what"] + " ("
+                + deck["basis"] + "). No term of this joint depends on the deck finish: the "
+                "deck-side contact is G10 on metal, the same polymer-face h as on the plate "
+                "side (research/pc_mount_and_deck.md 4, no film term), " + deck["film"] + "; "
+                "the bolt path goes head, shank, insert, hole, and the threaded holes are "
+                "conversion coated in either reading (Aegis, INPUTS 2.4 answer 2). The deck "
+                "finish enters only the gap-radiation legs plate_y*x*_gap. Hole grid DERIVED "
+                "from the vendor "
                 "STEP and the owner's statement of 2026-12-03 (connection tubes at the "
                 "starboard end, s = -1): site x 0, +/-50.8, +/-101.6 mm, site y +206.36, "
                 "+130.16, +53.96, -22.24, -98.44, -174.64, -208.29 mm. The graph is designed "
@@ -694,7 +745,8 @@ def build_joints():
                 "environment. Which holes are used is ASSUMED: 9 of the 25 under the plate, on "
                 "the two edge columns x +/-101.6 next to the walls that stiffen the plate: the "
                 "port margin row at y -114.3 (x -101.6, 0, +101.6; 12.7 mm = 3 d from the port "
-                "edge, the washer 27 mm outboard of the foot rail of the port kickplate), the rear margin "
+                "edge, the washer 27 mm outboard of the foot rail of the port kickplate), the "
+                "rear margin "
                 "behind the backstop (x -101.6 at y -38.1 and +38.1; 12.7 mm from the aft edge, "
                 "6.35 mm from the outer face of the backstop, so the 9.525 mm washer clears it "
                 "by 1.6 mm; 18.2 and 15.4 mm from the nearest foot bolt of the backstop), and "
@@ -741,16 +793,25 @@ def build_joints():
             gpart("contact, plate bottom to the G10 washer", g_face, "ASSUMED", face_note, src4),
             gpart("G10 washer 9.525 / 4.5 x 1.6 between plate and deck, through the thickness",
                   g_bulk, "DERIVED", bulk_note, src4),
-            gpart("contact, G10 washer to the anodized deck", g_face, "ASSUMED", face_note,
-                  src4),
+            gpart("contact, G10 washer to the " + deck["face"], g_face, "ASSUMED",
+                  face_note + "; the h of the polymer face, the same on either deck finish: "
+                  + deck["film"], src4),
         ],
         "bolts": [{"at_m": [x, y, 0.0], "a": plate_zone_at(x, y), "b": "mount"}
-                  for x, y in deck],
+                  for x, y in holes],
     })
     return joints
 
 
-def gap_legs():
+def gap_total(e_bottom: float, e_deck: float) -> float:
+    """Gap radiation of the whole footprint, W/K, linearised at T_REF."""
+    return e_gap(e_bottom, e_deck) * H_BLACK * A_FOOT
+
+
+def gap_legs(deck: dict):
+    """The 15 gap-radiation mount legs; `deck` is one entry of DECK_FINISHES."""
+    e_deck = deck["emittance"]
+    e_eff = e_gap(E_BOTTOM, e_deck)
     out = []
     for j in range(1, 6):
         for i in range(1, 4):
@@ -758,34 +819,39 @@ def gap_legs():
             out.append({
                 "id": f"{plate_id(j, i)}_gap", "a": plate_id(j, i), "b": "mount",
                 "parts": [gpart(
-                    "radiation across the 1.6 mm gap, plate bottom to deck", H_RAD * area,
-                    "ASSUMED",
-                    f"mount leg, linearised: e_eff x 4 sigma T^3 x A = {E_EFF:.4f} x "
-                    f"{4 * SIGMA * T_REF**3:.3f} W/m2/K x {area * 1e6:.0f} mm2 (the zone; the "
-                    f"15 zones sum to the 228.6 x 381 mm footprint). e_eff = 1 / (1/{E_BOTTOM} "
-                    f"+ 1/{E_DECK} - 1): plate bottom chemical conversion coat e {E_BOTTOM} "
-                    f"(ASSUMED finish; bare polished 0.04 gives "
-                    f"{e_gap(0.04, E_DECK) / E_EFF:.2f} of this value, anodized 0.84 gives "
-                    f"{e_gap(0.84, E_DECK) / E_EFF:.1f} times), deck clear anodize e {E_DECK} "
-                    f"(environments/on_spirit_n1.json clear_anodize; the 0.79 deck of "
-                    f"on_facility_v2 changes e_eff by "
-                    f"{abs(e_gap(E_BOTTOM, 0.79) / E_EFF - 1) * 100:.1f} percent, the tray at "
-                    f"0.84 by {abs(e_gap(E_BOTTOM, 0.84) / E_EFF - 1) * 100:.1f} percent). "
-                    f"T = {T_REF:g} K; a conductor is "
-                    "linear, so the value is 0.64 of this at 253 K and 1.28 at 318 K. Washer "
-                    "areas not subtracted (0.7 percent)",
-                    "research/pc_mount_and_deck.md 4")]})
+                    "radiation across the 1.6 mm gap, plate bottom to deck",
+                    e_eff * H_BLACK * area, "ASSUMED",
+                    f"mount leg, linearised: e_eff x 4 sigma T^3 x A = {e_eff:.4f} x "
+                    f"{H_BLACK:.3f} W/m2/K x {area * 1e6:.0f} mm2 (the zone; the 15 zones sum "
+                    f"to the 228.6 x 381 mm footprint, {gap_total(E_BOTTOM, e_deck):.4f} W/K in "
+                    f"all). e_eff = 1 / (1/{E_BOTTOM} + 1/{e_deck} - 1). Deck: {deck['what']}, "
+                    f"e {e_deck}; {deck['basis']}. Plate bottom: chemical conversion coat, e "
+                    f"{E_BOTTOM} (ASSUMED; the owner leaves this finish free). On this deck "
+                    f"the whole footprint gives {gap_total(0.03, e_deck):.3f} to "
+                    f"{gap_total(0.05, e_deck):.3f} W/K with a polished bottom (e 0.03 to "
+                    f"0.05), {gap_total(E_BOTTOM, e_deck):.3f} W/K as built here and "
+                    f"{gap_total(0.80, e_deck):.3f} W/K with an anodized bottom (e 0.80). The "
+                    f"value holds for the carrier deck only: environments/on_facility_v2.json "
+                    f"(deck e 0.79) and the old transfer and worksite files (payload straight "
+                    f"on a tray of e 0.84) face a surface on which this leg would be "
+                    f"{e_gap(E_BOTTOM, 0.79) / e_eff:.2f} and {e_gap(E_BOTTOM, 0.84) / e_eff:.2f} "
+                    f"times this value; the graph carries one value. T = {T_REF:g} K; a "
+                    "conductor is linear, so the value is 0.64 of this at 253 K and 1.28 at "
+                    "318 K. Washer areas not subtracted (0.7 percent)",
+                    "research/pc_mount_and_deck.md 4; " + deck["src"])]})
     return out
 
 
 # ---------------------------------------------------------------------------------- build
-def build_graph() -> dict:
+def build_graph(deck_finish: str = DECK_FINISH) -> dict:
     """The v3_a1 graph as a new dict: graphs/v2.json with assembly 1 replaced.
 
     Step one of the v3 chain. Reads graphs/v2.json and nothing else, writes nothing and prints
     nothing; every call returns a fresh dict that the caller may change. The dict holds the
     values this script computed, before `thermal.py fmt` (same content as v3_a1.json).
+    `deck_finish` names an entry of DECK_FINISHES; the default is the switch DECK_FINISH.
     """
+    deck = DECK_FINISHES[deck_finish]
     graph = json.loads((ROOT / "graphs" / "v2.json").read_text(encoding="utf-8"))
     removed = {"plate", "kick_port", "kick_stbd_jetson", "kick_stbd_rest", "backstop"}
 
@@ -803,7 +869,7 @@ def build_graph() -> dict:
                         "note": "#8-32 x 5/8 in socket head, A286 (Aegis: A286 into 18-8 "
                                 "inserts), with its flat washer and two G10 washers; about 3 g"},
     }
-    joints = build_joints()
+    joints = build_joints(deck)
     bolt_mass = sum(fasteners[j["fastener"]]["mass_kg"] * len(j["bolts"]) for j in joints)
     lump_part = (0.30 - bolt_mass) / 4
 
@@ -876,7 +942,7 @@ def build_graph() -> dict:
     conductors += plate_conductors() + kport_conductors()
     conductors += wall_conductors("kstbd", "x", KSX, KSZ, T_STBD)
     conductors += wall_conductors("bstop", "y", BY, BZ, T_BS)
-    conductors += gap_legs()
+    conductors += gap_legs(deck)
     graph["conductors"] = conductors
     graph["fasteners"] = fasteners
     graph["joints"] = joints
@@ -928,6 +994,8 @@ def build_graph() -> dict:
         "(M4 A2-70 into locking helical inserts, bare faying faces) and plate_deck (9 of the "
         "#8-32 deck holes, A286, G10 washers, threaded into the mount). The graph has no "
         "mount.node: the path to the carrier is plate_deck plus 15 gap-radiation mount legs. "
+        "The carrier deck face is taken as " + deck["what"] + " (the switch DECK_FINISH of the "
+        "build script; it enters the gap-radiation legs only). "
         "The conductors of the other assemblies are re-attached to zones and otherwise as v2. "
         "Parent description: " + graph["description"])
     return graph
@@ -943,26 +1011,39 @@ def main() -> None:
                     for j in graph["joints"])
     print(f"mass {graph['totals']['mass_kg']:.3f} kg; bolts {bolt_mass:.4f} kg; "
           f"lump per part {(0.30 - bolt_mass) / 4:.5f} kg")
-    report(graph["joints"])
+    report(graph)
 
 
-def report(joints) -> None:
-    """Per-joint table: one bolt's branches and the joint total."""
+def report(graph: dict) -> None:
+    """Per-joint table: one bolt's branches and the joint total; the mount and its bracket."""
     print("\njoint, bolts, head, thread, bolt path, contact per bolt, per bolt, total (W/K)")
-    for j in joints:
+    for j in graph["joints"]:
         n = len(j["bolts"])
         head, thread, contact = series(j["head"]), series(j["thread"]), series(j["contact"])
         path = 1.0 / (1.0 / head + 1.0 / thread)
         print(f"{j['id']:16s} {n:2d}  {head:.5f}  {thread:.5f}  {path:.5f}  {contact:.5f}  "
               f"{path + contact:.5f}  {n * (path + contact):.4f}")
-        if j["id"] == "plate_deck":
-            print(f"  gap radiation, 15 legs: {H_RAD * 0.2286 * 0.381:.4f} W/K "
-                  f"(e_eff {E_EFF:.4f}); mount total "
-                  f"{n * (path + contact) + H_RAD * 0.2286 * 0.381:.4f} W/K")
         zone_only = [p for p in j["contact"] if "clamped zone" in p.get("what", "")
                      or "between plate and deck" in p.get("what", "")]
         if zone_only:
             print(f"  contact zone alone {zone_only[0]['g_w_per_k']:.4f} W/K per bolt")
+        if j["id"] == "plate_deck":
+            gap = sum(c["parts"][0]["g_w_per_k"] for c in graph["conductors"]
+                      if c["id"].endswith("_gap"))
+            print(f"  mount as written: bolt paths {n * path:.4f} + washer contacts "
+                  f"{n * contact:.4f} + gap radiation (15 legs) {gap:.4f} = "
+                  f"{n * (path + contact) + gap:.4f} W/K")
+            bolts = n * (path + contact)
+            print("  plate-bottom bracket (gap radiation, mount total; W/K):")
+            for name, deck in DECK_FINISHES.items():
+                mark = "  <- DECK_FINISH" if name == DECK_FINISH else ""
+                print(f"   deck {name} e {deck['emittance']}:{mark}")
+                for label, e in (("polished 0.03", 0.03), ("polished 0.05", 0.05),
+                                 (f"conversion coat {E_BOTTOM}", E_BOTTOM),
+                                 ("anodized 0.80", 0.80)):
+                    g = gap_total(e, deck["emittance"])
+                    print(f"     bottom {label:22s} e_eff {e_gap(e, deck['emittance']):.4f}  "
+                          f"gap {g:.4f}  mount {bolts + g:.4f}")
 
 
 if __name__ == "__main__":
