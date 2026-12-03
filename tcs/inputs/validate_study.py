@@ -15,7 +15,7 @@ Satisfies: spec 4.2, 5.14 rules S3-S6 for the study file.
 
 from ..types import Finding
 from .graph_schema import Graph
-from .study_schema import ScheduleKind, Study
+from .study_schema import Study
 from .validate_common import OFF_MODE, Out, check_id, study_prov
 from .validate_graph import check_tags
 
@@ -68,12 +68,8 @@ def validate_study(study: Study) -> list[Finding]:
         g = study.guideline
         if g.min_k <= 0.0 or g.min_k >= g.max_k:
             out.add("S5", "guideline_c", "min must be below max and above -273.15 C.")
-    for sid, schedule in study.schedules.items():
-        path = f"schedules.{sid}"
-        check_id(out, path, sid, "schedule id")
-        if schedule.kind is ScheduleKind.NOON_WINDOW and schedule.duty is not None:
-            if not 0.0 <= schedule.duty <= 1.0:
-                out.add("S5", f"{path}.duty", "duty must be in [0, 1].")
+    for sid in study.schedules:
+        check_id(out, f"schedules.{sid}", sid, "schedule id")
     check_tags(out, [(r.path, r.prov.tag, r.required) for r in study_prov(study)])
     return out.findings
 

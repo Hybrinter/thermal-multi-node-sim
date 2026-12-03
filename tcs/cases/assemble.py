@@ -1,5 +1,4 @@
-"""Point -> ``Network`` and ``LoadSchedule`` (spec 3.1, 3.2; notes R7, R10, R11, R12, R13,
-R33).
+"""Point -> ``Network`` and ``LoadSchedule`` (spec 3.1, 3.2; notes R7, R10, R11, R12, R33).
 
 ``Assembler`` holds one environment (graph, environment, study, configuration and the
 traced geometry of every pose) and builds the solver input of any ``Point``. It reuses
@@ -22,22 +21,21 @@ node), the environment's. Radiation: ``exchange.ir_links`` of the finish emittan
 
 Loads: per band the incident power per surface (flux x net area) times the absorption
 matrix of that band at the point's life (R11), summed into nodes; plus the power of the
-schedule's modes. The load schedule is periodic with the orbit period; its samples are
-the flux grid plus the 1 s step samples of the power (R13); the flux is interpolated
-linearly and periodically at the extra samples. The steady loads are the orbit mean of
-the absorbed loads plus the time-weighted mean power (R12).
+schedule's one mode, the same at every time. The load schedule is periodic with the
+orbit period and its samples are the flux grid. The steady loads are the orbit mean of
+the absorbed loads plus the power of the mode (R12). ``Problem.mode`` is that mode.
 
 Control scheme (a point with ``control``): the power is not known before the solve. The
 load schedule holds the environment loads only, on the flux grid; ``Problem.control``
 holds the scheme in arrays (the power of every mode, the two default modes and the
 rules with their trip and reset temperatures in K); the solver adds the power of the
 mode it chooses at every step. ``mean_loads_w`` is then the orbit mean of the environment
-loads alone, and the problem has no mode plan.
+loads alone, and ``Problem.mode`` is None.
 
 Constant power (``steady_problem``): the caller gives the environment loads per node and
-a graph mode; the problem has no schedule, and its mode plan is that of a constant
-schedule in that mode. A point without a schedule (a bound case) uses this path;
-``flux_bands`` does not need the schedule either.
+a graph mode; the problem has no schedule, and ``Problem.mode`` is that mode. A point
+without a schedule (a bound case) uses this path; ``flux_bands`` does not need the
+schedule either.
 
 LRU size. A hot bound takes 11 betas for 3 flux sets (33 incident entries); ``LRU_SIZE``
 64 covers that with room. One entry holds three (T, S) float64 arrays: at 1440 samples and
@@ -53,7 +51,7 @@ environment with sky regions (``build.exchange_for`` per orientation).
 Classes: EnvSetup, Problem, Bands, Assembler. Functions: periodic_interp, periodic_mean,
 node_names, output_nodes, controller_of.
 
-Satisfies: spec 3.1, 3.2, 4.2, 4.3, notes R7, R10, R11, R12, R13, R33.
+Satisfies: spec 3.1, 3.2, 4.2, 4.3, notes R7, R10, R11, R12, R33.
 """
 
 from collections import OrderedDict
@@ -102,7 +100,7 @@ from ..resolve.refloads import flux_params
 from ..settings import Configs
 from ..types import Conductor, FloatArray, Life, LoadSchedule, Network, Node, RadLink
 from .point import Point, is_free
-from .schedule import ModePlan, mode_plan, node_power, power_at, sample_times, sunlit_at
+from .schedule import node_power, schedule_mode, sunlit_at
 
 _WHEN: dict[RuleWhen, int] = {
     RuleWhen.ALWAYS: WHEN_ALWAYS,
@@ -139,8 +137,8 @@ class Problem:
     Inputs: network (Network); schedule (LoadSchedule | None): periodic loads, None when
         only the steady state is needed or the power is constant; mean_loads_w
         (FloatArray, (N,)): steady loads (with a control scheme: the environment loads
-        alone); plan (ModePlan | None): None with a control scheme; beta_deg, altitude_m
-        (float): for the sunlit flag;
+        alone); mode (str | None): the graph mode of the constant power, None with a
+        control scheme; beta_deg, altitude_m (float): for the sunlit flag;
         mount_index (int | None): conductor index of ``mount``; outputs (tuple[int,
         ...]): indices of the nodes written to the tables; e3_error (float): largest
         relative bookkeeping error of the two bands (rule E3); period_s (float): orbit
@@ -151,7 +149,7 @@ class Problem:
     network: Network
     schedule: LoadSchedule | None
     mean_loads_w: FloatArray  # np.ndarray[float64, (N,)]
-    plan: ModePlan | None
+    mode: str | None
     beta_deg: float
     altitude_m: float
     mount_index: int | None
@@ -318,7 +316,7 @@ class Assembler:
     def unit(self, point: Point) -> UnitLoads:
         """Flux-set-free unit part of the incident flux (LRU cache by pose, frame and beta).
 
-        Inputs: point (Point): its flux set, life, schedule and duty are not used.
+        Inputs: point (Point): its flux set, life, schedule and control are not used.
         Outputs: UnitLoads (without ``clear``).
         """
         key = (point.pose, self.frames(point)[0], float(point.beta_deg))
@@ -456,7 +454,7 @@ class Assembler:
     ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray, float]:
         """Absorbed load per node and band on the flux grid, and the E3 error.
 
-        Inputs: point (Point): its schedule and duty are not used.
+        Inputs: point (Point): its schedule and control are not used.
         Outputs: (t_s (T,), solar (T, N), albedo (T, N), earth_ir (T, N), e3 (float)),
             W per network node; the three bands are kept separate.
         """
@@ -527,17 +525,16 @@ class Assembler:
         control.check(len(self.names))
         return control
 
-    def plan(self, point: Point) -> ModePlan:
-        """Mode plan of a point.
+    def mode(self, point: Point) -> str:
+        """The mode of the schedule of a point.
 
-        Inputs: point (Point). Outputs: ModePlan.
+        Inputs: point (Point). Outputs: str.
         Notes: raises ValueError for a point without a schedule (use ``steady_problem``;
-            a point with a control scheme has no plan either).
+            a point with a control scheme has no schedule either).
         """
         if point.schedule is None:
-            raise ValueError("a point without a schedule has no mode plan; give a mode.")
-        period = self.incident(point).incident.period_s
-        return mode_plan(self.setup.study, point.schedule, point.duty, point.beta_deg, period)
+            raise ValueError("a point without a schedule has no mode; give a mode.")
+        return schedule_mode(self.setup.study, point.schedule)
 
     def bands_at(self, point: Point, times: FloatArray) -> Bands:
         """Absorbed loads per surface and band, and power, at given times (heat-flow tables).
@@ -555,25 +552,15 @@ class Assembler:
         a_sol, a_ir = self.absorptions(point)
         s_sol, s_ir = a_sol.to_surfaces, a_ir.to_surfaces  # np.ndarray[float64, (S, S)]
         period = inc.period_s
+        power = np.zeros((np.size(times), len(self.names)), dtype=np.float64)  # (M, N)
+        if point.control is None:
+            power += node_power(self.setup.graph, self.mode(point), self.names)[None, :]
         return Bands(
             periodic_interp(inc.t_s, (inc.solar_w_per_m2 * areas) @ s_sol, period, times),
             periodic_interp(inc.t_s, (inc.albedo_w_per_m2 * areas) @ s_sol, period, times),
             periodic_interp(inc.t_s, (inc.earth_ir_w_per_m2 * areas) @ s_ir, period, times),
-            np.zeros((np.size(times), len(self.names)), dtype=np.float64)
-            if point.control is not None
-            else power_at(self.plan(point), self.setup.graph, self.names, times),
+            power,
         )
-
-    def sample_times(self, point: Point) -> tuple[FloatArray, float]:
-        """Sample times of the load schedule of a point and the period.
-
-        Inputs: point (Point). Outputs: (FloatArray, (M,), period (float)); the flux grid
-            for a point with a control scheme.
-        """
-        inc = self.incident(point).incident
-        if point.control is not None:
-            return inc.t_s, inc.period_s
-        return sample_times(inc.t_s, self.plan(point)), inc.period_s
 
     def _mount_index(self, network: Network) -> int | None:
         """Conductor index of ``mount``. Inputs: network. Outputs: int | None."""
@@ -597,7 +584,7 @@ class Assembler:
                 network=network,
                 schedule=LoadSchedule(t_s, env_load, period) if with_schedule else None,
                 mean_loads_w=periodic_mean(t_s, env_load, period),
-                plan=None,
+                mode=None,
                 beta_deg=point.beta_deg,
                 altitude_m=self.setup.study.orbit.altitude_m,
                 mount_index=self._mount_index(network),
@@ -606,18 +593,16 @@ class Assembler:
                 period_s=period,
                 control=control,
             )
-        plan = self.plan(point)
-        times = sample_times(t_s, plan)  # np.ndarray[float64, (M,)]
-        q = periodic_interp(t_s, env_load, period, times)  # np.ndarray[float64, (M, N)]
-        q = q + power_at(plan, self.setup.graph, self.names, times)
-        mean = periodic_mean(times, q, period)  # np.ndarray[float64, (N,)]
-        schedule = LoadSchedule(times, q, period) if with_schedule else None
+        mode = self.mode(point)
+        q = env_load + node_power(self.setup.graph, mode, self.names)[None, :]  # (T, N)
+        mean = periodic_mean(t_s, q, period)  # np.ndarray[float64, (N,)]
+        schedule = LoadSchedule(t_s, q, period) if with_schedule else None
         network = self.network(point)
         return Problem(
             network=network,
             schedule=schedule,
             mean_loads_w=mean,
-            plan=plan,
+            mode=mode,
             beta_deg=point.beta_deg,
             altitude_m=self.setup.study.orbit.altitude_m,
             mount_index=self._mount_index(network),
@@ -631,12 +616,12 @@ class Assembler:
     ) -> Problem:
         """Solver input of constant environment loads and the constant power of one mode.
 
-        Inputs: point (Point): its schedule and duty are not used; env_loads_w
+        Inputs: point (Point): its schedule and control are not used; env_loads_w
             (FloatArray, (N,)): absorbed environment loads, W, in network node order;
             mode (str): graph power mode (``off`` or a mode the graph does not list gives
             zero power); e3_error (float): E3 error of the bands the loads come from.
         Outputs: Problem: ``schedule`` None, ``mean_loads_w`` = env_loads_w + mode power,
-            ``plan`` that of a constant schedule in ``mode`` (``duty_actual`` None).
+            ``mode`` the given mode.
         Notes: raises ValueError when ``env_loads_w`` is not (N,).
         """
         loads = np.asarray(env_loads_w, dtype=np.float64)  # np.ndarray[float64, (N,)]
@@ -644,14 +629,13 @@ class Assembler:
             raise ValueError(f"env_loads_w has shape {loads.shape}; expected ({len(self.names)},)")
         study = self.setup.study
         period = orbit_period_s(study.orbit.altitude_m)
-        plan = ModePlan(mode, mode, 0.5 * period, period, None)
         mean = loads + node_power(self.setup.graph, mode, self.names)  # (N,)
         network = self.network(point)
         return Problem(
             network=network,
             schedule=None,
             mean_loads_w=mean,
-            plan=plan,
+            mode=mode,
             beta_deg=point.beta_deg,
             altitude_m=study.orbit.altitude_m,
             mount_index=self._mount_index(network),

@@ -86,7 +86,7 @@ def _row(flux: str, t_max: float) -> SummaryRow:
     """A summary row of a cold bound."""
     return SummaryRow(
         "env1", "cold", CaseKind.BOUND_COLD, Regime.SURVIVAL, flux, None, "operating",
-        "XVV_POS", None, None, None, None, None, "off", "box", t_max, t_max, None, None, None,
+        "XVV_POS", None, None, None, None, "off", "box", t_max, t_max, None, None, None,
         -40.0, 85.0, 10.0, 30.0, None, None, None, None, None, None, None, None, None, None,
     )  # fmt: skip
 

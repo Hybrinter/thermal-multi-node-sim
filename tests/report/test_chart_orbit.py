@@ -94,7 +94,7 @@ def _spans(ax: Axes, gid: str) -> list[tuple[float, float]]:
 
 
 def test_orbit_case(synthetic_run_inputs: Path) -> None:
-    """Panels, eclipse spans, both limit sets, orbit-mean state, mode bar, titles."""
+    """Panels, eclipse spans, both limit sets, orbit-mean state, no mode bar, titles."""
     fig = _figure(synthetic_run_inputs, ORBIT_HOT)
     assert _titles(fig) == LABELS
     history = history_of(ORBIT_HOT)
@@ -107,7 +107,7 @@ def test_orbit_case(synthetic_run_inputs: Path) -> None:
         node = NODE_OF[ax.get_title("left")]
         spans = _spans(ax, "eclipse")
         assert len(spans) == 1 and spans[0] == pytest.approx(expected[0])
-        assert _spans(ax, "mode")
+        assert not _spans(ax, "mode")
         limits = _limits(ax)
         applied = sorted(value for value, on in limits.values() if on)
         assert applied == pytest.approx(sorted([rows[node].limit_cold_c, rows[node].limit_hot_c]))
@@ -121,10 +121,8 @@ def test_orbit_case(synthetic_run_inputs: Path) -> None:
     lines = subtitle(fig).split("\n")
     assert lines[0] == f"graph {GRAPH}, cases {CASES}"
     assert " ".join(lines[1:]) == (
-        f"{ORBIT_HOT} | operating | beta=75 | flux=high_combined | schedule=imaging | "
-        "duty=0.5 | life=eol"
+        f"{ORBIT_HOT} | operating | beta=75 | flux=high_combined | life=eol"
     )
-    assert "images at half duty" not in subtitle(fig)
     assert not JUDGING.search(texts(fig))
     assert_text_fits(fig)
 

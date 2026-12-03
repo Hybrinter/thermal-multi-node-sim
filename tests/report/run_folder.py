@@ -1,7 +1,8 @@
 """A small synthetic run folder in the layout of spec section 6, for the table and chart tests.
 
 ``build_run`` writes ``summary.csv``, ``margins.csv``, the histories and the peaks of one
-environment with two regimes, four nodes and six cases, with made-up but consistent
+environment with two regimes, four nodes and six cases (the imaging orbit and its settling
+transient run a control scheme, so they have no schedule), with made-up but consistent
 numbers: orbit peaks inside the bounds, the settling transient tends to the peaks of its
 reference, margins follow the limits. No solver, no trace.
 
@@ -69,7 +70,8 @@ SETTLE_TOL_K = 0.1
 class NodeSpec:
     """Made-up behaviour of one node (deg C).
 
-    Inputs: hot_mean, hot_amp, cold_mean, cold_amp (float): imaging and off orbits;
+    Inputs: hot_mean, hot_amp, cold_mean, cold_amp (float): imaging (control scheme) and
+        off orbits;
         start_gap (float): settling transient distance at the start;
         operating, survival (tuple[float | None, float | None]): cold and hot limits.
     """
@@ -215,23 +217,18 @@ class _Point:
     pose: str
     beta_deg: float | None
     schedule: str | None
-    duty: float | None
     mode: str | None
     life: str | None
     fluxes: tuple[str, ...]
 
 
 POINTS: dict[str, _Point] = {
-    BOUND_HOT: _Point(CaseKind.BOUND_HOT, "operating", None, None, None, "imaging", None,
-                      HIGH_FLUXES),
-    BOUND_COLD: _Point(CaseKind.BOUND_COLD, "stowed", None, None, None, "off", None, LOW_FLUXES),
-    ORBIT_HOT: _Point(CaseKind.ORBIT, "operating", 75.0, "imaging", 0.5, None, "eol",
-                      ("high_combined",)),
-    ORBIT_COLD: _Point(CaseKind.ORBIT, "stowed", 0.0, "off", None, None, "bol", ("low_olr",)),
-    SETTLE: _Point(CaseKind.TRANSIENT, "operating", 75.0, "imaging", 0.5, None, "eol",
-                   ("high_combined",)),
-    POWER_LOSS: _Point(CaseKind.TRANSIENT, "stowed", 0.0, "off", None, None, "bol",
-                       ("low_olr",)),
+    BOUND_HOT: _Point(CaseKind.BOUND_HOT, "operating", None, None, "imaging", None, HIGH_FLUXES),
+    BOUND_COLD: _Point(CaseKind.BOUND_COLD, "stowed", None, None, "off", None, LOW_FLUXES),
+    ORBIT_HOT: _Point(CaseKind.ORBIT, "operating", 75.0, None, None, "eol", ("high_combined",)),
+    ORBIT_COLD: _Point(CaseKind.ORBIT, "stowed", 0.0, "off", None, "bol", ("low_olr",)),
+    SETTLE: _Point(CaseKind.TRANSIENT, "operating", 0.0, None, None, "eol", ("high_combined",)),
+    POWER_LOSS: _Point(CaseKind.TRANSIENT, "stowed", 0.0, "off", None, "bol", ("low_olr",)),
 }  # fmt: skip
 
 
@@ -250,7 +247,7 @@ def _row(
     settle_h = None if settle is None else round(settle * PERIOD_S / 3600.0, 6)
     return SummaryRow(
         ENVIRONMENT, case, point.kind, regime, flux, point.life, point.pose, ATTITUDE, None,
-        None, point.beta_deg, point.schedule, point.duty, point.mode, node, t_max, t_min,
+        None, point.beta_deg, point.schedule, point.mode, node, t_max, t_min,
         extra.get("t_mean_c"), extra.get("t_orbit_mean_c"), extra.get("max_rate_c_per_min"),
         cold, hot, margin_cold, margin_hot, True, orbits, settle, settle_h, 1.5e-09,
         0.25, 0.75, extra.get("envelope_load_w"), extra.get("envelope_beta_deg"),

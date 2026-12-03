@@ -27,7 +27,7 @@ from tcs.types import Side, k_to_c
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 NODES = ["a", "b", "tray"]
 
 
@@ -83,7 +83,7 @@ def test_bound_rows(tray_setup: EnvSetup, configs: Configs) -> None:
     assert a.envelope_load_w == float(env.loads_w[0])
     assert a.envelope_beta_deg == float(env.beta_deg[0])
     assert a.envelope_angle_deg == float(env.angle_deg[0])
-    empty = (a.life, a.beta_deg, a.schedule, a.duty, a.t_mean_c, a.t_orbit_mean_c,
+    empty = (a.life, a.beta_deg, a.schedule, a.t_mean_c, a.t_orbit_mean_c,
              a.max_rate_c_per_min, a.orbits, a.settle_orbit, a.settle_time_h)  # fmt: skip
     assert empty == (None,) * len(empty)
     assert (a.attitude, a.orientation, a.orientation_index, a.pose) == ("XVV_POS", None, None, "p")
@@ -112,8 +112,8 @@ def test_orbit_rows(tray_setup: EnvSetup, configs: Configs) -> None:
     assert a.margin_cold_k == pytest.approx(a.t_min_c - 0.0)
     assert a.margin_hot_k == pytest.approx(70.0 - a.t_max_c)
     assert (a.converged, a.orbits) == (res.converged, res.orbits)
-    assert (a.life, a.beta_deg, a.schedule, a.flux) == ("bol", 0.0, "win", "bench_low")
-    assert a.duty == orbit.point.duty and a.mode is None and a.regime is Regime.OPERATING
+    assert (a.life, a.beta_deg, a.schedule, a.flux) == ("bol", 0.0, None, "bench_low")
+    assert a.mode is None and a.regime is Regime.OPERATING
     assert a.settle_orbit is None and a.envelope_load_w is None
     mount = res.series.q_mount_w
     assert mount is not None and (a.q_mount_mean_w, a.q_mount_max_w) == mount
@@ -138,7 +138,7 @@ def test_transient_rows(tray_setup: EnvSetup, configs: Configs) -> None:
     settle = sols["s"]
     assert isinstance(settle, TransientSolution) and settle.run.settle_orbit is not None
     s_rows = [r for r in rows if r.case == "s"]
-    period = settle.problem.plan.period_s
+    period = settle.problem.period_s
     for i, row in zip(settle.problem.outputs, s_rows, strict=True):
         orbit = int(settle.run.settle_orbit[i])
         assert row.settle_orbit == orbit and orbit >= 1
@@ -173,7 +173,7 @@ def test_orientation_cells(tray_setup: EnvSetup, configs: Configs) -> None:
 
 def test_controlled_orbit_rows(control_setup: EnvSetup, configs: Configs) -> None:
     """A controlled orbit: regime operating (limits of the operating regime), no schedule
-    and no duty, the envelope peaks, converged is the stop test; a transient of two
+    and no mode, the envelope peaks, converged is the stop test; a transient of two
     orbits like it gives two orbits."""
     controlled = {**PLACE, "id": "c", "kind": "orbit", "beta_deg": 0.0, "flux": "bench_high",
                   "control": "latch", "life": "bol"}  # fmt: skip
@@ -193,7 +193,7 @@ def test_controlled_orbit_rows(control_setup: EnvSetup, configs: Configs) -> Non
     assert a.regime is Regime.OPERATING and b.regime is Regime.OPERATING
     assert (a.limit_cold_c, a.limit_hot_c) == pytest.approx((0.0, 70.0))
     assert (b.limit_cold_c, b.limit_hot_c) == pytest.approx((-10.0, 60.0))
-    assert (a.schedule, a.duty, a.mode) == (None, None, None)
+    assert (a.schedule, a.mode) == (None, None)
     assert a.t_max_c == pytest.approx(k_to_c(float(res.t_max_k[0])))
     assert a.t_max_c == pytest.approx(k_to_c(float(res.controlled.t_max_k[0])))
     assert a.margin_hot_k == pytest.approx(70.0 - a.t_max_c)

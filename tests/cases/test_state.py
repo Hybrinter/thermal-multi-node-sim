@@ -27,7 +27,7 @@ from tcs.types import Severity
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "title": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "eol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "eol"}  # fmt: skip
 GRAPH = ("chain", "ab" * 32)
 STATE = StateFile("chain", "ab" * 32, "bench", "o", "bol", {"a": 1.23456789, "b": -0.0000001})
 

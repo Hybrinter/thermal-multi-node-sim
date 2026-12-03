@@ -6,6 +6,7 @@ target at once (real processes), the main-process solve against the pool, one lo
 per run and the solve kernel in run.json."""
 
 import contextlib
+import copy
 import csv
 import dataclasses
 import hashlib
@@ -40,10 +41,11 @@ from tcs.report.heatflow_page import PageSource
 from tcs.report.margins_text import HEADER, MAX_LINES
 from tcs.report.tables import MARGIN_COLUMNS, SUMMARY_COLUMNS, read_summary
 from tcs.types import Side
+from tests.cases.conftest import CORNER_ENV, CORNER_GRAPH, study_dict, write_run_bench
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 CASES: list[dict[str, Any]] = [
     {**PLACE, "id": "hot", "kind": "bound_hot", "mode": "on", "beta_search_deg": [0, 30]},
     {**PLACE, "id": "cold", "kind": "bound_cold", "mode": "off"},
@@ -383,8 +385,9 @@ def test_config_dir_copy_changes_the_result(
     charts: None,
     configs_writer: Callable[[Path, dict[str, dict[str, Any]]], Path],
 ) -> None:
-    """A configs copy with orbit.tol_k 0.5 runs fewer orbits; input/configs holds it."""
-    folder = configs_writer(tmp_path / "cfg", {"orbit.json": {"tol_k": 0.5}})
+    """A configs copy with orbit.settle_tol_k 0.5 runs fewer orbits of the controlled orbit;
+    input/configs holds it."""
+    folder = configs_writer(tmp_path / "cfg", {"orbit.json": {"settle_tol_k": 0.5}})
     out = tmp_path / "runs"
     assert execute_run(_request(base.bench, base.cases, out, config_dir=folder)) == 0
     run_dir = out / "chain" / NAME
@@ -395,35 +398,49 @@ def test_config_dir_copy_changes_the_result(
 
     before, after = orbits(base.run_dir), orbits(run_dir)
     assert before is not None and after is not None and after < before
-    copy = json.loads((run_dir / "input" / "configs" / "orbit.json").read_text("utf-8"))
-    assert copy["tol_k"] == 0.5
+    saved = json.loads((run_dir / "input" / "configs" / "orbit.json").read_text("utf-8"))
+    assert saved["settle_tol_k"] == 0.5
     old = json.loads((base.run_dir / "run.json").read_text("utf-8"))["configs"]["files"]
     new = json.loads((run_dir / "run.json").read_text("utf-8"))["configs"]["files"]
     assert old["orbit.json"] != new["orbit.json"] and old["steady.json"] == new["steady.json"]
 
 
 def test_failed_reference_blocks_only_its_dependants(
-    base: Base,
     tmp_path: Path,
     charts: None,
     configs_writer: Callable[[Path, dict[str, dict[str, Any]]], Path],
+    case_file_writer: Callable[[Path, str, list[dict[str, Any]]], Path],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """With orbit.max_orbits 1 the orbit does not converge: its settle transient is blocked,
-    the other cases are solved, E2 names both and the exit code is 1."""
+    """With orbit.max_orbits 1 an orbit without a control scheme does not converge: its
+    settle transient is blocked, the other cases are solved, E2 names both and the exit
+    code is 1. The corner bench: its loads change with the Sun under schedule ``on`` (a
+    controlled orbit does not block its dependants)."""
+    bench = write_run_bench(tmp_path / "tool", copy.deepcopy(CORNER_GRAPH),
+                            copy.deepcopy(CORNER_ENV), study_dict())  # fmt: skip
+    place = {"environment": "sun", "pose": "p", "attitude": "XVV_POS"}
+    cases = case_file_writer(bench.root / "cases", NAME, [
+        {**place, "id": "cold", "kind": "bound_cold", "mode": "off"},
+        {**place, "id": "o", "kind": "orbit", "beta_deg": 60.0, "flux": "bench_low",
+         "schedule": "on", "life": "bol"},
+        {"id": "settle", "kind": "transient", "like": "o", "start": {"end_of": "o"},
+         "until_settled": {"reference": "o"}},
+        {"id": "warm", "kind": "transient", "like": "o", "start": {"uniform_c": 20.0},
+         "duration_orbits": 2},
+    ])  # fmt: skip
     folder = configs_writer(tmp_path / "cfg", {"orbit.json": {"max_orbits": 1}})
     out = tmp_path / "runs"
-    assert execute_run(_request(base.bench, base.cases, out, config_dir=folder)) == 1
-    run_dir = out / "chain" / NAME
+    assert execute_run(_request(bench, cases, out, config_dir=folder)) == 1
+    run_dir = out / "corner" / NAME
     data = json.loads((run_dir / "run.json").read_text("utf-8"))
     status = {c["id"]: c["status"] for c in data["case_results"]}
-    assert status == {"hot": "solved", "cold": "solved", "o": "not_converged",
-                      "settle": "blocked", "warm": "solved"}  # fmt: skip
+    assert status == {"cold": "solved", "o": "not_converged", "settle": "blocked",
+                      "warm": "solved"}  # fmt: skip
     md = (run_dir / "findings.md").read_text("utf-8")
     line = next(x for x in md.splitlines() if "cases[settle]" in x)
     assert "| E2 | ERROR |" in line and "'settle'" in line and "'o'" in line
     assert not (run_dir / "cases" / "settle").exists()
-    assert {r.case for r in read_summary(run_dir / "summary.csv")} == {"hot", "cold", "o", "warm"}
+    assert {r.case for r in read_summary(run_dir / "summary.csv")} == {"cold", "o", "warm"}
     assert "ERROR E2" in capsys.readouterr().out
 
 

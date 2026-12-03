@@ -46,7 +46,7 @@ from tcs.report.tables import (
 
 SUMMARY_HEADER = (
     "environment,case,kind,regime,flux,life,pose,attitude,orientation,orientation_index,"
-    "beta_deg,schedule,duty,mode,node,t_max_c,t_min_c,t_mean_c,t_orbit_mean_c,"
+    "beta_deg,schedule,mode,node,t_max_c,t_min_c,t_mean_c,t_orbit_mean_c,"
     "max_rate_c_per_min,limit_cold_c,limit_hot_c,margin_cold_k,margin_hot_k,converged,"
     "orbits,settle_orbit,settle_time_h,energy_imbalance,q_mount_mean_w,q_mount_max_w,"
     "envelope_load_w,envelope_beta_deg,envelope_angle_deg"
@@ -68,7 +68,7 @@ def _orbit_row(case: str, node: str) -> SummaryRow:
     """A full orbit row of a free environment."""
     return SummaryRow(
         "transfer", case, CaseKind.ORBIT, Regime.SURVIVAL, "low_olr", "bol", "stowed", None,
-        "x=ram z=nadir", 0, 0.0, "off", None, None, node, -10.25, -30.5, -20.125, -20.0,
+        "x=ram z=nadir", 0, 0.0, "off", None, node, -10.25, -30.5, -20.125, -20.0,
         0.375, -25.0, 60.0, -5.5, 70.25, True, 12, None, None, 1.5e-09, 0.25, 0.75, None,
         None, None,
     )  # fmt: skip
@@ -78,7 +78,7 @@ def _bound_row(flux: str, node: str) -> SummaryRow:
     """A hot bound row of a station environment."""
     return SummaryRow(
         "on_facility", "of_hot_bound", CaseKind.BOUND_HOT, Regime.OPERATING, flux, None,
-        "operating", "XVV_POS", None, None, None, None, None, "imaging", node, 55.5, 55.5,
+        "operating", "XVV_POS", None, None, None, None, "imaging", node, 55.5, 55.5,
         None, None, None, -5.0, 45.0, 60.5, -10.5, True, None, None, None, 2.5e-07, 1.0,
         1.0, 3.125, -75.0, 182.5,
     )  # fmt: skip
@@ -88,7 +88,7 @@ def test_summary_round_trip(tmp_path: Path) -> None:
     """Summary rows of every kind round trip; empty cells read back as None."""
     settle = replace(
         _orbit_row("tr_cooldown", "jetson"), kind=CaseKind.TRANSIENT, t_orbit_mean_c=None,
-        settle_orbit=7, settle_time_h=10.811111, duty=0.5,
+        settle_orbit=7, settle_time_h=10.811111,
     )  # fmt: skip
     cold = replace(
         _bound_row("low_olr", "tray"), kind=CaseKind.BOUND_COLD, regime=Regime.SURVIVAL,

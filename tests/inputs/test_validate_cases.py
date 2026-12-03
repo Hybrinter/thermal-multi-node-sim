@@ -48,11 +48,13 @@ def test_validate_with_cases(
     installed: Inputs, configs: Configs, cases_raw: dict[str, Any]
 ) -> None:
     """The combined entry point adds the case findings after those of validate_all."""
-    _case(cases_raw, "of_idle_cold")["flux"] = "cold"
+    _case(cases_raw, "of_imaging_cold")["flux"] = "cold"
     loaded = cases_from_text(format_json(cases_raw), "baseline.json")
     report = validate_with_cases(installed, read_inputs_sections(), loaded, configs)
     errors = [f for f in report.findings if f.severity is Severity.ERROR]
-    assert [(f.rule, f.obj) for f in errors] == [("S4", "baseline.json:cases[of_idle_cold].flux")]
+    assert [(f.rule, f.obj) for f in errors] == [
+        ("S4", "baseline.json:cases[of_imaging_cold].flux")
+    ]
     failed = validate_with_cases(installed, None, Loaded(None, ()), configs)
     assert failed.findings == validate_all(installed, None).findings
 
@@ -77,8 +79,8 @@ def test_s4_unknown_environment(cases_raw: dict[str, Any], check_cases: CaseChec
 
 def test_s4_pose_not_in_graph(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
     """A pose that the graph does not have is S4."""
-    _case(cases_raw, "of_idle_cold")["pose"] = "folded"
-    assert _found(check_cases(cases_raw)) == [("S4", "cases[of_idle_cold].pose")]
+    _case(cases_raw, "of_imaging_cold")["pose"] = "folded"
+    assert _found(check_cases(cases_raw)) == [("S4", "cases[of_imaging_cold].pose")]
 
 
 def test_s4_pose_outside_env_poses(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
@@ -134,8 +136,8 @@ def test_s5_orientation_not_perpendicular(
     ("case_id", "key", "value"),
     [
         ("of_cold_bound_idle", "mode", "sleep"),
-        ("of_idle_cold", "flux", "cold"),
-        ("of_idle_cold", "schedule", "standby"),
+        ("of_imaging_cold", "flux", "cold"),
+        ("of_off_cold", "schedule", "standby"),
     ],
 )
 def test_s4_unknown_names(
@@ -193,7 +195,7 @@ def test_end_of_transient_is_allowed(cases_raw: dict[str, Any], check_cases: Cas
 
 def test_s4_settle_reference_other_point(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
     """until_settled on an orbit case with another point is S4."""
-    _case(cases_raw, "of_imaging_settle")["until_settled"] = {"reference": "of_idle_cold"}
+    _case(cases_raw, "of_imaging_settle")["until_settled"] = {"reference": "of_imaging_hot"}
     assert _found(check_cases(cases_raw)) == [
         ("S4", "cases[of_imaging_settle].until_settled.reference")
     ]
@@ -239,7 +241,7 @@ def test_s4_reference_cycle(cases_raw: dict[str, Any], check_cases: CaseCheck) -
     cases_raw["cases"].append(
         {
             "id": "of_power_back", "title": "Power comes back.", "kind": "transient",
-            "like": "of_idle_cold", "start": {"end_of": "of_power_loss"}, "duration_h": 1.0,
+            "like": "of_imaging_cold", "start": {"end_of": "of_power_loss"}, "duration_h": 1.0,
         }
     )  # fmt: skip
     _case(cases_raw, "of_power_loss")["start"] = {"end_of": "of_power_back"}
@@ -269,23 +271,11 @@ def test_s4_no_flux_set_of_the_side(
     assert _found(found) == sorted(expected)
 
 
-def test_s5_duty_with_constant_schedule(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
-    """A duty with a constant schedule is S5."""
-    _case(cases_raw, "of_idle_cold")["duty"] = 0.5
-    assert _found(check_cases(cases_raw)) == [("S5", "cases[of_idle_cold].duty")]
-
-
-def test_s5_duty_range(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
-    """A duty above 1 is S5."""
-    _case(cases_raw, "of_imaging_hot")["duty"] = 1.5
-    assert _found(check_cases(cases_raw)) == [("S5", "cases[of_imaging_hot].duty")]
-
-
 def test_s5_beta_range(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
     """beta 95 is S5; beta 90 is allowed."""
-    case = _case(cases_raw, "of_idle_cold")
+    case = _case(cases_raw, "of_imaging_cold")
     case["beta_deg"] = 95.0
-    assert _found(check_cases(cases_raw)) == [("S5", "cases[of_idle_cold].beta_deg")]
+    assert _found(check_cases(cases_raw)) == [("S5", "cases[of_imaging_cold].beta_deg")]
     case["beta_deg"] = -90.0
     assert check_cases(cases_raw) == []
 
@@ -305,9 +295,11 @@ def test_s5_beta_search(cases_raw: dict[str, Any], check_cases: CaseCheck) -> No
     ("case_id", "key", "value", "where"),
     [
         ("of_power_loss", "duration_h", 0.0, "duration_h"),
-        ("of_imaging_settle", "until_settled", {"reference": "of_imaging_hot", "max_orbits": 0},
+        ("of_imaging_settle", "until_settled",
+         {"reference": "of_imaging_b0_hot", "max_orbits": 0},
          "until_settled.max_orbits"),
-        ("of_imaging_settle", "until_settled", {"reference": "of_imaging_hot", "max_orbits": 1},
+        ("of_imaging_settle", "until_settled",
+         {"reference": "of_imaging_b0_hot", "max_orbits": 1},
          "until_settled.max_orbits"),
         ("of_imaging_settle", "start", {"uniform_c": -300.0}, "start.uniform_c"),
         ("of_power_loss", "start", {"state_file": "s.json", "default_c": -274.0},
@@ -336,18 +328,19 @@ def test_s5_duration_orbits(cases_raw: dict[str, Any], check_cases: CaseCheck) -
 
 
 def _control(raw: dict[str, Any], case_id: str, scheme: str) -> dict[str, Any]:
-    """Run one orbit by a control scheme in place of its schedule and duty."""
+    """Run one orbit by a control scheme in place of its schedule or scheme."""
     case = _case(raw, case_id)
-    case.pop("schedule")
-    case.pop("duty", None)
+    case.pop("schedule", None)
     case["control"] = scheme
     return case
 
 
 def test_controlled_orbit_is_clean(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
-    """An orbit run by a scheme of the graph and the transient like it give no finding."""
-    _control(cases_raw, "of_imaging_hot", "latch")
-    assert _case(cases_raw, "of_imaging_settle")["like"] == "of_imaging_hot"
+    """An orbit run by a scheme of the graph and the transient like it give no finding;
+    so does a scheduled orbit turned into a controlled one."""
+    assert _case(cases_raw, "of_imaging_settle")["like"] == "of_imaging_b0_hot"
+    assert _case(cases_raw, "of_imaging_b0_hot")["control"] == "latch"
+    _control(cases_raw, "of_off_cold", "latch")
     assert check_cases(cases_raw) == []
 
 
@@ -362,10 +355,10 @@ def test_transient_writes_control(cases_raw: dict[str, Any], check_cases: CaseCh
 def test_s4_unknown_control(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
     """A control scheme that the graph does not have is S4 on the case that writes it, not
     on the transient that takes it by like."""
-    _control(cases_raw, "of_imaging_hot", "night")
+    _control(cases_raw, "of_imaging_b0_hot", "night")
     found = check_cases(cases_raw)
     assert [(f.rule, f.severity) for f in found] == [("S4", Severity.ERROR)]
-    assert _found(found) == [("S4", "cases[of_imaging_hot].control")]
+    assert _found(found) == [("S4", "cases[of_imaging_b0_hot].control")]
     assert "'night'" in found[0].message
 
 
@@ -377,38 +370,13 @@ def test_s4_unknown_control_on_transient(cases_raw: dict[str, Any], check_cases:
     assert _found(check_cases(cases_raw)) == [("S4", "cases[of_power_loss].control")]
 
 
-def test_s5_duty_with_control(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
-    """A duty written with a control scheme is S5 on the orbit that writes both."""
-    case = _control(cases_raw, "of_imaging_hot", "latch")
-    case["duty"] = 0.5
-    found = [
-        f for f in check_cases(cases_raw) if f.obj == "baseline.json:cases[of_imaging_hot].duty"
-    ]
-    assert [(f.rule, f.severity) for f in found] == [("S5", Severity.ERROR)]
-    assert "no duty" in found[0].message
-
-
-def test_s5_duty_with_control_is_a_point_rule(
-    cases_raw: dict[str, Any], check_cases: CaseCheck
-) -> None:
-    """The control and duty pair is read on the resolved point, as the schedule and duty
-    pair: the transient like the orbit takes both and is reported too."""
-    case = _control(cases_raw, "of_imaging_hot", "latch")
-    case["duty"] = 0.5
-    assert _found(check_cases(cases_raw)) == [
-        ("S5", "cases[of_imaging_hot].duty"),
-        ("S5", "cases[of_imaging_settle].duty"),
-    ]
-
-
-def test_s5_duty_with_control_on_transient(
-    cases_raw: dict[str, Any], check_cases: CaseCheck
-) -> None:
-    """A transient that writes a control scheme and a duty is S5."""
-    case = _case(cases_raw, "of_power_loss")
-    del case["schedule"]
-    case.update(control="latch", duty=0.5)
-    assert _found(check_cases(cases_raw)) == [("S5", "cases[of_power_loss].duty")]
+def test_duty_is_s2_before_validation(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
+    """A duty is no longer a case value: the file does not load (S2), so no case rule
+    runs on it."""
+    _case(cases_raw, "of_imaging_b0_hot")["duty"] = 0.5
+    found = check_cases(cases_raw)
+    assert _found(found) == [("S2", "cases[of_imaging_b0_hot].duty")]
+    assert found[0].severity is Severity.ERROR
 
 
 @pytest.mark.parametrize(
@@ -436,7 +404,7 @@ def test_s4_transient_without_like_needs_power(
 
 def test_s6_bad_tag(cases_raw: dict[str, Any], check_cases: CaseCheck) -> None:
     """A tag that is not valid is S6; a case needs no tag."""
-    _case(cases_raw, "of_idle_cold")["tag"] = "GUESSED"
-    assert _found(check_cases(cases_raw)) == [("S6", "cases[of_idle_cold].tag")]
-    _case(cases_raw, "of_idle_cold")["tag"] = "ASSUMED"
+    _case(cases_raw, "of_imaging_cold")["tag"] = "GUESSED"
+    assert _found(check_cases(cases_raw)) == [("S6", "cases[of_imaging_cold].tag")]
+    _case(cases_raw, "of_imaging_cold")["tag"] = "ASSUMED"
     assert check_cases(cases_raw) == []

@@ -59,7 +59,7 @@ from ..report.tables import (
 from ..report.validation_md import unique_findings
 from ..types import ZERO_C_K, Finding, FloatArray, IntArray, Severity, k_to_c
 from .assemble import Problem
-from .schedule import mode_at, sunlit_at
+from .schedule import sunlit_at
 from .solve_case import CaseSolution, OrbitSolution, TransientSolution
 from .state import state_of, write_state
 
@@ -97,19 +97,19 @@ def _history(
         (IntArray (T,) | None): with a control scheme, the mode of the step that ends at
         each row.
     Outputs: History: the output nodes in deg C. The mode of a row is the mode of the
-        schedule at that time, or with a control scheme the mode the solver applied over
-        the step that ends there.
-    Notes: raises ValueError for a problem with neither a mode plan nor recorded modes.
+        schedule, or with a control scheme the mode the solver applied over the step that
+        ends there.
+    Notes: raises ValueError for a problem with neither a mode nor recorded modes.
     """
     sunlit = sunlit_at(beta_deg, problem.altitude_m, problem.period_s, t_s)
     modes: tuple[str, ...]
     if problem.control is not None and mode is not None:
         names = problem.control.mode_names
         modes = tuple(names[int(m)] for m in mode)
-    elif problem.plan is not None:
-        modes = mode_at(problem.plan, t_s)
+    elif problem.mode is not None:
+        modes = tuple(problem.mode for _ in t_s)
     else:
-        raise ValueError("internal: the history has neither a mode plan nor recorded modes")
+        raise ValueError("internal: the history has neither a mode nor recorded modes")
     cols = list(problem.outputs)
     temps_c = temps_k[:, cols] - ZERO_C_K  # np.ndarray[float64, (T, n)]
     rows = tuple(

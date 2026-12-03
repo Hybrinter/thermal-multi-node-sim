@@ -1,52 +1,53 @@
-"""Tests of tcs.cases.schedule: noon window, clipping, mode and power samples."""
+"""Tests of tcs.cases.schedule: the mode of a schedule, the power of a mode and the
+sunlit flag."""
 
 from pathlib import Path
 
 import numpy as np
+import pytest
 
-from tcs.cases.schedule import (
-    mode_at,
-    mode_plan,
-    node_power,
-    on_fraction,
-    sample_times,
-    sunlit_at,
-)
-from tcs.env import eclipse_fraction, orbit_period_s, sun_directions
+from tcs.cases.schedule import node_power, schedule_mode, sunlit_at
+from tcs.env import eclipse_fraction, sun_directions
 from tcs.inputs.load import load_graph, load_study
 
 ROOT = Path(__file__).resolve().parents[2]
 STUDY = load_study(ROOT / "study.json").value
 GRAPH = load_graph(ROOT / "graphs" / "baseline.json").value
-PERIOD = orbit_period_s(410000.0)
 
 
-def test_window_is_clipped_to_the_sunlit_arc() -> None:
-    """Duty 1 at beta 0 images only in sunlight; at beta 75 (no eclipse) all orbit."""
+def test_schedule_mode() -> None:
+    """A schedule gives its one mode; an unknown schedule raises."""
     assert STUDY is not None
-    plan = mode_plan(STUDY, "imaging", 1.0, 0.0, PERIOD)
-    assert plan.duty_actual is not None
-    assert abs(plan.duty_actual - (1.0 - eclipse_fraction(0.0, 410000.0))) < 1e-12
-    assert mode_plan(STUDY, "imaging", 1.0, 75.0, PERIOD).always_on()
-    assert mode_plan(STUDY, "imaging", 0.0, 0.0, PERIOD).always_off()
-    assert mode_plan(STUDY, "idle", None, 0.0, PERIOD).duty_actual is None
+    assert schedule_mode(STUDY, "idle") == "idle"
+    assert schedule_mode(STUDY, "cameras_on") == "cameras_on"
+    with pytest.raises(ValueError, match="'imaging' is not in study.json"):
+        schedule_mode(STUDY, "imaging")
 
 
-def test_modes_and_power_follow_the_samples() -> None:
-    """On inside the window, off outside; the mean power is the duty exactly."""
-    assert STUDY is not None and GRAPH is not None
-    plan = mode_plan(STUDY, "imaging", 0.5, 75.0, PERIOD)
-    h = plan.half_window_s
-    modes = mode_at(plan, np.array([0.0, h, h + 1.0, PERIOD / 2, PERIOD - h, PERIOD - h + 1.0]))
-    assert modes == ("imaging", "imaging", "idle", "idle", "idle", "imaging")
-    t = sample_times(np.linspace(0.0, PERIOD, 360, endpoint=False), plan)
-    assert np.all(np.diff(t) > 0.0) and h in t and h + 1.0 in t
-    share = on_fraction(plan, t)
-    nxt = np.append(share[1:], share[0])
-    mean = np.sum(0.5 * (share + nxt) * np.diff(np.append(t, PERIOD))) / PERIOD
-    assert abs(mean - 0.5) < 1e-12
+def test_node_power_sums_the_power_rows() -> None:
+    """The power of a mode summed over the nodes is the stated total of the graph; a mode
+    the graph does not list (``off``) gives 0 W on every node; a node outside the names
+    is left out."""
+    assert GRAPH is not None and GRAPH.totals is not None
     names = tuple(n.id for n in GRAPH.nodes)
-    assert abs(float(np.sum(node_power(GRAPH, "imaging", names))) - 50.0) < 1e-9
+    for mode, total in GRAPH.totals.power_w.items():
+        assert abs(float(np.sum(node_power(GRAPH, mode, names))) - total) < 1e-6
+    assert not np.any(node_power(GRAPH, "off", names))
+    jetson = node_power(GRAPH, "imaging", ("jetson", "space"))
+    assert jetson.tolist() == [25.0, 0.0]
+
+
+def test_sunlit_share_is_one_minus_the_eclipse_fraction() -> None:
+    """Over a fine grid the sunlit share is ``1 - eclipse_fraction`` to the grid step; at
+    beta 75 (no eclipse at 410 km) the orbit is sunlit throughout."""
+    n = 100000
+    for beta in (0.0, 45.0):
+        t, period, _, _ = sun_directions(beta, 410000.0, 360)
+        grid = np.arange(n) * period / n
+        share = float(np.mean(sunlit_at(beta, 410000.0, period, grid)))
+        assert abs(share - (1.0 - eclipse_fraction(beta, 410000.0))) < 2.0 / n
+    t, period, _, _ = sun_directions(75.0, 410000.0, 360)
+    assert bool(np.all(sunlit_at(75.0, 410000.0, period, t)))
 
 
 def test_sunlit_matches_the_kept_grid() -> None:

@@ -6,7 +6,7 @@ the tag line of one margins panel (an environment and regime). Tags are separate
 
 Non-obvious behaviour:
     - Case line: ``<case id> | <operating|survival> | beta=<deg> | flux=<set> |
-      schedule=<name> | duty=<fraction> | life=<bol|eol>``, then for a transient its
+      schedule=<name> | life=<bol|eol>``, then for a transient its
       start (``start=20 C``, ``start=end of <case>``, ``start=state file``) and its stop
       (``72 h``, ``<n> orbits``, ``until settled``).
     - The values are the resolved values of the case: the summary rows of the case first
@@ -83,7 +83,6 @@ def case_tags(view: RunView, case_id: str) -> str:
     beta = row.beta_deg if row is not None else None if case is None else case.beta_deg
     flux = row.flux if row is not None else None if case is None else case.flux
     schedule = row.schedule if row is not None else None if case is None else case.schedule
-    duty = row.duty if row is not None else None if case is None else case.duty
     life: str | None = None
     if row is not None:
         life = row.life
@@ -95,8 +94,6 @@ def case_tags(view: RunView, case_id: str) -> str:
         tags.append(f"flux={flux}")
     if schedule:
         tags.append(f"schedule={schedule}")
-    if duty is not None:
-        tags.append(f"duty={fmt_number(duty)}")
     if life:
         tags.append(f"life={life}")
     if case is not None:

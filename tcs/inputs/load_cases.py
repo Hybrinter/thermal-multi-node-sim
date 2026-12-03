@@ -7,16 +7,17 @@ Non-obvious behaviour:
     - Required: ``id``, ``title``, ``kind`` on every case; ``environment`` and ``pose``
       on bounds and ``orbit`` cases (a transient may take them by ``like``); ``mode`` on
       bounds; ``beta_deg``, ``flux``, ``life`` and one of ``schedule`` and ``control``
-      on ``orbit`` cases (``duty`` is optional: left out, the schedule's duty);
-      ``start`` on transients. A transient may write one of ``schedule`` and
-      ``control``, not both.
+      on ``orbit`` cases; ``start`` on transients. A transient may write one of
+      ``schedule`` and ``control``, not both.
+    - ``duty`` is an output now (the share of the modes a control scheme chose); the key
+      in a case is S2 with its own message that names ``control``.
     - Exactly one of: ``beta_search_deg`` and ``beta_deg`` on a ``bound_hot``; the stop
       forms ``duration_h``, ``duration_orbits`` and ``until_settled`` on a transient;
       ``uniform_c``, ``state_file`` and ``end_of`` in ``start`` (``state_file`` also
       needs ``default_c``). Any other count is S2.
     - Words are mapped to enums here (``kind``, ``attitude``, ``life``, the two
       ``orientation`` directions); a word outside its set is S2. Value ranges (beta,
-      duty, perpendicular directions, durations, temperatures) are rule S5 in
+      perpendicular directions, durations, temperatures) are rule S5 in
       ``validate_cases``.
     - ``*_c`` values become kelvin, ``duration_h`` seconds.
     - ``CaseFile.source`` is ``Path(sink.source)``; ``tcs.inputs.load`` replaces it with
@@ -58,7 +59,11 @@ LIVES = {"bol": Life.BOL, "eol": Life.EOL}
 DIRECTIONS = {member.value.lower(): member for member in LvlhDirection}
 _COMMON = ("id", "title", "kind", "environment", "pose", "attitude", "orientation")
 _PROV = ("tag", "src", "note")
-_POINT = ("beta_deg", "flux", "schedule", "control", "duty", "life")
+_POINT = ("beta_deg", "flux", "schedule", "control", "life")
+DUTY_REMOVED = (
+    "'duty' is an output now: a case selects a control scheme of the graph with 'control' "
+    "and the run reports the duty it achieves; remove 'duty'."
+)
 POWER_KEYS = ("schedule", "control")
 STOP_KEYS = ("duration_h", "duration_orbits", "until_settled")
 START_FORMS = ("uniform_c", "state_file", "end_of")
@@ -206,7 +211,9 @@ def _read_case(sink: Sink, raw: Json, path: str) -> CaseDef:
             f.path,
             "a 'transient' case takes 'schedule' or 'control', not both; remove one.",
         )
-    duty = f.opt_number("duty") if point else None
+    if "duty" in f.data:
+        f.has("duty")
+        sink.add("S2", Severity.ERROR, f.at("duty"), DUTY_REMOVED)
     life = f.word("life", LIVES, orbit) if point else None
     like = f.opt_text("like") if transient else None
     start: Start | None = None
@@ -226,8 +233,8 @@ def _read_case(sink: Sink, raw: Json, path: str) -> CaseDef:
     heatflow = _flag(f, "heatflow") if "heatflow" in allowed else False
     case = CaseDef(
         cid, title, kind, environment, pose, attitude, orientation, mode, search, beta,
-        flux, schedule, duty, life, like, start, duration_s, duration_orbits, settle,
-        history, heatflow, f.prov(), control,
+        flux, schedule, control, life, like, start, duration_s, duration_orbits, settle,
+        history, heatflow, f.prov(),
     )  # fmt: skip
     f.done()
     return case

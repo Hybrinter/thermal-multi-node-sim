@@ -1,7 +1,10 @@
 """Regression of the repeating orbit (spec section 9): at the three stored points of
 tests/data/regression_baseline.json the repeating orbit gives the stored temperatures to
-1e-6 K, with the same number of orbits. tests/data/make_regression.py wrote the file with
-the solver that reproduced the results of commit 7cb12bc on the first baseline.
+1e-6 K, with the same number of orbits. The first point runs the control scheme
+``latch``: its envelope peaks, time mean and orbit-mean state are compared to
+``orbit.settle_tol_k``, its mode shares to ``orbit.settle_duty_tol`` and its switches per
+orbit to one. tests/data/make_regression.py wrote the file with the solver that
+reproduced the results of commit 7cb12bc on the first baseline.
 
 The points are rebuilt as in tests/cases/test_regression_loads.py: one flux set with the
 explicit values of the stored point, the pose traced with the stored reduced settings.
@@ -74,7 +77,7 @@ def _point(p: dict[str, Any]) -> Point:
     """The Point of a stored point."""
     attitude = None if p["attitude"] is None else Attitude[p["attitude"]]
     return Point(p["environment"], p["pose"], attitude, p["orientation_index"],
-                 float(p["beta_deg"]), FLUX_ID, p["schedule"], p["duty"],
+                 float(p["beta_deg"]), FLUX_ID, p["schedule"], p["control"],
                  Life[p["life"].upper()])  # fmt: skip
 
 
@@ -82,12 +85,19 @@ def _point(p: dict[str, Any]) -> Point:
 def test_repeating_orbit_equals_stored_orbit(
     index: int, traced: dict[tuple[str, str], Traced], configs: Configs
 ) -> None:
-    """Peaks, time mean and orbit-mean state equal the stored values to 1e-6 K."""
+    """Peaks, time mean and orbit-mean state equal the stored values to 1e-6 K, with the
+    same number of orbits. A controlled point: to ``orbit.settle_tol_k``, the mode shares
+    to ``orbit.settle_duty_tol``, the switches per orbit to one, the same stop test and
+    at least twice ``orbit.settle_orbits`` orbits."""
     p = POINTS[index]
     numerics = DATA["numerics"]
-    assert configs.orbit.dt_s == numerics["cyclic_dt_s"]
-    assert configs.orbit.tol_k == numerics["cyclic_tol_k"]
-    assert configs.orbit.max_orbits == numerics["cyclic_max_orbits"]
+    orbit = configs.orbit
+    assert orbit.dt_s == numerics["cyclic_dt_s"]
+    assert orbit.tol_k == numerics["cyclic_tol_k"]
+    assert orbit.max_orbits == numerics["cyclic_max_orbits"]
+    assert orbit.settle_orbits == numerics["settle_orbits"]
+    assert orbit.settle_tol_k == numerics["settle_tol_k"]
+    assert orbit.settle_duty_tol == numerics["settle_duty_tol"]
     graph, env, study, geometry = traced[(p["environment"], p["pose"])]
     setup = EnvSetup(graph, env, _study(study, p), configs, {p["pose"]: geometry})
     asm = Assembler(setup, ViewStore())
@@ -97,7 +107,18 @@ def test_repeating_orbit_equals_stored_orbit(
         assert problem.network.nodes[asm.index[node]].temp_k == pytest.approx(temp, abs=1e-12)
     rep = repeating_orbit(problem, configs)
     assert rep.converged == p["converged"]
-    assert rep.orbits == p["orbits"]
+    tol = TOL_K
+    if p["control"] is None:
+        assert rep.controlled is None and rep.orbits == p["orbits"]
+    else:
+        c, control = rep.controlled, problem.control
+        assert c is not None and control is not None
+        assert c.settled == p["settled"] and rep.orbits >= 2 * orbit.settle_orbits
+        assert list(control.mode_names) == p["mode_names"]
+        share = float(np.max(np.abs(c.share - np.array(p["share"]))))
+        assert share <= orbit.settle_duty_tol, f"share: largest difference {share:.3e}"
+        assert abs(c.switches_per_orbit - p["switches_per_orbit"]) <= 1.0
+        tol = orbit.settle_tol_k
     worst = 0.0
     pairs = (
         (rep.t_max_k, "t_max_k"),
@@ -110,5 +131,5 @@ def test_repeating_orbit_equals_stored_orbit(
         want = np.array(p[key])
         diff = float(np.max(np.abs(got - want)))
         worst = max(worst, diff)
-        assert diff <= TOL_K, f"{key}: largest difference {diff:.3e} K"
+        assert diff <= tol, f"{key}: largest difference {diff:.3e} K"
     print(f"point {index}: largest difference {worst:.3e} K")

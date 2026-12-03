@@ -14,14 +14,13 @@ from tcs.control import NO_RULE
 from tcs.orbit import eclipse_fraction
 from tcs.settings import Configs
 from tcs.types import c_to_k
-from tests.cases.conftest import CONTROL_LOW_W, LATCH_RESET_K, LATCH_TRIP_K
+from tests.cases.conftest import CONTROL_LOW_W, LATCH_RESET_K, LATCH_TRIP_K, wave_problem
 
 
-def test_conduction_orbit_mean_equals_steady(
-    chain_setup: EnvSetup, chain_points: dict[str, Point], configs: Configs
-) -> None:
-    """Conduction only: the time mean of the orbit is the steady state of the mean loads."""
-    prob = Assembler(chain_setup, ViewStore()).problem(chain_points["orb_0"], True)
+def test_conduction_orbit_mean_equals_steady(chain_setup: EnvSetup, configs: Configs) -> None:
+    """Conduction only: the time mean of the orbit is the steady state of the mean loads
+    (a cosine power on a, no control scheme)."""
+    prob = wave_problem(chain_setup)
     rep = repeating_orbit(prob, configs)
     series = rep.series
     assert rep.converged and series.converged and series.cycle_error_k is not None
@@ -29,7 +28,7 @@ def test_conduction_orbit_mean_equals_steady(
     tol = configs.orbit.tol_k
     assert np.all(np.abs(series.t_mean_k[:2] - rep.branches[0].temps_k[:2]) < tol)
     assert series.imbalance < 1e-3
-    assert series.t_s[0] == 0.0 and abs(series.t_s[-1] - prob.plan.period_s) < 1e-9
+    assert series.t_s[0] == 0.0 and abs(series.t_s[-1] - prob.period_s) < 1e-9
     assert np.array_equal(rep.t_max_k, np.max(series.temps_k, axis=0))
     assert np.array_equal(rep.t_min_k, np.min(series.temps_k, axis=0))
     assert rep.t_max_k[0] - rep.t_min_k[0] > 5.0

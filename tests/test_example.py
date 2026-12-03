@@ -305,11 +305,11 @@ def test_bounds_bracket_the_peaks(summary: list[Row], run_dir: Path) -> None:
     assert "| B1 | ERROR |" not in findings
     tol = float(_json(CONFIGS / "checks.json")["bound_tol_k"])
     hot_case = next(c for c in _cases() if c["id"] == "of_imaging_hot")
-    cold_case = next(c for c in _cases() if c["id"] == "of_idle_cold")
+    cold_case = next(c for c in _cases() if c["id"] == "of_imaging_cold")
     hot_bound = _by_node(summary, "of_hot_bound", str(hot_case["flux"]))
     cold_bound = _by_node(summary, "of_cold_bound_idle", str(cold_case["flux"]))
     peak_hot = _by_node(summary, "of_imaging_hot", str(hot_case["flux"]))
-    peak_cold = _by_node(summary, "of_idle_cold", str(cold_case["flux"]))
+    peak_cold = _by_node(summary, "of_imaging_cold", str(cold_case["flux"]))
     assert set(peak_hot) == set(hot_bound) == set(cold_bound) == set(peak_cold)
     for node, row in peak_hot.items():
         cold_c, hot_c = float(cold_bound[node]["t_min_c"]), float(hot_bound[node]["t_max_c"])

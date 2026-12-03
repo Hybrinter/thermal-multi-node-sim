@@ -28,19 +28,25 @@ Bench = tuple[Path, Path, Path]
 
 
 def test_chain_network_and_loads(chain_setup: EnvSetup, chain_points: dict[str, Point]) -> None:
-    """Nodes, conductors and the power schedule of the chain bench."""
+    """Nodes, conductors and the loads of the chain bench: the constant schedule ``on``
+    puts its 10 W on node a at every sample; the scheme ``day_night`` leaves the power to
+    the solver, and a has no surface, so its loads are zero."""
     asm = Assembler(chain_setup, ViewStore())
-    prob = asm.problem(chain_points["orb_0"], True)
+    prob = asm.problem(chain_points["st_0"], True)
     net = prob.network
     assert net.node_names() == ("a", "b", "sink", "space")
     assert [c.name for c in net.conductors] == ["ab", "mount"]
     assert net.rad_links == ()
     assert prob.mount_index == 1
-    duty = prob.plan.duty_actual
-    assert duty is not None and abs(duty - 0.3) < 1e-12
-    assert abs(prob.mean_loads_w[0] - 3.0) < 1e-9
-    assert prob.schedule is not None and prob.schedule.period_s == prob.plan.period_s
+    assert prob.mode == "on" and prob.control is None
+    assert abs(prob.mean_loads_w[0] - 10.0) < 1e-9
+    assert prob.schedule is not None and prob.schedule.period_s == prob.period_s
+    assert bool(np.all(prob.schedule.q_w[:, 0] == 10.0))
     assert prob.outputs == (0, 1)
+    ctrl = asm.problem(chain_points["orb_0"], True)
+    assert ctrl.mode is None and ctrl.control is not None
+    assert ctrl.control.mode_names == ("on", "off")
+    assert ctrl.schedule is not None and not np.any(ctrl.schedule.q_w[:, 0])
 
 
 def test_conductor_of_another_pose_is_left_out(
@@ -114,10 +120,11 @@ def test_absorptions_by_life(
 def test_flux_bands_need_no_schedule(
     corner_setup: EnvSetup, corner_points: dict[str, Point]
 ) -> None:
-    """flux_bands works without a schedule and equals the bands of the scheduled point."""
+    """flux_bands works without a schedule or scheme and equals the bands of the point
+    with one."""
     asm = Assembler(corner_setup, ViewStore())
     point = corner_points["st_60"]
-    bare = dataclasses.replace(point, schedule=None, duty=None)
+    bare = dataclasses.replace(point, schedule=None, control=None)
     a = asm.flux_bands(point)
     b = asm.flux_bands(bare)
     for x, y in zip(a[:4], b[:4], strict=True):
@@ -131,7 +138,7 @@ def test_steady_problem_adds_mode_power(
 ) -> None:
     """steady_problem: environment loads plus the constant power of the mode, no schedule."""
     asm = Assembler(corner_setup, ViewStore())
-    point = dataclasses.replace(corner_points["st_60"], schedule=None, duty=None)
+    point = dataclasses.replace(corner_points["st_60"], schedule=None, control=None)
     _, solar, albedo, earth_ir, e3 = asm.flux_bands(point)
     env_loads = np.max(solar + albedo + earth_ir, axis=0)
     on = asm.steady_problem(point, env_loads, "on", e3)
@@ -140,8 +147,8 @@ def test_steady_problem_adds_mode_power(
     assert power[0] == 2.0
     np.testing.assert_allclose(on.mean_loads_w, env_loads + power, rtol=0.0, atol=0.0)
     np.testing.assert_allclose(off.mean_loads_w, env_loads, rtol=0.0, atol=0.0)
-    assert on.schedule is None and on.plan.on_mode == "on" and on.plan.duty_actual is None
-    assert on.plan.always_on() and on.e3_error == e3
+    assert on.schedule is None and on.mode == "on" and off.mode == "off"
+    assert on.control is None and on.e3_error == e3
     assert on.network.node_names() == asm.network(corner_points["st_60"]).node_names()
     with pytest.raises(ValueError):
         asm.steady_problem(point, env_loads[:1], "on", e3)
@@ -225,31 +232,35 @@ def test_compiled_control_arrays(control_setup: EnvSetup) -> None:
 def test_controlled_problem_holds_environment_loads_only(
     corner_control_setup: EnvSetup, make_point: Callable[..., Point]
 ) -> None:
-    """A point with a control scheme: no plan, the scheme in arrays, the period, and a
+    """A point with a control scheme: no mode, the scheme in arrays, the period, and a
     schedule of the environment loads on the flux grid, equal to the schedule ``off`` of
-    the same point; its bands have zero power."""
+    the same point; its bands have zero power. A constant schedule keeps the flux grid
+    too, and its bands hold the power of its mode at every time."""
     asm = Assembler(corner_control_setup, ViewStore())
     off_point = make_point(corner_control_setup, 60.0, "off")
+    on_point = make_point(corner_control_setup, 60.0, "on")
     point = make_point(corner_control_setup, 60.0, None, control="steady")
-    assert point.schedule is None and point.duty is None
+    assert point.schedule is None and point.control == "steady"
     ctrl, off = asm.problem(point, True), asm.problem(off_point, True)
-    assert ctrl.plan is None and off.plan is not None and off.control is None
+    assert ctrl.mode is None and off.mode == "off" and off.control is None
     assert ctrl.control is not None and ctrl.control.mode_names == ("on",)
     np.testing.assert_array_equal(ctrl.control.mode_power_w, [[2.0, 0.0, 0.0]])
-    assert ctrl.period_s == off.period_s == off.plan.period_s
+    assert ctrl.period_s == off.period_s
     assert ctrl.schedule is not None and off.schedule is not None
     assert ctrl.schedule.period_s == ctrl.period_s
-    np.testing.assert_array_equal(ctrl.schedule.t_s, off.schedule.t_s)
+    inc = asm.incident(point).incident
+    np.testing.assert_array_equal(ctrl.schedule.t_s, inc.t_s)
+    np.testing.assert_array_equal(off.schedule.t_s, inc.t_s)
     np.testing.assert_allclose(ctrl.schedule.q_w, off.schedule.q_w, rtol=1e-12, atol=1e-12)
     assert float(np.ptp(ctrl.schedule.q_w[:, 0])) > 0.1
     np.testing.assert_allclose(ctrl.mean_loads_w, off.mean_loads_w, rtol=1e-12, atol=1e-12)
     assert asm.problem(point, False).schedule is None
-    inc = asm.incident(point).incident
-    times, period = asm.sample_times(point)
-    np.testing.assert_array_equal(times, inc.t_s)
-    assert period == ctrl.period_s
-    win = dataclasses.replace(off_point, schedule="win", duty=0.3)
-    assert asm.sample_times(win)[0].size > times.size
+    on = asm.problem(on_point, True)
+    assert on.schedule is not None
+    np.testing.assert_array_equal(on.schedule.t_s, inc.t_s)
+    wall_on = np.tile([2.0, 0.0, 0.0], (inc.t_s.size, 1))  # np.ndarray[float64, (T, 3)]
+    np.testing.assert_allclose(on.schedule.q_w - off.schedule.q_w, wall_on, rtol=0, atol=1e-12)
+    period = ctrl.period_s
     t = np.linspace(0.0, period, 37)
     bands, plain = asm.bands_at(point, t), asm.bands_at(off_point, t)
     assert bands.power.shape == (37, 3) and not np.any(bands.power)
@@ -257,6 +268,7 @@ def test_controlled_problem_holds_environment_loads_only(
                  (bands.earth_ir, plain.earth_ir)):  # fmt: skip
         np.testing.assert_array_equal(x, y)
     assert float(np.max(bands.solar)) > 0.0
+    np.testing.assert_array_equal(asm.bands_at(on_point, t).power, np.tile(wall_on[0], (37, 1)))
 
 
 def test_controller_of_follows_the_eclipse(

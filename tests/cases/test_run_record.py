@@ -40,7 +40,7 @@ from tcs.types import Finding, Severity
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 
 
 def _solve(setup: EnvSetup, configs: Configs, *entries: dict[str, Any]) -> dict[str, CaseSolution]:
@@ -81,7 +81,7 @@ def test_status_entries_and_loads(chain_setup: EnvSetup, configs: Configs) -> No
                                  "status": "solved", "orbits": orbit.result.orbits}  # fmt: skip
     entry = case_entry(s)
     assert entry["stopped"] == "settled" and entry["settle_orbit"] == s.run.settle_orbit_all
-    assert entry["settle_time_h"] == s.run.settle_orbit_all * orbit.problem.plan.period_s / 3600
+    assert entry["settle_time_h"] == s.run.settle_orbit_all * orbit.problem.period_s / 3600
     missed = case_entry(m)
     assert missed["stopped"] == "max_orbits" and missed["settle_orbit"] is None
     assert missed["settle_time_h"] is None

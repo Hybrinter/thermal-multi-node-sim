@@ -7,7 +7,7 @@ Run folder read (``runs/<graph>/<cases>/``)::
 
     run.json                       ``graph.name`` and ``cases.name`` only (may be absent)
     input/graph.json               labels and limits of the nodes (may be absent)
-    input/study.json               schedules (mode bar) and guideline (may be absent)
+    input/study.json               guideline (may be absent)
     input/cases.json               cases (like applied) and order (may be absent)
     input/environments/*.json      labels of the environment nodes (may be absent)
     input/configs/transient.json   ``settle_tol_k`` (may be absent)

@@ -97,7 +97,7 @@ def _point(p: dict[str, Any]) -> Point:
         float(p["beta_deg"]),
         FLUX_ID,
         p["schedule"],
-        p["duty"],
+        p["control"],
         Life[p["life"].upper()],
     )
 

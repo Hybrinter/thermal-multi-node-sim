@@ -17,7 +17,7 @@ Layout rules:
       written order then ``TAIL``), so provenance comes last on every line. ``HEAD``
       holds the record orders of every file kind as subsequences: a case record
       (``id, title, kind, environment, pose, attitude, orientation, mode,
-      beta_search_deg, beta_deg, flux, schedule, control, duty, life, like, start,
+      beta_search_deg, beta_deg, flux, schedule, control, life, like, start,
       duration_h, duration_orbits, until_settled, history, heatflow``), a rule of a
       control scheme (``id, mode, sense, limit, trip_offset_k, reset_offset_k, when``),
       a case ``start``
@@ -80,8 +80,8 @@ TOP_ORDER: dict[str, tuple[str, ...]] = {
 HEAD: tuple[str, ...] = (
     "id", "node", "to", "what", "label", "title", "color", "kind", "set", "shape", "group",
     "a", "b", "poses", "default", "sunlit", "eclipse",
-    "environment", "pose", "attitude", "orientation", "mode", "on_mode", "off_mode",
-    "beta_search_deg", "beta_deg", "flux", "schedule", "control", "duty", "life", "like",
+    "environment", "pose", "attitude", "orientation", "mode",
+    "beta_search_deg", "beta_deg", "flux", "schedule", "control", "life", "like",
     "start", "end",
     "uniform_c", "state_file", "default_c", "end_of", "duration_h", "duration_orbits",
     "until_settled", "reference", "max_orbits", "history", "heatflow", "x", "z", "view_xy",

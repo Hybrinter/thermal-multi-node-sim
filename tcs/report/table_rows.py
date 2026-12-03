@@ -11,7 +11,7 @@ Non-obvious behaviour:
       ``bound_cold``, ``orbit``, ``transient``), mapped by ``case_kind_word`` and
       ``parse_case_kind``. ``regime`` likewise (``limits.regime_word``).
     - ``None`` is an empty cell: a cell that does not apply to the kind of the case (the
-      life, beta, schedule and duty of a bound; the mode of an orbit; the mean
+      life, beta and schedule of a bound; the mode of an orbit; the mean
       temperatures of a bound, whose ``t_max_c`` and ``t_min_c`` both hold the bound
       temperature), a limit the node does not have, an orientation in a station
       environment.
@@ -74,7 +74,7 @@ def parse_case_kind(word: str) -> CaseKind:
 
 SUMMARY_COLUMNS: tuple[str, ...] = (
     "environment", "case", "kind", "regime", "flux", "life", "pose", "attitude",
-    "orientation", "orientation_index", "beta_deg", "schedule", "duty", "mode", "node",
+    "orientation", "orientation_index", "beta_deg", "schedule", "mode", "node",
     "t_max_c", "t_min_c", "t_mean_c", "t_orbit_mean_c", "max_rate_c_per_min", "limit_cold_c",
     "limit_hot_c", "margin_cold_k", "margin_hot_k", "converged", "orbits", "settle_orbit",
     "settle_time_h", "energy_imbalance", "q_mount_mean_w", "q_mount_max_w", "envelope_load_w",
@@ -93,7 +93,7 @@ class SummaryRow:
         pose (str); attitude (str | None): station environments;
         orientation (str | None): free environments, e.g. ``x=ram z=nadir``;
         orientation_index (int | None): 0 to 23, free environments;
-        beta_deg, duty (float | None); schedule (str | None): None for a bound;
+        beta_deg (float | None); schedule (str | None): None for a bound;
         mode (str | None): power mode of a bound; None for an orbit or a transient;
         node (str);
         t_max_c, t_min_c (float): peaks over the orbit or run; both the bound value for a
@@ -125,7 +125,6 @@ class SummaryRow:
     orientation_index: int | None
     beta_deg: float | None
     schedule: str | None
-    duty: float | None
     mode: str | None
     node: str
     t_max_c: float
@@ -155,8 +154,8 @@ class SummaryRow:
             regime_word(self.regime), fmt_text(self.flux), fmt_text(self.life),
             fmt_text(self.pose), fmt_text(self.attitude), fmt_text(self.orientation),
             fmt_int(self.orientation_index), fmt_float(self.beta_deg, A),
-            fmt_text(self.schedule), fmt_float(self.duty, FloatKind.SHARE),
-            fmt_text(self.mode), fmt_text(self.node), fmt_float(self.t_max_c, T),
+            fmt_text(self.schedule), fmt_text(self.mode), fmt_text(self.node),
+            fmt_float(self.t_max_c, T),
             fmt_float(self.t_min_c, T), fmt_float(self.t_mean_c, T),
             fmt_float(self.t_orbit_mean_c, T), fmt_float(self.max_rate_c_per_min, T),
             fmt_float(self.limit_cold_c, T), fmt_float(self.limit_hot_c, T),
@@ -179,11 +178,11 @@ class SummaryRow:
         return cls(
             c[0], c[1], parse_case_kind(c[2]), parse_regime(c[3]), c[4], parse_opt_text(c[5]),
             c[6], parse_opt_text(c[7]), parse_opt_text(c[8]), parse_opt_int(c[9]), f(c[10]),
-            parse_opt_text(c[11]), f(c[12]), parse_opt_text(c[13]), c[14],
-            parse_float(c[15], "t_max_c"), parse_float(c[16], "t_min_c"), f(c[17]), f(c[18]),
-            f(c[19]), f(c[20]), f(c[21]), f(c[22]), f(c[23]), parse_opt_bool(c[24]),
-            parse_opt_int(c[25]), parse_opt_int(c[26]), f(c[27]), f(c[28]), f(c[29]),
-            f(c[30]), f(c[31]), f(c[32]), f(c[33]),
+            parse_opt_text(c[11]), parse_opt_text(c[12]), c[13],
+            parse_float(c[14], "t_max_c"), parse_float(c[15], "t_min_c"), f(c[16]), f(c[17]),
+            f(c[18]), f(c[19]), f(c[20]), f(c[21]), f(c[22]), parse_opt_bool(c[23]),
+            parse_opt_int(c[24]), parse_opt_int(c[25]), f(c[26]), f(c[27]), f(c[28]),
+            f(c[29]), f(c[30]), f(c[31]), f(c[32]),
         )  # fmt: skip
 
 

@@ -75,10 +75,11 @@ def _closes(flows: CaseFlows, limit: float) -> None:
 
 
 def test_orbit_flows(corner_setup: EnvSetup, configs: Configs) -> None:
-    """An orbit case: rows of every kind, the orbit-mean balance closes, temperatures are
-    the (mean, min, max) of the last orbit."""
+    """An orbit case (scheme ``day_night``): rows of every kind, the orbit-mean balance
+    closes with the stored heat rate of the last orbit (about 6e-12 W: the scheme has no
+    rule, so the orbit repeats), temperatures are the (mean, min, max) of the last orbit."""
     orbit = {**CORNER, "id": "o", "kind": "orbit", "beta_deg": 30.0, "flux": "high_combined",
-             "schedule": "win", "life": "eol", "heatflow": True}  # fmt: skip
+             "control": "day_night", "life": "eol", "heatflow": True}  # fmt: skip
     sol = _solve(corner_setup, configs, orbit)["o"]
     assert isinstance(sol, OrbitSolution)
     asm = Assembler(corner_setup, ViewStore())
@@ -88,7 +89,8 @@ def test_orbit_flows(corner_setup: EnvSetup, configs: Configs) -> None:
     kinds = {r.kind for r in flows.rows}
     assert kinds == set(FlowKind)
     _closes(flows, configs.checks.energy_imbalance_max)
-    assert flows.stored_w is None
+    assert flows.stored_w is not None and set(flows.stored_w) == {"wall", "floor"}
+    assert all(abs(v) < 1e-9 for v in flows.stored_w.values())
     temps = sol.result.series.temps_k
     for name in ("wall", "floor"):
         col = temps[:, asm.index[name]]
@@ -114,7 +116,7 @@ def _node_rows_check(asm: Assembler, sol: BoundSolution, flows: CaseFlows) -> No
     for surface, node in (("w", "wall"), ("f", "floor")):
         n = asm.index[node]
         beta, k = float(env.beta_deg[n]), int(env.sample[n])
-        p = replace(point, beta_deg=beta, life=env.life[n], schedule="win", duty=0.3)
+        p = replace(point, beta_deg=beta, life=env.life[n], schedule="on")
         inc = asm.incident(p).incident
         bands = asm.bands_at(p, inc.t_s[k : k + 1])
         lit = sunlit_fraction(beta, altitude, len(inc.t_s))[k]
@@ -201,7 +203,7 @@ def test_tray_bound_conduction_only(tray_setup: EnvSetup, configs: Configs) -> N
 def test_transient_is_refused(tray_setup: EnvSetup, configs: Configs) -> None:
     """A transient (solved or failed) has no heat-flow page; a failed orbit gives none."""
     orbit = {**TRAY, "id": "o", "kind": "orbit", "beta_deg": 0.0, "flux": "bench_low",
-             "schedule": "win", "life": "bol"}  # fmt: skip
+             "control": "day_night", "life": "bol"}  # fmt: skip
     tr = {"id": "t", "kind": "transient", "like": "o", "start": {"uniform_c": 20.0},
           "duration_orbits": 1}  # fmt: skip
     sols = _solve(tray_setup, configs, orbit, tr)

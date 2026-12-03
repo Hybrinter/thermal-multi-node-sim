@@ -107,7 +107,8 @@ def test_run_view_reads_the_input_copies(synthetic_run: Path, synthetic_run_inpu
     assert view.case_order[0] == "of_hot_bound"
     assert view.cases[ORBIT_HOT].title.startswith("The payload images")
     settle = view.cases["of_imaging_settle"]
-    assert settle.beta_deg == 75.0 and settle.flux == "high_combined"  # like applied
+    assert settle.beta_deg == 0.0 and settle.flux == "high_combined"  # like applied
+    assert settle.like == "of_imaging_b0_hot" and settle.control == "latch"
     assert view.env_labels["tray"] == "Transfer tray"
     assert (view.graph_name, view.cases_name) == (GRAPH, CASES)
     bare = load_run_view(synthetic_run, False)

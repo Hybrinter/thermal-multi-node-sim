@@ -12,6 +12,7 @@ from tcs.cases.series import make_series
 from tcs.settings import Configs
 from tcs.solve import solve_transient
 from tcs.types import c_to_k
+from tests.cases.conftest import wave_problem
 
 
 def test_series_of_a_transient(
@@ -36,12 +37,13 @@ def test_series_of_a_controlled_transient(
     configs: Configs,
 ) -> None:
     """Two orbits of the latch scheme from 20 C: the series keeps the modes and rules of
-    the solver; E1 with the mode energy (3e-7) is as small as that of the schedule ``win``
-    over the same time (3e-6), and without it about 1."""
+    the solver; E1 with the mode energy (3e-7) is as small as that of an uncontrolled
+    power that changes over the orbit (``wave_problem``) over the same time, and without
+    it about 1."""
     asm = Assembler(control_setup, ViewStore())
     points = control_points_of(control_setup)
     prob = asm.problem(points["latch"], True)
-    plain = asm.problem(dataclasses.replace(points["on"], schedule="win", duty=0.3), True)
+    plain = wave_problem(control_setup)
     assert prob.schedule is not None and plain.schedule is not None
     start = np.full(4, c_to_k(40.0))
     end = 2.0 * prob.period_s

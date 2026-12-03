@@ -13,7 +13,7 @@ def _row(case: str, flux: str, node: str, t_max: float = 40.0) -> SummaryRow:
     """A summary row of an orbit case with fixed values."""
     return SummaryRow(
         "on_facility", case, CaseKind.ORBIT, Regime.OPERATING, flux, "eol", "operating",
-        "XVV_POS", None, None, 75.0, "imaging_half", 0.5, None, node, t_max, -10.0, 15.0,
+        "XVV_POS", None, None, 75.0, "cameras_on", None, node, t_max, -10.0, 15.0,
         14.0, 0.5, -20.0, 70.0, 10.0, 30.0, True, 6, None, None, 1e-4, 0.1, 0.3, None, None,
         None,
     )  # fmt: skip

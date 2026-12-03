@@ -1,8 +1,8 @@
 """Static rules of a case file, alone and against the graph, environments, study and configs.
 
 Non-obvious behaviour:
-    - Rules that read a point (attitude or orientation by environment kind, the duty and
-      schedule pair, the same point of ``until_settled``, the environment of ``end_of``)
+    - Rules that read a point (attitude or orientation by environment kind, the same
+      point of ``until_settled``, the environment of ``end_of``)
       work on the cases after ``resolve_cases``, so a transient is checked with what it
       takes by ``like``. Rules on written values (names, ranges) work on the case as
       written, so a value taken by ``like`` is reported once, on its own case.
@@ -38,7 +38,7 @@ from .case_schema import (
 )
 from .env_schema import AttitudeKind, Environment
 from .graph_schema import Graph
-from .study_schema import ScheduleKind, Study
+from .study_schema import Study
 from .validate_common import ABSOLUTE_ZERO_K, OFF_MODE, Out, check_id, check_unique
 from .validate_graph import check_tags
 
@@ -55,7 +55,7 @@ def _written_point(case: CaseDef) -> list[str]:
     """Point fields a case writes itself. Inputs: case (CaseDef). Outputs: list[str]."""
     values = (
         case.environment, case.pose, case.attitude, case.orientation, case.beta_deg,
-        case.flux, case.schedule, case.duty, case.life, case.control,
+        case.flux, case.schedule, case.control, case.life,
     )  # fmt: skip
     return [name for name, value in zip(POINT_FIELDS, values, strict=True) if value is not None]
 
@@ -88,8 +88,6 @@ def _check_ranges(out: Out, case: CaseDef, configs: Configs) -> None:
             out.add("S5", f"{path}.beta_search_deg", "beta_search_deg is empty; list a beta.")
         elif len(set(search)) != len(search):
             out.add("S5", f"{path}.beta_search_deg", "a beta is listed twice; list it once.")
-    if case.duty is not None and not 0.0 <= case.duty <= 1.0:
-        out.add("S5", f"{path}.duty", "duty must be in [0, 1].")
     if case.orientation is not None and orientation_index(case.orientation) is None:
         out.add(
             "S5",
@@ -174,11 +172,11 @@ def _check_place(
             out.add("S4", path, f"'{env.name}' is a free environment; add 'orientation'.")
 
 
-def _check_study(out: Out, case: CaseDef, point: CaseDef, graph: Graph, study: Study) -> None:
-    """S4 of mode, flux set and schedule; S5 of the duty and schedule pair.
+def _check_study(out: Out, case: CaseDef, graph: Graph, study: Study) -> None:
+    """S4 of mode, flux set, schedule and control scheme.
 
-    Inputs: out (Out); case (CaseDef): as written; point (CaseDef): resolved;
-        graph (Graph); study (Study). Outputs: None.
+    Inputs: out (Out); case (CaseDef): as written; graph (Graph); study (Study).
+    Outputs: None.
     """
     path = _path(case)
     modes = {mode for row in graph.power for mode in row.w} | {OFF_MODE}
@@ -198,12 +196,6 @@ def _check_study(out: Out, case: CaseDef, point: CaseDef, graph: Graph, study: S
             f"{path}.control",
             f"control scheme '{case.control}' is not in 'controls' of '{graph.source}'.",
         )
-    if point.control is not None and point.duty is not None:
-        out.add(
-            "S5",
-            f"{path}.duty",
-            "a control scheme takes no duty (the duty is a result); remove 'duty'.",
-        )
     side = BOUND_SIDES.get(case.kind)
     if side is not None and not any(f.side is side for f in study.flux_sets.values()):
         out.add(
@@ -211,14 +203,6 @@ def _check_study(out: Out, case: CaseDef, point: CaseDef, graph: Graph, study: S
             path,
             f"'{study.source}' has no flux set of side '{side.value.lower()}' for this bound.",
         )
-    schedule = study.schedules.get(point.schedule) if point.schedule is not None else None
-    if point.duty is not None and schedule is not None:
-        if schedule.kind is not ScheduleKind.NOON_WINDOW:
-            out.add(
-                "S5",
-                f"{path}.duty",
-                f"schedule '{schedule.id}' is constant and takes no duty; remove 'duty'.",
-            )
 
 
 def _check_like(out: Out, case: CaseDef, by_id: dict[str, CaseDef]) -> None:
@@ -302,7 +286,7 @@ def _check_refs(out: Out, case: CaseDef, point: CaseDef, resolved: dict[str, Cas
                 at,
                 f"case '{settle.reference}' has another point; the reference must have "
                 "the same environment, pose, attitude or orientation, beta, flux set, "
-                "schedule or control scheme, duty and life.",
+                "schedule or control scheme and life.",
             )
 
 
@@ -368,7 +352,7 @@ def validate_cases(
     for case, point in zip(cases, points, strict=True):
         _check_ranges(out, case, configs)
         _check_place(out, case, point, graph, envs)
-        _check_study(out, case, point, graph, study)
+        _check_study(out, case, graph, study)
         _check_like(out, case, by_id)
         _check_refs(out, case, point, resolved)
     _check_cycles(out, cases)

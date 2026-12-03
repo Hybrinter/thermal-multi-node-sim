@@ -17,7 +17,7 @@ from tcs.inputs.load import cases_from_text
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 
 
 def _cases(*entries: dict[str, Any]) -> list[CaseDef]:
@@ -69,7 +69,8 @@ def test_solve_run_in_order(chain_setup: EnvSetup) -> None:
 
 def test_blocked_cases(chain_setup: EnvSetup) -> None:
     """A failed orbit blocks its transient and the one after; the others are solved."""
-    broken = [c if c.id != "o" else _cases({**ORBIT, "schedule": "nothing"})[0] for c in CASES]
+    plain = {k: v for k, v in ORBIT.items() if k != "control"}
+    broken = [c if c.id != "o" else _cases({**plain, "schedule": "nothing"})[0] for c in CASES]
     sols = solve_run({"bench": chain_setup}, broken, None, {}, 1, ViewStore()).solutions
     o, t1, t2 = sols["o"], sols["t1"], sols["t2"]
     assert isinstance(o, Failed) and o.blocked_by is None

@@ -5,8 +5,10 @@ Non-obvious behaviour:
       optional (left out: the window extreme of the side).
     - ``mission_window`` holds ``start`` and ``end`` written ``YYYY-MM-DD``; another
       form is S2. ``end`` before ``start`` is rule S5, not a load failure.
-    - A ``noon_window`` schedule needs ``on_mode`` and ``duty``; ``off_mode`` defaults to
-      ``off``. A ``constant`` schedule needs ``mode``.
+    - A schedule is ``constant`` and needs ``mode``. The fixed imaging window was
+      removed: kind ``noon_window`` and the keys ``on_mode``, ``off_mode`` and ``duty``
+      are S2 with their own message (a case selects a control scheme of the graph with
+      ``control`` instead).
     - ``guideline_c`` (``min`` / ``max`` in deg C) is stored in kelvin.
     - The old keys ``coatings`` and ``numerics`` are unknown keys (S2) like any other.
 
@@ -15,7 +17,7 @@ Functions: read_study.
 Satisfies: spec 4.2, 5.8, rules S1 and S2 (thermal tool redesign).
 """
 
-from ..types import Side
+from ..types import Severity, Side
 from .graph_schema import NO_PROVENANCE
 from .load_graph import check_schema
 from .load_json import Json
@@ -31,8 +33,14 @@ from .study_schema import (
 )
 
 STUDY_SCHEMA = "tcs-study/1"
-SCHEDULE_KINDS = {"constant": ScheduleKind.CONSTANT, "noon_window": ScheduleKind.NOON_WINDOW}
+SCHEDULE_KINDS = {"constant": ScheduleKind.CONSTANT}
 SIDES = {"high": Side.HIGH, "low": Side.LOW}
+REMOVED_KIND = "noon_window"
+REMOVED_KEYS = ("on_mode", "off_mode", "duty")
+WINDOW_REMOVED = (
+    "the fixed imaging window was removed; a case now selects a control scheme of the "
+    "graph with 'control'"
+)
 
 
 def _read_flux_set(sink: Sink, fid: str, raw: Json, path: str) -> FluxSet:
@@ -58,19 +66,33 @@ def _read_window(f: Fields) -> MissionWindow:
     return window
 
 
+def _check_removed(sink: Sink, f: Fields) -> bool:
+    """S2 for kind ``noon_window`` and each key of the removed window.
+
+    Inputs: sink (Sink); f (Fields): the schedule. Outputs: bool: True when the kind is
+        ``noon_window``. Notes: the keys are marked read, so ``done`` does not report
+        them again as unknown.
+    """
+    removed = f.data.get("kind") == REMOVED_KIND
+    if removed:
+        f.has("kind")
+        sink.add("S2", Severity.ERROR, f.at("kind"), f"kind '{REMOVED_KIND}': {WINDOW_REMOVED}.")
+    for key in REMOVED_KEYS:
+        if key in f.data:
+            f.has(key)
+            sink.add("S2", Severity.ERROR, f.at(key), f"key '{key}': {WINDOW_REMOVED}.")
+    return removed
+
+
 def _read_schedule(sink: Sink, sid: str, raw: Json, path: str) -> Schedule:
     """Read one schedule. Inputs: sink; sid (str); raw; path. Outputs: Schedule."""
     f = Fields(sink, raw, path)
-    kind = f.word("kind", SCHEDULE_KINDS) or ScheduleKind.CONSTANT
-    if kind is ScheduleKind.CONSTANT:
-        schedule = Schedule(sid, kind, f.text("mode"), None, None, None, f.prov())
+    if _check_removed(sink, f):
+        mode = f.opt_text("mode") or ""
     else:
-        on_mode = f.text("on_mode")
-        off_mode = f.opt_text("off_mode")
-        duty = f.number("duty")
-        schedule = Schedule(
-            sid, kind, None, on_mode, "off" if off_mode is None else off_mode, duty, f.prov()
-        )
+        f.word("kind", SCHEDULE_KINDS)
+        mode = f.text("mode")
+    schedule = Schedule(sid, ScheduleKind.CONSTANT, mode, f.prov())
     f.done()
     return schedule
 

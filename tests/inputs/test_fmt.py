@@ -127,7 +127,7 @@ def test_case_file_order() -> None:
         "note": "n", "heatflow": True, "history": "full", "until_settled":
         {"max_orbits": 50, "reference": "o"}, "duration_orbits": 3, "duration_h": 1.0,
         "start": {"end_of": "o", "default_c": 0.0, "state_file": "s", "uniform_c": 20.0},
-        "like": "o", "life": "eol", "duty": 0.5, "schedule": "imaging", "flux": "high_olr",
+        "like": "o", "life": "eol", "control": "latch", "schedule": "imaging", "flux": "high_olr",
         "beta_deg": 75.0, "beta_search_deg": [0, 75], "mode": "imaging",
         "orientation": {"z": "zenith", "x": "ram"}, "attitude": "XVV_POS", "pose": "operating",
         "environment": "on_facility", "kind": "transient", "title": "t", "id": "c",
@@ -147,7 +147,7 @@ def test_case_file_order() -> None:
         '    {"id": "c", "title": "t", "kind": "transient", "environment": "on_facility", '
         '"pose": "operating", "attitude": "XVV_POS", "orientation": {"x": "ram", "z": "zenith"}, '
         '"mode": "imaging", "beta_search_deg": [0, 75], "beta_deg": 75.0, "flux": "high_olr", '
-        '"schedule": "imaging", "duty": 0.5, "life": "eol", "like": "o", "start": '
+        '"schedule": "imaging", "control": "latch", "life": "eol", "like": "o", "start": '
         '{"uniform_c": 20.0, "state_file": "s", "default_c": 0.0, "end_of": "o"}, '
         '"duration_h": 1.0, "duration_orbits": 3, "until_settled": {"reference": "o", '
         '"max_orbits": 50}, "history": "full", "heatflow": true, "note": "n"}'
@@ -197,12 +197,12 @@ def test_control_scheme_order() -> None:
 
 
 def test_case_control_after_schedule() -> None:
-    """A case writes control after schedule and before duty."""
+    """A case writes control after schedule and before life."""
     case: dict[str, Json] = {
-        "duty": 0.5, "control": "latch", "schedule": "imaging", "flux": "high_olr"
+        "life": "eol", "control": "latch", "schedule": "imaging", "flux": "high_olr"
     }  # fmt: skip
     assert inline(case) == (
-        '{"flux": "high_olr", "schedule": "imaging", "control": "latch", "duty": 0.5}'
+        '{"flux": "high_olr", "schedule": "imaging", "control": "latch", "life": "eol"}'
     )
 
 

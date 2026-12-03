@@ -10,7 +10,7 @@ from tcs.report.limits import Regime
 from tcs.report.plot import load_run_view
 from tcs.report.table_rows import SummaryRow
 from tests.report.chart_text import JUDGING
-from tests.report.run_folder import ENVIRONMENT, ORBIT_HOT, POWER_LOSS, SETTLE
+from tests.report.run_folder import ENVIRONMENT, ORBIT_COLD, ORBIT_HOT, POWER_LOSS, SETTLE
 
 
 def _orbit_rows(view: RunView, regime: Regime) -> list[SummaryRow]:
@@ -26,11 +26,13 @@ def test_fmt_number() -> None:
 
 
 def test_orbit_case_tags(synthetic_run_inputs: Path) -> None:
-    """An orbit case: id, regime, beta, flux, schedule, duty, life."""
+    """An orbit case: id, regime, beta, flux, life (a control scheme: no schedule)."""
     view = load_run_view(synthetic_run_inputs, False)
     assert case_tags(view, ORBIT_HOT) == (
-        "of_imaging_hot | operating | beta=75 | flux=high_combined | schedule=imaging | "
-        "duty=0.5 | life=eol"
+        "of_imaging_hot | operating | beta=75 | flux=high_combined | life=eol"
+    )
+    assert case_tags(view, ORBIT_COLD) == (
+        "of_off_cold | survival | beta=0 | flux=low_olr | schedule=off | life=bol"
     )
 
 
@@ -40,7 +42,7 @@ def test_transient_tags(synthetic_run_inputs: Path) -> None:
     assert case_tags(view, SETTLE).endswith(" | life=eol | start=20 C | until settled")
     assert case_tags(view, POWER_LOSS) == (
         "of_power_loss | survival | beta=0 | flux=low_olr | schedule=off | life=bol | "
-        "start=end of of_idle_cold | 72 h"
+        "start=end of of_imaging_cold | 72 h"
     )
 
 
@@ -48,10 +50,10 @@ def test_like_values_without_summary_rows(synthetic_run_inputs: Path) -> None:
     """Without summary rows a transient with ``like`` shows the inherited values, and
     the regime from its schedule."""
     view = dataclasses.replace(load_run_view(synthetic_run_inputs, False), summary=())
-    assert view.cases[SETTLE].like == ORBIT_HOT
+    assert view.cases[SETTLE].like == "of_imaging_b0_hot"
     assert case_tags(view, SETTLE) == (
-        "of_imaging_settle | operating | beta=75 | flux=high_combined | schedule=imaging | "
-        "duty=0.5 | life=eol | start=20 C | until settled"
+        "of_imaging_settle | operating | beta=0 | flux=high_combined | life=eol | "
+        "start=20 C | until settled"
     )
     assert case_tags(view, POWER_LOSS).startswith(
         "of_power_loss | survival | beta=0 | flux=low_olr | schedule=off | life=bol |"

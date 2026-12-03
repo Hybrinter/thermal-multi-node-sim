@@ -34,7 +34,7 @@ from tcs.types import Finding, Severity
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 GRAPH = ("chain", "0" * 64)
 
 
@@ -78,7 +78,7 @@ def test_case_files_per_kind(tray_setup: EnvSetup, configs: Configs, tmp_path: P
     hist = read_history(cases / "o" / "history.csv")
     assert hist.nodes == ("a", "b", "tray")
     assert hist.rows[0].t_s == 0.0 and hist.rows[0].sunlit and hist.rows[0].mode == "on"
-    period = sols["o"].problem.plan.period_s  # type: ignore[union-attr]
+    period = sols["o"].problem.period_s  # type: ignore[union-attr]
     assert hist.rows[-1].t_s == pytest.approx(period)
     run_hist = read_history(cases / "h" / "history.csv")
     assert run_hist.rows[-1].t_s == pytest.approx(period)

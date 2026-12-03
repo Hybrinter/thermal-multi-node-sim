@@ -357,7 +357,7 @@ def test_e11_transient_accumulates_over_segments(benches: Benches, configs: Conf
     assert float(t.run.history.temps_k[second, 0]) < 373.15 - 5.0
     plain = {"id": "p", "kind": "transient", "like": "o", "start": {"uniform_c": 10.0},
              "duration_orbits": 1}  # fmt: skip
-    sols = _solve(benches.warm, configs, {**PLACE, **ORBIT, "id": "o", "schedule": "win"}, plain)
+    sols = _solve(benches.warm, configs, {**PLACE, **ORBIT, "id": "o", "schedule": "off"}, plain)
     assert _transient(sols["p"]).run.on_min_k is None
 
 

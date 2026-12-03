@@ -23,13 +23,9 @@ from tcs.cases.settle import (
 )
 from tcs.settings import Configs
 from tcs.types import TransientResult, c_to_k
+from tests.cases.conftest import wave_problem
 
 REL = 1e-9
-
-
-def _chain(setup: EnvSetup, points: dict[str, Point]) -> Problem:
-    """The chain bench with the win schedule at beta 0."""
-    return Assembler(setup, ViewStore()).problem(points["orb_0"], True)
 
 
 def _uniform(prob: Problem, temp_k: float) -> np.ndarray:
@@ -57,29 +53,29 @@ def test_settle_bookkeeping_takes_the_last_entry() -> None:
 
 
 def test_start_at_the_reference_end_settles_at_once(
-    chain_setup: EnvSetup, chain_points: dict[str, Point], configs: Configs
+    chain_setup: EnvSetup, configs: Configs
 ) -> None:
     """From the end state of its reference orbit every node is within from orbit 1.
 
     By the definition the settling orbit is then 1 and the run stops after
     settle_confirm_orbits orbits.
     """
-    prob = _chain(chain_setup, chain_points)
+    prob = wave_problem(chain_setup)
     rep = repeating_orbit(prob, configs)
     run = run_transient(prob, rep.series.temps_k[-1], _settle(rep, 50), configs)
     confirm = configs.transient.settle_confirm_orbits
     assert run.stopped is Stopped.SETTLED
     assert run.settle_orbit_all == 1 and run.orbits_run == confirm
-    assert run.settle_time_s == pytest.approx(prob.plan.period_s)
+    assert run.settle_time_s == pytest.approx(prob.period_s)
     assert run.within is not None and bool(np.all(run.within))
     assert run.d_max_k is not None and np.max(np.abs(run.d_max_k)) < 0.01
 
 
 def test_uniform_start_settles_on_the_reference_peaks(
-    chain_setup: EnvSetup, chain_points: dict[str, Point], configs: Configs
+    chain_setup: EnvSetup, configs: Configs
 ) -> None:
     """From 0 C the run settles; its last-orbit peaks are within the tolerance."""
-    prob = _chain(chain_setup, chain_points)
+    prob = wave_problem(chain_setup)
     rep = repeating_orbit(prob, configs)
     run = run_transient(prob, _uniform(prob, 273.15), _settle(rep, 200), configs)
     tol = configs.transient.settle_tol_k
@@ -90,16 +86,16 @@ def test_uniform_start_settles_on_the_reference_peaks(
     assert np.all(np.abs(run.orbit_max_k[-1] - rep.t_max_k) <= tol)
     assert np.all(np.abs(run.orbit_min_k[-1] - rep.t_min_k) <= tol)
     assert run.settle_orbit is not None and run.settle_orbit.tolist()[2:] == [1, 1]
-    assert run.duration_s == pytest.approx(run.orbits_run * prob.plan.period_s)
+    assert run.duration_s == pytest.approx(run.orbits_run * prob.period_s)
     assert run.orbit_max_k.shape == (run.orbits_run, 4) and not run.last_is_partial
     assert run.history is None
 
 
 def test_max_orbits_gives_distances_of_unsettled_nodes(
-    chain_setup: EnvSetup, chain_points: dict[str, Point], configs: Configs
+    chain_setup: EnvSetup, configs: Configs
 ) -> None:
     """At max_orbits the run is not settled; the distances show what remains."""
-    prob = _chain(chain_setup, chain_points)
+    prob = wave_problem(chain_setup)
     rep = repeating_orbit(prob, configs)
     run = run_transient(prob, _uniform(prob, 273.15), _settle(rep, 2), configs)
     tol = configs.transient.settle_tol_k
@@ -114,11 +110,9 @@ def test_max_orbits_gives_distances_of_unsettled_nodes(
     assert np.all(run.d_max_k[-1, :2] < 0.0)
 
 
-def test_boundary_nodes_are_not_tested(
-    chain_setup: EnvSetup, chain_points: dict[str, Point], configs: Configs
-) -> None:
+def test_boundary_nodes_are_not_tested(chain_setup: EnvSetup, configs: Configs) -> None:
     """Reference peaks of boundary nodes do not matter; they count as settled from orbit 1."""
-    prob = _chain(chain_setup, chain_points)
+    prob = wave_problem(chain_setup)
     rep = repeating_orbit(prob, configs)
     ref_max = rep.t_max_k.copy()
     ref_min = rep.t_min_k.copy()
@@ -131,14 +125,10 @@ def test_boundary_nodes_are_not_tested(
     assert run.within is not None and bool(np.all(run.within[:, 2:]))
 
 
-def test_environment_diffusion_node_is_tested(
-    tray_setup: EnvSetup, make_point: Callable[..., Point], configs: Configs
-) -> None:
+def test_environment_diffusion_node_is_tested(tray_setup: EnvSetup, configs: Configs) -> None:
     """The tray (environment diffusion node) is tested: a wrong tray reference never settles."""
-    point = make_point(tray_setup, 0.0, "win")
-    asm = Assembler(tray_setup, ViewStore())
-    prob = asm.problem(point, True)
-    tray = asm.index["tray"]
+    prob = wave_problem(tray_setup)
+    tray = prob.network.node_names().index("tray")
     assert not prob.network.nodes[tray].boundary
     rep = repeating_orbit(prob, configs)
     start = rep.series.temps_k[-1]
@@ -153,10 +143,10 @@ def test_environment_diffusion_node_is_tested(
 
 
 def test_until_settled_orbits_are_bit_identical_to_the_repeating_orbit(
-    chain_setup: EnvSetup, chain_points: dict[str, Point], configs: Configs
+    chain_setup: EnvSetup, configs: Configs
 ) -> None:
     """Same start, same dt_s and grid: the last orbit equals the repeating orbit bit for bit."""
-    prob = _chain(chain_setup, chain_points)
+    prob = wave_problem(chain_setup)
     rep = repeating_orbit(prob, configs)
     never = UntilSettled(rep.t_max_k + 1000.0, rep.t_min_k, rep.orbits)
     run = run_transient(prob, rep.branches[0].temps_k, never, configs)
@@ -176,11 +166,11 @@ def _series_of(prob: Problem, run: TransientRun) -> TransientResult:
 
 @pytest.mark.parametrize("orbits", [3.0, 2.37])
 def test_totals_equal_the_full_history(
-    orbits: float, chain_setup: EnvSetup, chain_points: dict[str, Point], configs: Configs
+    orbits: float, chain_setup: EnvSetup, configs: Configs
 ) -> None:
     """Accumulated totals equal make_series of the kept history; keeping it changes nothing."""
-    prob = _chain(chain_setup, chain_points)
-    period = prob.plan.period_s
+    prob = wave_problem(chain_setup)
+    period = prob.period_s
     stop = Duration(orbits * period)
     start = _uniform(prob, 273.15)
     kept = run_transient(prob, start, stop, configs, keep_history=True)
@@ -209,11 +199,9 @@ def test_totals_equal_the_full_history(
     assert np.array_equal(kept.orbit_max_k, lean.orbit_max_k)
 
 
-def test_short_duration_keeps_the_part_orbit(
-    chain_setup: EnvSetup, chain_points: dict[str, Point], configs: Configs
-) -> None:
+def test_short_duration_keeps_the_part_orbit(chain_setup: EnvSetup, configs: Configs) -> None:
     """A run shorter than one orbit has one part-orbit row and keeps it as the last orbit."""
-    prob = _chain(chain_setup, chain_points)
+    prob = wave_problem(chain_setup)
     run = run_transient(prob, _uniform(prob, 273.15), Duration(1000.0), configs)
     assert run.orbits_run == 0 and run.last_is_partial and run.orbit_max_k.shape == (1, 4)
     assert run.last_orbit.t_s[-1] == pytest.approx(1000.0)
@@ -297,8 +285,7 @@ def test_controlled_run_from_the_orbit_end_settles_on_its_shares(
     assert run.totals.imbalance < 1e-6
     h = run.history
     assert h is not None and h.mode is not None and h.mode.size == h.t_s.size
-    win = dataclasses.replace(control_points_of(control_setup)["on"], schedule="win", duty=0.3)
-    plain = Assembler(control_setup, ViewStore()).problem(win, True)
+    plain = wave_problem(control_setup)
     other = run_transient(plain, _uniform(plain, 273.15), Duration(1.5 * plain.period_s),
                           configs, keep_history=True)  # fmt: skip
     assert other.orbit_share is None and other.orbit_switches is None

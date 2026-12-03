@@ -15,7 +15,7 @@ Cells by kind (a cell that does not apply is None, an empty cell):
       ``converged``, ``energy_imbalance`` of branch 0; ``q_mount_mean_w =
       q_mount_max_w`` = the mount flow of branch 0. Hot bound: ``envelope_load_w``,
       ``envelope_beta_deg`` and ``envelope_angle_deg`` of the node. ``life``,
-      ``beta_deg``, ``schedule``, ``duty``, ``t_mean_c``, ``t_orbit_mean_c``, the rate,
+      ``beta_deg``, ``schedule``, ``t_mean_c``, ``t_orbit_mean_c``, the rate,
       the margins and ``orbits`` stay empty: a bound is not a pass or fail criterion.
     - Orbit: peaks of the last orbit, time mean over it, the orbit-mean state (branch 0),
       the largest rate, margins, ``converged``, ``orbits``, ``energy_imbalance`` of the
@@ -96,7 +96,7 @@ def _row(
         environment=case.environment or "", case=case.id, kind=case.kind, regime=regime,
         flux=flux, life=None, pose=case.pose or "", attitude=attitude,
         orientation=orientation, orientation_index=index, beta_deg=None, schedule=None,
-        duty=None, mode=None, node=node, t_max_c=peaks_c[0], t_min_c=peaks_c[1],
+        mode=None, node=node, t_max_c=peaks_c[0], t_min_c=peaks_c[1],
         t_mean_c=None, t_orbit_mean_c=None, max_rate_c_per_min=None,
         limit_cold_c=limits[0], limit_hot_c=limits[1], margin_cold_k=None,
         margin_hot_k=None, converged=None, orbits=None, settle_orbit=None,
@@ -229,7 +229,6 @@ def _timed_rows(timed: _Timed, limits: Mapping[str, Limits | None]) -> list[Summ
                 life=point.life.value.lower(),
                 beta_deg=point.beta_deg,
                 schedule=point.schedule,
-                duty=point.duty,
                 t_mean_c=k_to_c(float(timed.t_mean_k[i])),
                 t_orbit_mean_c=None if mean is None else k_to_c(float(mean[i])),
                 max_rate_c_per_min=float(timed.rate_k_per_min[i]),

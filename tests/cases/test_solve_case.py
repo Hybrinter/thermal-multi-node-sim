@@ -11,7 +11,6 @@ import pytest
 from tcs.cases.assemble import Assembler, EnvSetup
 from tcs.cases.bounds import bound_fluxes
 from tcs.cases.envload import ViewStore
-from tcs.cases.point import schedule_duty
 from tcs.cases.settle import Stopped
 from tcs.cases.solve_case import (
     BoundSolution,
@@ -31,7 +30,7 @@ from tcs.types import Side, c_to_k
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "schedule": "on", "life": "bol"}  # fmt: skip
 
 
 def _cases(*cases: dict[str, Any]) -> dict[str, CaseDef]:
@@ -94,14 +93,14 @@ def test_orbit_and_transient_starts(chain_setup: EnvSetup, configs: Configs) -> 
     sols = _solve_all(chain_setup, cases, configs, {"a": 30.0, "nothing": 1.0})
     o = sols["o"]
     assert isinstance(o, OrbitSolution) and o.result.converged
-    assert o.point.duty == schedule_duty(chain_setup.study, "win")
+    assert o.point.schedule == "on" and o.problem.mode == "on" and o.point.control is None
     uni, end, chain, state, settle = (sols[k] for k in ("uni", "end", "chain", "state", "settle"))
     assert isinstance(uni, TransientSolution)
     np.testing.assert_array_equal(uni.start_k, np.full(4, c_to_k(20.0)))
     assert uni.run.duration_s == pytest.approx(1800.0)
     assert isinstance(end, TransientSolution)
     np.testing.assert_array_equal(end.start_k, o.result.series.temps_k[-1])
-    assert end.run.duration_s == pytest.approx(o.problem.plan.period_s)
+    assert end.run.duration_s == pytest.approx(o.problem.period_s)
     assert end.run.orbits_run == 1 and end.run.stopped is Stopped.DURATION
     assert isinstance(chain, TransientSolution)
     np.testing.assert_array_equal(chain.start_k, end.run.final_k)
@@ -182,22 +181,21 @@ CONTROLLED: dict[str, Any] = {**PLACE, "id": "c", "kind": "orbit", "beta_deg": 0
                               "flux": "bench_high", "control": "latch", "life": "bol"}  # fmt: skip
 
 
-def test_point_of_a_controlled_case(control_setup: EnvSetup) -> None:
-    """A case with a control scheme has no schedule and no duty; a transient like it takes
-    the scheme, one that writes a schedule does not."""
+def test_point_of_a_controlled_case() -> None:
+    """A case with a control scheme has no schedule; a transient like it takes the scheme,
+    one that writes a schedule does not."""
     cases = _cases(
         CONTROLLED,
         {"id": "t", "kind": "transient", "like": "c", "start": {"end_of": "c"},
          "duration_orbits": 1},
         {"id": "s", "kind": "transient", "like": "c", "start": {"end_of": "c"},
-         "duration_orbits": 1, "schedule": "win"},
+         "duration_orbits": 1, "schedule": "off"},
     )  # fmt: skip
-    study = control_setup.study
-    c, t, s = (point_of(cases[k], study) for k in ("c", "t", "s"))
-    assert (c.control, c.schedule, c.duty) == ("latch", None, None)
+    c, t, s = (point_of(cases[k]) for k in ("c", "t", "s"))
+    assert (c.control, c.schedule) == ("latch", None)
     assert t == c
-    assert (s.control, s.schedule, s.duty) == (None, "win", schedule_duty(study, "win"))
-    assert dataclasses.replace(s, schedule=None, duty=None, control="latch") == c
+    assert (s.control, s.schedule) == (None, "off")
+    assert dataclasses.replace(s, schedule=None, control="latch") == c
 
 
 def test_controlled_orbit_and_transients_end_to_end(
@@ -216,7 +214,7 @@ def test_controlled_orbit_and_transients_end_to_end(
     sols = _solve_all(control_setup, cases, configs)
     c, one, settle = sols["c"], sols["one"], sols["settle"]
     assert isinstance(c, OrbitSolution) and c.result.converged
-    assert c.result.controlled is not None and c.problem.plan is None
+    assert c.result.controlled is not None and c.problem.mode is None
     assert c.problem.control is not None and c.point.control == "latch"
     assert isinstance(one, TransientSolution)
     assert one.run.duration_s == pytest.approx(c.problem.period_s, rel=1e-12)

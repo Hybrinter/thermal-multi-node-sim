@@ -46,15 +46,17 @@ def test_installed_file_loads() -> None:
     assert hot.mode == "imaging" and hot.beta_deg is None
     assert hot.beta_search_deg == tuple(float(b) for b in range(-75, 76, 15))
     orbit = by_id["of_imaging_hot"]
-    assert orbit.duty == 0.5 and orbit.life is Life.EOL and orbit.mode is None
+    assert orbit.control == "latch" and orbit.schedule is None
+    assert orbit.life is Life.EOL and orbit.mode is None
     settle = by_id["of_imaging_settle"]
     assert settle.start is not None and settle.start.kind is StartKind.UNIFORM
     assert settle.start.uniform_k == c_to_k(20.0)
     assert settle.until_settled is not None and settle.until_settled.max_orbits is None
-    assert settle.environment is None and settle.like == "of_imaging_hot"
+    assert settle.environment is None and settle.like == "of_imaging_b0_hot"
+    assert settle.history
     loss = by_id["of_power_loss"]
     assert loss.duration_s == 72.0 * 3600.0 and loss.duration_orbits is None
-    assert loss.start is not None and loss.start.end_of == "of_idle_cold"
+    assert loss.start is not None and loss.start.end_of == "of_imaging_cold"
     free = by_id["tr_hot_bound"]
     assert free.orientation == Orientation(LvlhDirection.RAM, LvlhDirection.NADIR)
     assert free.attitude is None and free.prov.note is not None
@@ -98,16 +100,16 @@ def test_wrong_schema(cases_raw: dict[str, Any]) -> None:
 
 def test_unknown_key(cases_raw: dict[str, Any]) -> None:
     """A key that no kind takes is S2."""
-    _case(cases_raw, "of_idle_cold")["at"] = "x"
-    assert _errors(_load(cases_raw)) == [("S2", "baseline.json:cases[of_idle_cold].at")]
+    _case(cases_raw, "of_imaging_cold")["at"] = "x"
+    assert _errors(_load(cases_raw)) == [("S2", "baseline.json:cases[of_imaging_cold].at")]
 
 
 @pytest.mark.parametrize(
     ("case_id", "key", "value"),
     [
-        ("of_idle_cold", "mode", "idle"),
-        ("of_idle_cold", "like", "of_imaging_hot"),
-        ("of_idle_cold", "history", True),
+        ("of_imaging_cold", "mode", "idle"),
+        ("of_imaging_cold", "like", "of_imaging_hot"),
+        ("of_imaging_cold", "history", True),
         ("of_cold_bound_idle", "beta_deg", 0.0),
         ("of_cold_bound_idle", "flux", "low_olr"),
         ("of_hot_bound", "life", "eol"),
@@ -127,8 +129,8 @@ def test_key_of_another_kind(
 
 def test_bad_kind(cases_raw: dict[str, Any]) -> None:
     """A kind outside the four is S2."""
-    _case(cases_raw, "of_idle_cold")["kind"] = "cyclic_sweep"
-    assert ("S2", "baseline.json:cases[of_idle_cold].kind") in _errors(_load(cases_raw))
+    _case(cases_raw, "of_imaging_cold")["kind"] = "cyclic_sweep"
+    assert ("S2", "baseline.json:cases[of_imaging_cold].kind") in _errors(_load(cases_raw))
 
 
 def test_transient_without_start(cases_raw: dict[str, Any]) -> None:
@@ -139,7 +141,7 @@ def test_transient_without_start(cases_raw: dict[str, Any]) -> None:
 
 def test_start_with_two_forms(cases_raw: dict[str, Any]) -> None:
     """A start with two forms is S2."""
-    _case(cases_raw, "of_power_loss")["start"] = {"end_of": "of_idle_cold", "uniform_c": 0.0}
+    _case(cases_raw, "of_power_loss")["start"] = {"end_of": "of_imaging_cold", "uniform_c": 0.0}
     assert _errors(_load(cases_raw)) == [("S2", "baseline.json:cases[of_power_loss].start")]
 
 
@@ -209,26 +211,37 @@ def test_beta_search_must_be_a_list(cases_raw: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize("key", ["environment", "pose", "beta_deg", "flux", "life"])
 def test_orbit_needs_its_point(cases_raw: dict[str, Any], key: str) -> None:
-    """An orbit case needs every point field but duty."""
+    """An orbit case needs every point field."""
     del _case(cases_raw, "of_imaging_hot")[key]
     assert _errors(_load(cases_raw)) == [("S2", f"baseline.json:cases[of_imaging_hot].{key}")]
 
 
 def test_orbit_needs_a_schedule_or_a_control(cases_raw: dict[str, Any]) -> None:
     """An orbit case writes exactly one of ``schedule`` and ``control``."""
-    case = _case(cases_raw, "of_imaging_hot")
-    at = [("S2", "baseline.json:cases[of_imaging_hot]")]
+    case = _case(cases_raw, "of_off_cold")
+    at = [("S2", "baseline.json:cases[of_off_cold]")]
     case["control"] = "latch"
     found = _load(cases_raw)
     assert _errors(found) == at
     assert "exactly one of 'schedule', 'control'; it has 2" in found[0].message
-    del case["schedule"], case["duty"]
+    del case["schedule"]
     loaded = cases_from_text(format_json(cases_raw), "baseline.json")
     assert loaded.findings == () and loaded.value is not None
-    orbit = next(c for c in loaded.value.cases if c.id == "of_imaging_hot")
-    assert (orbit.schedule, orbit.control, orbit.duty) == (None, "latch", None)
+    orbit = next(c for c in loaded.value.cases if c.id == "of_off_cold")
+    assert (orbit.schedule, orbit.control) == (None, "latch")
     del case["control"]
     assert _errors(_load(cases_raw)) == at
+
+
+@pytest.mark.parametrize("case_id", ["of_imaging_hot", "of_off_cold", "of_power_loss",
+                                     "of_hot_bound"])  # fmt: skip
+def test_duty_is_removed(cases_raw: dict[str, Any], case_id: str) -> None:
+    """A duty in a case of any kind is S2: the duty is an output now, and the message
+    names ``control``."""
+    _case(cases_raw, case_id)["duty"] = 0.5
+    found = _load(cases_raw)
+    assert _errors(found) == [("S2", f"baseline.json:cases[{case_id}].duty")]
+    assert "output" in found[0].message and "'control'" in found[0].message
 
 
 def test_transient_takes_schedule_or_control_not_both(cases_raw: dict[str, Any]) -> None:
@@ -253,11 +266,11 @@ def test_bound_needs_mode(cases_raw: dict[str, Any]) -> None:
 
 def test_bad_words(cases_raw: dict[str, Any]) -> None:
     """life, attitude and orientation words outside their sets are S2."""
-    _case(cases_raw, "of_idle_cold")["life"] = "mol"
+    _case(cases_raw, "of_imaging_cold")["life"] = "mol"
     _case(cases_raw, "of_off_cold")["attitude"] = "XVV"
     _case(cases_raw, "tr_off_cold")["orientation"] = {"x": "up", "z": "nadir"}
     assert sorted(_errors(_load(cases_raw))) == [
-        ("S2", "baseline.json:cases[of_idle_cold].life"),
+        ("S2", "baseline.json:cases[of_imaging_cold].life"),
         ("S2", "baseline.json:cases[of_off_cold].attitude"),
         ("S2", "baseline.json:cases[tr_off_cold].orientation.x"),
     ]

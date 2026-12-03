@@ -11,7 +11,7 @@ from tcs.inputs.load import cases_from_text
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "kind": "orbit", "beta_deg": 0.0, "flux": "bench_low",
-                         "schedule": "win", "life": "bol"}  # fmt: skip
+                         "control": "day_night", "life": "bol"}  # fmt: skip
 
 
 def _cases(*cases: dict[str, Any]) -> tuple[CaseDef, ...]:
