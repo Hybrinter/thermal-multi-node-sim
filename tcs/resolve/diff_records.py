@@ -6,7 +6,8 @@ hides it.
 
 Groups, in this order: ``graph`` (every top-level key that is not one of the sections
 below, ``totals`` included), ``materials``, ``finishes``, ``poses``, ``power`` (by
-``node``), ``mount``, ``nodes`` (without ``mass``, ``limits`` and ``surfaces``),
+``node``), ``controls`` (by scheme id; the rules by position, ``rules[0].mode``),
+``mount``, ``nodes`` (without ``mass``, ``limits`` and ``surfaces``),
 ``limits`` (by node), ``mass items``, ``surfaces``, ``conductors`` (without ``parts``),
 ``conductor parts``.
 
@@ -56,6 +57,7 @@ _SECTIONS: tuple[str, ...] = (
     "finishes",
     "poses",
     "power",
+    "controls",
     "mount",
     "nodes",
     "conductors",
@@ -239,6 +241,7 @@ def compare_records(graph_a: Json, graph_b: Json) -> tuple[Group, ...]:
                 _by_id(as_list(a.get("power")), "node"), _by_id(as_list(b.get("power")), "node")
             ),
         ),
+        Group("controls", _compare_keyed(_of_dict(a.get("controls")), _of_dict(b.get("controls")))),
         Group(
             "mount",
             _compare_keyed({"mount": as_obj(a.get("mount"))}, {"mount": as_obj(b.get("mount"))}),

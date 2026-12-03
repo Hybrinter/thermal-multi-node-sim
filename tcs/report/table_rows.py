@@ -11,7 +11,7 @@ Non-obvious behaviour:
       ``bound_cold``, ``orbit``, ``transient``), mapped by ``case_kind_word`` and
       ``parse_case_kind``. ``regime`` likewise (``limits.regime_word``).
     - ``None`` is an empty cell: a cell that does not apply to the kind of the case (the
-      life, beta, schedule and duty of a bound; the mode of an orbit; the mean
+      life, beta and schedule of a bound; the mode of an orbit; the mean
       temperatures of a bound, whose ``t_max_c`` and ``t_min_c`` both hold the bound
       temperature), a limit the node does not have, an orientation in a station
       environment.
@@ -19,11 +19,15 @@ Non-obvious behaviour:
       table (``History.nodes``); the node columns are named by node id.
     - ``PeakRow.orbit`` is 1-based; ``d_max_k``, ``d_min_k`` and ``settled`` are None for
       a set-duration transient (no reference).
+    - ``DutyRow`` holds the mode shares as a tuple in the order of ``DutyTable.modes``;
+      the share columns are named ``share_<mode>``. Shares, the duty columns of the
+      summary and ``sunlit_fraction`` use the share format (``FloatKind.SHARE``);
+      ``switches_per_orbit`` (a mean count) six significant digits.
     - ``cells()`` formats with ``table_cells.fmt_float``; ``from_cells`` parses one data
       line whose cells are in header order and raises ValueError for a bad cell.
 
-Classes: SummaryRow, MarginRow, HistoryRow, History, PeakRow. Functions:
-case_kind_word, parse_case_kind.
+Classes: SummaryRow, MarginRow, HistoryRow, History, PeakRow, DutyRow, DutyTable,
+ModeRow. Functions: case_kind_word, parse_case_kind.
 
 Satisfies: spec 3.3, 3.4, 6 (thermal tool redesign).
 """
@@ -51,6 +55,7 @@ from .table_cells import (
 T = FloatKind.TEMP
 P = FloatKind.POWER
 A = FloatKind.ANGLE
+S = FloatKind.SHARE
 
 
 def case_kind_word(kind: CaseKind) -> str:
@@ -74,11 +79,12 @@ def parse_case_kind(word: str) -> CaseKind:
 
 SUMMARY_COLUMNS: tuple[str, ...] = (
     "environment", "case", "kind", "regime", "flux", "life", "pose", "attitude",
-    "orientation", "orientation_index", "beta_deg", "schedule", "duty", "mode", "node",
+    "orientation", "orientation_index", "beta_deg", "schedule", "mode", "node",
     "t_max_c", "t_min_c", "t_mean_c", "t_orbit_mean_c", "max_rate_c_per_min", "limit_cold_c",
     "limit_hot_c", "margin_cold_k", "margin_hot_k", "converged", "orbits", "settle_orbit",
     "settle_time_h", "energy_imbalance", "q_mount_mean_w", "q_mount_max_w", "envelope_load_w",
-    "envelope_beta_deg", "envelope_angle_deg",
+    "envelope_beta_deg", "envelope_angle_deg", "control", "duty", "duty_min", "duty_max",
+    "duty_of_sunlit", "switches_per_orbit",
 )  # fmt: skip
 
 
@@ -93,7 +99,7 @@ class SummaryRow:
         pose (str); attitude (str | None): station environments;
         orientation (str | None): free environments, e.g. ``x=ram z=nadir``;
         orientation_index (int | None): 0 to 23, free environments;
-        beta_deg, duty (float | None); schedule (str | None): None for a bound;
+        beta_deg (float | None); schedule (str | None): None for a bound;
         mode (str | None): power mode of a bound; None for an orbit or a transient;
         node (str);
         t_max_c, t_min_c (float): peaks over the orbit or run; both the bound value for a
@@ -110,7 +116,14 @@ class SummaryRow:
         q_mount_mean_w, q_mount_max_w (float | None): mount flow, repeated on every row;
         envelope_load_w, envelope_beta_deg, envelope_angle_deg (float | None): hot bound
             only: the envelope load of the node and the beta and orbit angle where it
-            occurs.
+            occurs;
+        control (str | None): the control scheme of an orbit or transient; the five
+            values after it are None without one (``cases.duty``), the same on every row
+            of a case:
+        duty, duty_min, duty_max (float | None): share of time in the sunlit default
+            mode, and its smallest and largest value of one orbit;
+        duty_of_sunlit (float | None): ``duty`` over the sunlit share of the orbit;
+        switches_per_orbit (float | None): mode changes per orbit.
     """
 
     environment: str
@@ -125,7 +138,6 @@ class SummaryRow:
     orientation_index: int | None
     beta_deg: float | None
     schedule: str | None
-    duty: float | None
     mode: str | None
     node: str
     t_max_c: float
@@ -147,6 +159,12 @@ class SummaryRow:
     envelope_load_w: float | None
     envelope_beta_deg: float | None
     envelope_angle_deg: float | None
+    control: str | None = None
+    duty: float | None = None
+    duty_min: float | None = None
+    duty_max: float | None = None
+    duty_of_sunlit: float | None = None
+    switches_per_orbit: float | None = None
 
     def cells(self) -> list[str]:
         """Cells in ``SUMMARY_COLUMNS`` order. Outputs: list[str]."""
@@ -155,8 +173,8 @@ class SummaryRow:
             regime_word(self.regime), fmt_text(self.flux), fmt_text(self.life),
             fmt_text(self.pose), fmt_text(self.attitude), fmt_text(self.orientation),
             fmt_int(self.orientation_index), fmt_float(self.beta_deg, A),
-            fmt_text(self.schedule), fmt_float(self.duty, FloatKind.SHARE),
-            fmt_text(self.mode), fmt_text(self.node), fmt_float(self.t_max_c, T),
+            fmt_text(self.schedule), fmt_text(self.mode), fmt_text(self.node),
+            fmt_float(self.t_max_c, T),
             fmt_float(self.t_min_c, T), fmt_float(self.t_mean_c, T),
             fmt_float(self.t_orbit_mean_c, T), fmt_float(self.max_rate_c_per_min, T),
             fmt_float(self.limit_cold_c, T), fmt_float(self.limit_hot_c, T),
@@ -166,7 +184,10 @@ class SummaryRow:
             fmt_float(self.energy_imbalance, FloatKind.RATIO),
             fmt_float(self.q_mount_mean_w, P), fmt_float(self.q_mount_max_w, P),
             fmt_float(self.envelope_load_w, P), fmt_float(self.envelope_beta_deg, A),
-            fmt_float(self.envelope_angle_deg, A),
+            fmt_float(self.envelope_angle_deg, A), fmt_text(self.control),
+            fmt_float(self.duty, S), fmt_float(self.duty_min, S), fmt_float(self.duty_max, S),
+            fmt_float(self.duty_of_sunlit, S),
+            fmt_float(self.switches_per_orbit, FloatKind.RATIO),
         ]  # fmt: skip
 
     @classmethod
@@ -179,11 +200,12 @@ class SummaryRow:
         return cls(
             c[0], c[1], parse_case_kind(c[2]), parse_regime(c[3]), c[4], parse_opt_text(c[5]),
             c[6], parse_opt_text(c[7]), parse_opt_text(c[8]), parse_opt_int(c[9]), f(c[10]),
-            parse_opt_text(c[11]), f(c[12]), parse_opt_text(c[13]), c[14],
-            parse_float(c[15], "t_max_c"), parse_float(c[16], "t_min_c"), f(c[17]), f(c[18]),
-            f(c[19]), f(c[20]), f(c[21]), f(c[22]), f(c[23]), parse_opt_bool(c[24]),
-            parse_opt_int(c[25]), parse_opt_int(c[26]), f(c[27]), f(c[28]), f(c[29]),
-            f(c[30]), f(c[31]), f(c[32]), f(c[33]),
+            parse_opt_text(c[11]), parse_opt_text(c[12]), c[13],
+            parse_float(c[14], "t_max_c"), parse_float(c[15], "t_min_c"), f(c[16]), f(c[17]),
+            f(c[18]), f(c[19]), f(c[20]), f(c[21]), f(c[22]), parse_opt_bool(c[23]),
+            parse_opt_int(c[24]), parse_opt_int(c[25]), f(c[26]), f(c[27]), f(c[28]),
+            f(c[29]), f(c[30]), f(c[31]), f(c[32]), parse_opt_text(c[33]), f(c[34]), f(c[35]),
+            f(c[36]), f(c[37]), f(c[38]),
         )  # fmt: skip
 
 
@@ -337,4 +359,97 @@ class PeakRow:
             parse_int(c[0], "orbit"), c[1], parse_float(c[2], "t_max_c"),
             parse_float(c[3], "t_min_c"), parse_opt_float(c[4]), parse_opt_float(c[5]),
             parse_opt_bool(c[6]),
+        )  # fmt: skip
+
+
+DUTY_FIXED_COLUMNS: tuple[str, ...] = ("orbit", "sunlit_fraction", "switches")
+SHARE_PREFIX = "share_"
+
+
+@dataclass(slots=True, frozen=True)
+class DutyRow:
+    """One row of ``duty.csv`` of a controlled case: one orbit.
+
+    Inputs:
+        orbit (int): 1-based orbit number;
+        sunlit_fraction (float): sunlit share of the orbit;
+        switches (int): mode changes in the orbit;
+        shares (tuple[float, ...]): time share of every mode, in the order of
+            ``DutyTable.modes``.
+    """
+
+    orbit: int
+    sunlit_fraction: float
+    switches: int
+    shares: tuple[float, ...]
+
+    def cells(self) -> list[str]:
+        """Cells in header order. Outputs: list[str]."""
+        head = [fmt_int(self.orbit), fmt_float(self.sunlit_fraction, S), fmt_int(self.switches)]
+        return head + [fmt_float(value, S) for value in self.shares]
+
+    @classmethod
+    def from_cells(cls, c: list[str]) -> Self:
+        """Row from one data line.
+
+        Inputs: c (list[str]): cells in header order. Outputs: DutyRow.
+        """
+        shares = tuple(parse_float(cell, "share") for cell in c[3:])
+        return cls(parse_int(c[0], "orbit"), parse_float(c[1], "sunlit_fraction"),
+                   parse_int(c[2], "switches"), shares)  # fmt: skip
+
+
+@dataclass(slots=True, frozen=True)
+class DutyTable:
+    """A whole ``duty.csv``.
+
+    Inputs: modes (tuple[str, ...]): the modes of the scheme in its order (columns
+        ``share_<mode>``); rows (tuple[DutyRow, ...]): one per orbit, in orbit order.
+    """
+
+    modes: tuple[str, ...]
+    rows: tuple[DutyRow, ...]
+
+
+MODE_COLUMNS: tuple[str, ...] = ("orbit", "t_s", "mode", "rule", "node", "temp_c")
+
+
+@dataclass(slots=True, frozen=True)
+class ModeRow:
+    """One row of ``modes.csv`` of a controlled case: one mode change.
+
+    Inputs:
+        orbit (int): 1-based orbit of the change;
+        t_s (float): start of the first step in the new mode: orbit, s within the last
+            orbit from orbit noon; transient, s from the start of the run;
+        mode (str): the new mode;
+        rule (str | None): the rule that commands it, None for a default mode;
+        node (str | None), temp_c (float | None): the node of the change and its
+            temperature at that time (``cases.mode_events``), None between two default
+            modes.
+    """
+
+    orbit: int
+    t_s: float
+    mode: str
+    rule: str | None
+    node: str | None
+    temp_c: float | None
+
+    def cells(self) -> list[str]:
+        """Cells in ``MODE_COLUMNS`` order. Outputs: list[str]."""
+        return [
+            fmt_int(self.orbit), fmt_float(self.t_s, FloatKind.TIME), fmt_text(self.mode),
+            fmt_text(self.rule), fmt_text(self.node), fmt_float(self.temp_c, T),
+        ]  # fmt: skip
+
+    @classmethod
+    def from_cells(cls, c: list[str]) -> Self:
+        """Row from one data line.
+
+        Inputs: c (list[str]): cells in ``MODE_COLUMNS`` order. Outputs: ModeRow.
+        """
+        return cls(
+            parse_int(c[0], "orbit"), parse_float(c[1], "t_s"), c[2], parse_opt_text(c[3]),
+            parse_opt_text(c[4]), parse_opt_float(c[5]),
         )  # fmt: skip

@@ -8,8 +8,8 @@ Non-obvious behaviour:
     - A bound case gives one ``BoundSolve`` per flux set of its side (``HIGH`` for
       ``bound_hot``, ``LOW`` for ``bound_cold``) in study order. Its point has beta 0,
       life ``BOL`` and no schedule; the bounds module sets beta and life itself.
-    - The point of an ``orbit`` or ``transient`` case takes the duty of the schedule
-      (``schedule_duty``) when the case writes none.
+    - The point of an ``orbit`` or ``transient`` case has a schedule or a control
+      scheme, never both.
     - Transient start (N,), network node order: ``uniform`` sets every node; ``end_of``
       takes the last row of the last orbit of an ``orbit`` solution or ``final_k`` of a
       ``transient`` solution; ``state_file`` takes the deg C value of each node name from
@@ -21,11 +21,13 @@ Non-obvious behaviour:
     - An ``until_settled`` transient whose point equals the point of its reference reuses
       the reference problem (the same loads, no second assembly).
     - A reference that is ``Failed``, missing from ``deps``, or an ``orbit`` that did not
-      converge gives ``Failed`` with ``blocked_by`` set, without a solve (spec 3.3).
+      converge gives ``Failed`` with ``blocked_by`` set, without a solve (spec 3.3). An
+      orbit with a control scheme that did not meet its stop test does not block: its
+      peaks are the envelope of two runs and stay usable (rule E9 reports it).
     - ``RuntimeError``, ``ValueError`` and ``ArithmeticError`` of a solve give
       ``Failed`` with ``blocked_by`` None. Other exceptions propagate (tool errors).
     - The records hold arrays and plain records only (the problem included: network,
-      load schedule, mode plan), so they pickle and cross a process pool.
+      load schedule, mode), so they pickle and cross a process pool.
 
 Classes: BoundSolution, OrbitSolution, TransientSolution, Failed.
 Functions: point_of, bound_point, solve_case, end_state_k, peaks_k.
@@ -39,12 +41,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..inputs.case_schema import CaseDef, CaseKind, StartKind, hot_betas, orientation_index
-from ..inputs.study_schema import Study
 from ..settings import Configs
 from ..types import FloatArray, Life, Side, c_to_k
 from .assemble import Assembler, Problem
 from .bounds import BoundSolve, bound_fluxes, solve_cold_bound, solve_hot_bound
-from .point import Point, schedule_duty
+from .point import Point
 from .repeating import RepeatingOrbit, repeating_orbit
 from .settle import Duration, Stop, TransientRun, UntilSettled, run_transient
 
@@ -133,16 +134,14 @@ def _orientation(case: CaseDef) -> int | None:
     return index
 
 
-def point_of(case: CaseDef, study: Study) -> Point:
+def point_of(case: CaseDef) -> Point:
     """Point of a resolved ``orbit`` or ``transient`` case.
 
-    Inputs: case (CaseDef): resolved (``like`` applied); study (Study).
-    Outputs: Point: ``duty`` as written, or the duty of the schedule (``schedule_duty``)
-        when the case writes none.
+    Inputs: case (CaseDef): resolved (``like`` applied).
+    Outputs: Point: no schedule with a control scheme.
     Notes: raises ValueError when a point field is missing.
     """
-    schedule = _need(case.schedule, "schedule", case)
-    duty = case.duty if case.duty is not None else schedule_duty(study, schedule)
+    schedule = None if case.control is not None else _need(case.schedule, "schedule", case)
     return Point(
         environment=_need(case.environment, "environment", case),
         pose=_need(case.pose, "pose", case),
@@ -151,7 +150,7 @@ def point_of(case: CaseDef, study: Study) -> Point:
         beta_deg=float(_need(case.beta_deg, "beta_deg", case)),
         flux=_need(case.flux, "flux", case),
         schedule=schedule,
-        duty=duty,
+        control=case.control,
         life=_need(case.life, "life", case),
     )
 
@@ -160,7 +159,7 @@ def bound_point(case: CaseDef, flux: str) -> Point:
     """Point of a bound case for one flux set.
 
     Inputs: case (CaseDef): a bound case; flux (str): flux set id.
-    Outputs: Point: beta 0, life ``BOL``, no schedule and no duty.
+    Outputs: Point: beta 0, life ``BOL``, no schedule and no control scheme.
     Notes: raises ValueError when environment or pose is missing.
     """
     return Point(
@@ -171,7 +170,7 @@ def bound_point(case: CaseDef, flux: str) -> Point:
         beta_deg=0.0,
         flux=flux,
         schedule=None,
-        duty=None,
+        control=None,
         life=Life.BOL,
     )
 
@@ -224,7 +223,8 @@ def _blocked(case: CaseDef, deps: Mapping[str, CaseSolution]) -> Failed | None:
         if isinstance(dep, Failed):
             return Failed(case, f"case '{ref}' failed", ref)
         if isinstance(dep, OrbitSolution) and not dep.result.converged:
-            return Failed(case, f"case '{ref}' did not converge", ref)
+            if dep.result.controlled is None:
+                return Failed(case, f"case '{ref}' did not converge", ref)
     return None
 
 
@@ -299,7 +299,7 @@ def _stop(
     if case.duration_s is not None:
         return Duration(case.duration_s)
     if case.duration_orbits is not None:
-        return Duration(case.duration_orbits * problem.plan.period_s)
+        return Duration(case.duration_orbits * problem.period_s)
     settle = _need(case.until_settled, "stop rule", case)
     ref = deps[settle.reference]
     if not isinstance(ref, OrbitSolution):
@@ -318,7 +318,7 @@ def _solve_transient(
     state_temps_c: Mapping[str, float] | None,
 ) -> TransientSolution:
     """One transient. Inputs: see ``solve_case``. Outputs: TransientSolution."""
-    point = point_of(case, asm.setup.study)
+    point = point_of(case)
     ref = deps.get(case.until_settled.reference) if case.until_settled is not None else None
     if isinstance(ref, OrbitSolution) and ref.point == point:
         problem = ref.problem
@@ -356,7 +356,7 @@ def solve_case(
         if case.kind in (CaseKind.BOUND_HOT, CaseKind.BOUND_COLD):
             return _solve_bound(asm, case, configs)
         if case.kind is CaseKind.ORBIT:
-            point = point_of(case, asm.setup.study)
+            point = point_of(case)
             problem = asm.problem(point, True)
             return OrbitSolution(case, point, problem, repeating_orbit(problem, configs))
         return _solve_transient(asm, case, configs, deps, state_temps_c)

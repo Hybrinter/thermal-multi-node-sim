@@ -232,6 +232,12 @@ def validate_env(env: Environment) -> list[Finding]:
     for cond in env.conductors:
         check_id(out, f"conductors[{cond.id}]", cond.id, "conductor id")
         space.append((cond.id, f"conductors[{cond.id}]"))
+        if cond.poses is not None:
+            out.add(
+                "S2",
+                f"conductors[{cond.id}].poses",
+                "a conductor of an environment file takes no 'poses'; remove the key.",
+            )
     for region in env.sky:
         check_id(out, f"sky[{region.id}]", region.id, "sky region id")
         space.append((region.id, f"sky[{region.id}]"))

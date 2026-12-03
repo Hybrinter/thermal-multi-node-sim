@@ -89,37 +89,89 @@ def test_resolve_set_duration_transient() -> None:
     assert loss.environment == "on_facility" and loss.pose == "operating"
     assert loss.attitude is Attitude.XVV_POS and loss.orientation is None
     assert loss.beta_deg == 0.0 and loss.flux == "low_olr" and loss.life is Life.BOL
-    assert loss.schedule == "off" and loss.duty is None
+    assert _by_id(resolved, "of_imaging_cold").control == "latch"
+    assert loss.schedule == "off" and loss.control is None
     assert [c.id for c in resolved] == [c.id for c in _installed().cases]
 
 
 def test_resolve_until_settled_is_same_point() -> None:
-    """An until_settled transient has the point of its reference."""
+    """An until_settled transient has the point of its reference, control scheme
+    included."""
     resolved = resolve_cases(_installed())
     settle = _by_id(resolved, "of_imaging_settle")
-    hot = _by_id(resolved, "of_imaging_hot")
+    hot = _by_id(resolved, "of_imaging_b0_hot")
     assert same_point(settle, hot)
-    assert settle.duty == 0.5
+    assert (settle.schedule, settle.control) == (None, "latch")
     assert not same_point(settle, dataclasses.replace(hot, beta_deg=60.0))
     assert not same_point(settle, dataclasses.replace(hot, life=Life.BOL))
 
 
-def test_resolve_drops_duty_with_new_schedule() -> None:
-    """A transient that writes its own schedule does not take the duty of its like case."""
-    case_file = _installed()
-    loss = _by_id(case_file.cases, "of_power_loss")
-    changed = dataclasses.replace(loss, like="of_imaging_hot")
-    cases = tuple(changed if c.id == loss.id else c for c in case_file.cases)
-    resolved = resolve_cases(dataclasses.replace(case_file, cases=cases))
-    assert _by_id(resolved, "of_power_loss").duty is None
-    assert _by_id(resolved, "of_power_loss").beta_deg == 75.0
+def _power(case_file: CaseFile, case_id: str, **fields: object) -> CaseFile:
+    """The case file with some fields of one case replaced."""
+    cases = tuple(
+        dataclasses.replace(c, **fields) if c.id == case_id else c  # type: ignore[arg-type]
+        for c in case_file.cases
+    )
+    return dataclasses.replace(case_file, cases=cases)
+
+
+def _scheduled() -> CaseFile:
+    """The installed file with of_imaging_b0_hot run by the constant schedule ``idle`` (no
+    control); of_imaging_settle is like it and writes no power field."""
+    return _power(_installed(), "of_imaging_b0_hot", schedule="idle", control=None)
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, (None, "latch")),
+        ({"schedule": "off"}, ("off", None)),
+        ({"control": "other"}, (None, "other")),
+    ],
+)
+def test_resolve_like_a_controlled_orbit(
+    fields: dict[str, object], expected: tuple[str | None, str | None]
+) -> None:
+    """A transient like a controlled orbit takes its control only when it writes neither
+    a schedule nor a control: (schedule, control) after resolving."""
+    case_file = _power(_installed(), "of_imaging_settle", **fields)
+    settle = _by_id(resolve_cases(case_file), "of_imaging_settle")
+    assert (settle.schedule, settle.control) == expected
+    assert settle.beta_deg == 0.0 and settle.flux == "high_combined"
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, ("idle", None)),
+        ({"control": "latch"}, (None, "latch")),
+    ],
+)
+def test_resolve_control_over_a_schedule(
+    fields: dict[str, object], expected: tuple[str | None, str | None]
+) -> None:
+    """A transient like a scheduled orbit keeps the schedule unless it writes a control;
+    then it does not take the schedule."""
+    case_file = _power(_scheduled(), "of_imaging_settle", **fields)
+    settle = _by_id(resolve_cases(case_file), "of_imaging_settle")
+    assert (settle.schedule, settle.control) == expected
+
+
+def test_same_point_compares_control() -> None:
+    """Two points that differ only in their control scheme are not the same point; the
+    resolved transient like a controlled orbit is."""
+    resolved = resolve_cases(_installed())
+    hot = _by_id(resolved, "of_imaging_b0_hot")
+    assert same_point(_by_id(resolved, "of_imaging_settle"), hot)
+    assert not same_point(hot, dataclasses.replace(hot, control="night"))
+    assert not same_point(hot, dataclasses.replace(hot, control=None, schedule="latch"))
 
 
 def test_references() -> None:
     """end_of and until_settled are references; like is not."""
     cases = _installed().cases
-    assert references(_by_id(cases, "of_power_loss")) == ("of_idle_cold",)
-    assert references(_by_id(cases, "of_imaging_settle")) == ("of_imaging_hot",)
+    assert references(_by_id(cases, "of_power_loss")) == ("of_imaging_cold",)
+    assert references(_by_id(cases, "of_imaging_settle")) == ("of_imaging_b0_hot",)
     assert references(_by_id(cases, "of_imaging_hot")) == ()
 
 

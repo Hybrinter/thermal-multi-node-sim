@@ -67,6 +67,7 @@ import numpy.typing as npt
 
 FloatArray = npt.NDArray[np.float64]
 BoolArray = npt.NDArray[np.bool_]
+IntArray = npt.NDArray[np.int64]
 
 SIGMA_W_PER_M2_K4: float = 5.670374419e-8
 ZERO_C_K: float = 273.15
@@ -378,6 +379,9 @@ class TransientResult:
         orbits_run (int): number of orbits integrated (0 for a plain transient).
         cycle_error_k (float): largest end-to-start temperature difference over the last
             orbit (0.0 for a plain transient).
+        mode, rule (IntArray (T,) | None): with a control scheme, the power mode of the
+            step ending at each output time and the rule that commands it (-1 for a
+            default mode); row 0 repeats row 1. None without a scheme.
     """
 
     node_names: tuple[str, ...]
@@ -387,6 +391,8 @@ class TransientResult:
     converged: bool
     orbits_run: int
     cycle_error_k: float
+    mode: IntArray | None = None  # np.ndarray[int64, (T,)]
+    rule: IntArray | None = None  # np.ndarray[int64, (T,)]
 
 
 class Severity(enum.Enum):

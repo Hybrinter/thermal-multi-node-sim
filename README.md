@@ -2,7 +2,8 @@
 
 `thermal.py` is a lumped-parameter thermal simulation of the payload for design work. An
 agent or the owner calls it many times while the design changes. It reads a graph file
-(the payload: nodes, masses, power, limits, surfaces, finishes, conductors), environment
+(the payload: nodes, masses, power, limits, surfaces, finishes, conductors, control
+schemes), environment
 files (where the payload is: near surfaces, blocked sky regions, boundary temperatures,
 the mount), `study.json` (orbit, solar constant, mission window, flux sets, schedules), a
 case file (the points to solve) and the configuration files of `configs/` (every
@@ -39,7 +40,8 @@ part of the repository gates. Until 2026-12-02 the folder had the name
    or below, every repeating orbit of the same configuration. The bounds are checks of the
    analysis (rule B1), not design criteria. The payload never reaches them in orbit.
 2. Repeating orbit (`orbit`). The temperature history over one orbit that repeats exactly
-   on the next orbit. Its peaks are the design numbers.
+   on the next orbit. Its peaks are the design numbers. With a control scheme the pattern
+   can take several orbits to repeat; see "Control schemes".
 3. Transient (`transient`). A run from a start state, orbit by orbit. It stops after a set
    duration or when it has settled on the peaks of an `orbit` case. It gives the time to
    reach the repeating orbit, a second check of its peaks, and end states for chained
@@ -49,6 +51,57 @@ The designer reads `margins.csv` of a run: per environment, regime and node, the
 the cold bound, the highest and the lowest repeating-orbit peak with the case that sets
 each, the two limits and the two margins. The pass or fail criterion is the
 repeating-orbit peaks.
+
+### Control schemes
+
+Since 2026-12-02 the imaging duty cycle is not an input. The payload's own temperatures
+decide when it images, and the achieved duty is a result of the run (INPUTS 13.7). A
+graph holds named control schemes (`controls`, `graphs/README.md`). An `orbit` or a
+`transient` case selects one with `control`, in place of a `schedule`. A scheme has a
+default mode for sunlit and for eclipse and an ordered list of latch rules. A rule senses
+one or more nodes against one of their limits and commands a mode while it is latched.
+The installed scheme `latch` images when sunlit, idles in eclipse, goes to `idle` when
+the visible camera gets close to its hot operating limit and switches the cameras on in
+eclipse when an optic gets close to its cold survival limit. Its thresholds are a first
+trial (ASSUMED).
+
+The solver decides the mode once per time step, from the temperatures at the start of
+the step and the sunlit flag at the middle of the step. The power of the mode holds over
+the whole step. The latches start cleared at the start of every solve.
+
+A controlled orbit is found with two runs from two starts that bracket the result. The
+hot run starts from the steady state of the mean loads plus, on every node, the largest
+power any mode of the scheme gives it, raised by 5 K; the cold run from the same with the
+smallest power, lowered by 5 K. A latch cycle is not tied to the orbit, so the pattern
+can take several orbits to repeat (at beta 45 on the baseline the settled window is 6
+orbits and the imaging share of one orbit runs from 0.239 to 0.242). The share of a mode in
+one orbit then changes from orbit to orbit while nothing drifts. The stop test is
+therefore made on windows of W = `orbit.settle_orbits` orbits, then 2W, 4W, and so on.
+The run stops at the first W where both hold:
+
+- for every node, the largest and the smallest temperature over the last W orbits agree
+  to `orbit.settle_tol_k` between the two runs, and in each run with the W orbits before;
+- the mean share of every mode over the last W orbits agrees between the two runs to
+  `orbit.settle_duty_tol`, and in each run changes by no more than that when the W orbits
+  start anywhere inside the last 2W orbits.
+
+The reported peaks are the envelope over the last W orbits of both runs; the duty is the
+mean over the same orbits. `history.csv` is the last orbit of the hot-start run, so for a
+pattern of several orbits it is one orbit of that pattern. A run that does not stop
+within `orbit.max_orbits` gives a WARN (rule E9). An orbit without a scheme keeps the
+stop test of `orbit.tol_k`.
+
+To try another scheme, add an entry to `controls` of the graph (for example with a hot
+rule that commands `off`) and select it in a case with `control`. `margins.csv` pools every `orbit` case of a case file, so to compare two
+schemes use one case file per scheme. `diff` reports, per case, a changed `control` and a
+`duty` that moved by 0.01 or more.
+
+The achieved duty is in `summary.csv`, per orbit in `duty.csv` and each mode change in
+`modes.csv` (see "Outputs"). On the baseline with `latch` (flux `high_combined`, end of
+life) it is 0.28 at beta +75, 0.24 at +45, 0.18 at 0 and 0.00 at -75 (rule E12); cold
+(`low_olr`, beginning of life, beta 0) it is 0.61. The transient `of_imaging_settle`
+ends at 0.18; its first orbit, while it warms from 20 C, is 0.45. The smallest
+on-facility operating margins are hot 1.868 K and cold 20.371 K, both at `vis_camera`.
 
 ## Commands
 
@@ -118,8 +171,13 @@ After the solves, `run` prints a block of at most 12 lines: per environment and 
 the smallest hot margin and the smallest cold margin, each with its node and the case
 that sets the peak. The values are the cells of `margins.csv`. When the groups do not fit
 in 12 lines, the block shows the tightest groups, and its last line says how many more
-are in `margins.csv`. The block is printed before the heat-flow pages and the charts are
-written.
+are in `margins.csv`. After the block, `run` prints one line per case with a control
+scheme: the case, the duty with its smallest and largest value of one orbit (the
+`summary.csv` cells `duty`, `duty_min`, `duty_max`, to two decimals), and the scheme, for
+example `  of_imaging_hot  duty 0.28 [0.28-0.29]  latch`. A transient without a whole
+orbit has no duty: `  <case>  duty n/a  <scheme>`. The block is printed before the
+heat-flow pages and the charts are written. `plot` prints neither the margins block nor
+the duty lines.
 
 Solve in this process or in a pool: `run` solves the cases in its own process when the
 case file has fewer than 20 cases or `--workers` is 1. Else it solves them in a pool of
@@ -134,7 +192,10 @@ that case and of the cases it refers to, solves them and writes into
 for a bound case one pair `flows_<flux>.csv`, `heatflow_<flux>.html` for each flux set
 of its side, or only for `--flux`. Other files of the run folder stay as they are. Its
 `--workers` has the same default as in the other commands. A case with
-`"heatflow": true` gets the same files from `run`.
+`"heatflow": true` gets the same files from `run`. On the page of an `orbit` case with a
+control scheme the power rows are means over the time steps (the mean times the period is
+the energy of the modes), and the balance of a node includes the heat it stored over the
+displayed orbit, since a latch orbit need not end where it started.
 
 Gates of this folder:
 
@@ -185,9 +246,12 @@ An environment file is one place: `on_facility` (station attitudes), `transfer` 
   the physical pairs of the 90 min rows of NASA/TM-2001-211221 Table 4.2.3-2. A set can
   hold an explicit `solar_w_per_m2`, which replaces the computed value (0 for a bench
   case). The side also selects the boundary temperatures (`temp_c.high`, `temp_c.low`).
-- `space_temp_k`, `guideline_c` (drawn on the charts) and the power `schedules`
-  (`constant`, or `noon_window`: one imaging window per orbit centred on orbit noon,
-  `duty` times the period long, clipped to the sunlit arc).
+- `space_temp_k`, `guideline_c` (drawn on the charts) and the power `schedules`. Every
+  schedule is `constant`: one mode for the whole orbit. The installed ones are `off`,
+  `idle`, `heater` and `cameras_on`. Power that follows the temperatures comes from a
+  control scheme of the graph. The kind `noon_window` (keys `on_mode`, `off_mode`,
+  `duty`), the fixed imaging window, was removed on 2026-12-02; it is an S2 error whose
+  message names `control`.
 
 ### Cases
 
@@ -200,9 +264,13 @@ point. `cases/README.md` gives every field. In short:
   environments).
 - Bounds: `mode` (a power mode or `off`); a hot bound also `beta_search_deg` (a list) or
   `beta_deg`. A bound is solved for each of the three flux sets of its side.
-- `orbit`: `beta_deg`, `flux`, `schedule`, `duty` (optional), `life` (`bol` or `eol`).
+- `orbit`: `beta_deg`, `flux`, `life` (`bol` or `eol`), and exactly one of `schedule` (a
+  schedule of `study.json`) and `control` (a control scheme of the graph). The key `duty`
+  was removed on 2026-12-02 (the duty is an output); it is an S2 error whose message
+  names `control`.
 - `transient`: the point fields of an `orbit` case, or `like` (an `orbit` case whose
-  point it takes); a `start` (`uniform_c`, `state_file` with `default_c`, or `end_of` a
+  point it takes; `schedule` and `control` are taken together, unless the transient
+  writes one of them); a `start` (`uniform_c`, `state_file` with `default_c`, or `end_of` a
   case); a stop (`duration_h`, `duration_orbits`, or `until_settled` with a `reference`
   `orbit` case and an optional `max_orbits`); `history` (`true` writes the full history).
 - `heatflow: true` (bounds and `orbit`) asks for a heat-flow page.
@@ -238,8 +306,11 @@ each in `run.json`. A value outside its range is rule S5.
 | | `max_split_depth` | 8 | whole number >= 1 | how often a failed time step is halved before an error |
 | | `bdf2_max_step_ratio` | 2.0 | >= 1 and < 1 + sqrt(2) | largest ratio of two time steps that still uses BDF2 (else backward Euler); 1 + sqrt(2) is the stability limit of variable-step BDF2 |
 | `orbit.json` | `dt_s` | 5 | above 0 | largest time step of the repeating orbit and of an `until_settled` transient, s |
-| | `tol_k` | 0.001 | above 0 | the repeating orbit stops when its estimated distance from the repeating state is below this, K |
-| | `max_orbits` | 2000 | whole number >= 1 | orbit limit of the repeating orbit |
+| | `tol_k` | 0.001 | above 0 | the repeating orbit without a control scheme stops when its estimated distance from the repeating state is below this, K |
+| | `max_orbits` | 2000 | whole number >= 1 | orbit limit of the repeating orbit (of each of the two runs of a controlled orbit) |
+| | `settle_orbits` | 3 | whole number >= 1 | W, the shortest window of the stop test of a controlled orbit, orbits |
+| | `settle_tol_k` | 0.05 | above 0 | tolerance of the window peaks of a controlled orbit, K |
+| | `settle_duty_tol` | 0.005 | above 0 | tolerance of the mean mode shares of a controlled orbit |
 | `transient.json` | `dt_s` | 15 | above 0 | largest time step of a set-duration transient, s |
 | | `settle_tol_k` | 0.1 | above 0 | settle tolerance on the peaks of each node, K |
 | | `settle_confirm_orbits` | 2 | whole number >= 1 | consecutive orbits inside the tolerance before an `until_settled` run stops |
@@ -273,6 +344,7 @@ runs/<graph>/
     cases/<case id>/
       history.csv       orbit: the last orbit; transient: only with "history": true
       peaks.csv         transient: per orbit and node
+      duty.csv  modes.csv                 orbit and transient with a control scheme
       state.json        orbit and transient: the end state
       flows*.csv  heatflow*.html          when the case asks for a page
       charts/history.png  charts/peaks.png
@@ -284,14 +356,51 @@ the charts (`*.png`); `plot RUN_DIR` draws them later.
 
 `summary.csv`: one row per case, flux set and node (a bound case has one row per flux
 set of its side). Columns: `environment, case, kind, regime, flux, life, pose, attitude,
-orientation, orientation_index, beta_deg, schedule, duty, mode, node, t_max_c, t_min_c,
+orientation, orientation_index, beta_deg, schedule, mode, node, t_max_c, t_min_c,
 t_mean_c, t_orbit_mean_c, max_rate_c_per_min, limit_cold_c, limit_hot_c, margin_cold_k,
 margin_hot_k, converged, orbits, settle_orbit, settle_time_h, energy_imbalance,
-q_mount_mean_w, q_mount_max_w, envelope_load_w, envelope_beta_deg, envelope_angle_deg`.
+q_mount_mean_w, q_mount_max_w, envelope_load_w, envelope_beta_deg, envelope_angle_deg,
+control, duty, duty_min, duty_max, duty_of_sunlit, switches_per_orbit`.
 A cell that does not apply to a kind is empty. A bound row gives its temperature as
 `t_max_c` and `t_min_c` and leaves the margins empty; a hot bound row gives the envelope
 load of the node and the beta and orbit angle where it occurs. The regime is `survival`
-when the schedule (or the mode of a bound) is `off`, else `operating`.
+when the schedule (or the mode of a bound) is `off`, else `operating`; a case with a
+control scheme is `operating`.
+
+The last six columns are empty for a case without a control scheme, and the same on
+every row of a case. The `duty` column before them was removed on 2026-12-02. `control`
+is the scheme. `duty` is the share of time in the scheme's sunlit default mode (for
+`latch`: imaging). For an `orbit` it is the mean over the settled window of both bracket
+runs, `duty_min`, `duty_max` are the smallest and the largest share of a single orbit in
+that window, and `switches_per_orbit` is the mean number of mode changes per orbit over
+it. For a transient `duty` and `switches_per_orbit` are those of the last whole orbit,
+and `duty_min`, `duty_max` cover every whole orbit of the run; a last part orbit is left
+out. A transient without a whole orbit has no duty: the five cells are empty (`n/a` on
+the terminal and in the chart tag). `duty_of_sunlit` is the duty divided by the sunlit
+fraction of the orbit, the share of the time in sunlight spent in the sunlit default
+mode; it is empty when the orbit has no sunlight. The sunlit fraction here and in
+`duty.csv` uses the controller's own sunlit flag at the middle of each time step,
+weighted by the step length.
+
+`duty.csv` (case with a control scheme): one row per orbit: `orbit, sunlit_fraction,
+switches`, then `share_<mode>` for each mode of the scheme. For an `orbit` the rows are
+the orbits of the settled window of the hot-start run only, numbered as orbits of that
+run; their mean can differ from the `duty` of `summary.csv` (both runs) by up to half of
+`orbit.settle_duty_tol` when the orbit settled. For a transient the rows are every orbit of the run, a last part
+orbit included as the last row (its shares are those of the part run).
+
+`modes.csv` (case with a control scheme): one row per mode change: `orbit, t_s, mode,
+rule, node, temp_c`. `t_s` is the start of the first step in the new mode. `rule` is the
+rule that commands the new mode; it is empty when the new mode is a default mode. `node`
+and `temp_c` are, on a trip, the sensed node of that rule furthest past its trip; on a
+release, the sensed node of the rule that released which came back to its reset last;
+with its temperature at the start of the step. Both are empty for a change between two
+default modes (eclipse entry or exit). For an `orbit` the rows are the changes of the
+last orbit of the hot-start run (the orbit of `history.csv`), as many as the
+`switches` of its row in `duty.csv`; its first step is compared with the last step of
+the orbit before it in that run, not with its own last step. For a transient the rows
+are every change of the run, `t_s` from its start; the first step of a run is never a
+change.
 
 `margins.csv`: one row per environment, regime and node. Columns: `environment, regime,
 node, bound_hot_c, bound_cold_c, peak_max_c, peak_max_case, peak_min_c, peak_min_case,
@@ -308,9 +417,10 @@ and `settled` are written for `until_settled` only.
 
 `history.csv`: `t_s, sunlit, mode`, then one column per node in deg C (payload nodes,
 then environment diffusion nodes). For an orbit `t_s` runs from orbit noon over one
-period.
+period. With a control scheme `mode` is the mode the controller chose for the step that
+ends at that row.
 
-`run.json` (`tcs-run/3`): the name, file and SHA-256 of the graph, the case file
+`run.json` (`tcs-run/4`): the name, file and SHA-256 of the graph, the case file
 (`cases`), the study, each environment and each configuration file; the SHA-256 of the
 tool sources; the workers; `solve_processes` (1 when the cases were solved in the main
 process, else the size of the pool); `kernels` with `solve` and `trace`, each `compiled`
@@ -318,24 +428,35 @@ or `numpy` (`solve` is the kernel of the main process); start and end time; the 
 of each phase (`total`, `trace`, `solve`, `report`; `trace` covers the trace, the
 resolve and the check pages); whether the geometry was traced or read from the cache;
 the number of solved cases per kind; the finding counts; `case_results` (per case:
-status, orbits, how a transient stopped, its settling orbit and time); `bound_loads` (per
+status, orbits, how a transient stopped, its settling orbit and time; `control`, `duty`,
+`duty_min`, `duty_max`, `duty_of_sunlit` and `switches_per_orbit`, the values of the
+`summary.csv` columns, and `mode_share`, the share of every mode by name over the same
+orbits as `duty`; these seven are null for a bound, a failed case and a case without a
+control scheme); `bound_loads` (per
 hot bound and flux set: the sum of the envelope loads and the largest total load of a
-single instant); `charts_drawn` (false for `run --no-charts`).
+single instant); `charts_drawn` (false for `run --no-charts`). `tcs-run/4` (2026-12-02)
+adds the control values to `case_results`.
 
 Charts: `charts/margins_<environment>.png` (per node the bounds and the repeating-orbit
 range against the limits, one panel per regime; a row for every node, with or without
 limits); in each case folder with a `history.csv`, `charts/history.png` (temperature
 against time, one panel per node with a limit; for an `orbit` case over the repeating
-orbit); in each case folder with a `peaks.csv`, `charts/peaks.png` (peaks against orbit
+orbit; with a control scheme a thin lane along the top edge of each panel shades every
+mode of the scheme except its sunlit default mode, so the eclipse default shows too; it
+is drawn from the `mode` column of `history.csv` and needs the graph copy in `input/` for
+the modes of the scheme, without it there is no lane); in each case folder with a `peaks.csv`, `charts/peaks.png` (peaks against orbit
 number, with the reference peaks and the tolerance band of an `until_settled` run).
 
 Each chart has a headline (what it shows and the environment) and a subtitle: the graph
 and case-file names (one name when they are equal), then for a case chart a line of
-condition tags, for example `of_imaging_hot | operating | beta=75 | flux=high_combined |
-schedule=imaging | duty=0.5 | life=eol` (the resolved values of the case; a transient adds
-its start and stop, e.g. `start=end of of_idle_cold | 72 h`). Each margins panel is
-titled with its regime and the betas and flux sets of the orbit cases behind its range
-bars, e.g. `survival | beta=0, 75 | flux=high_combined, low_olr`. The margins and history
+condition tags, for example `of_off_cold | survival | beta=0 | flux=low_olr |
+schedule=off | life=bol` (the resolved values of the case; a transient adds its start and
+stop, e.g. `start=end of of_imaging_cold | 72 h`). A case with a control scheme has no
+schedule; its line shows the scheme and the achieved duty of `summary.csv`, e.g.
+`control=latch | duty=0.28 out` (`out`: the duty is a result of the run, not an input;
+`duty=n/a out` without a whole orbit).
+Each margins panel is titled with its regime and the betas and flux sets of the orbit
+cases behind its range bars, e.g. `survival | beta=0, 75 | flux=high_combined, low_olr`. The margins and history
 charts draw every limit of a node (from the graph copy in `input/`). An active limit, one
 that applies in the regime of the panel (survival limits in the survival regime;
 operating limits in the operating regime, the survival limit where a part has no
@@ -348,7 +469,7 @@ drawn, as active. The study's `guideline_c` is drawn in the survival regime, lab
 `Aegis guidelines`. Temperature data is drawn in neutral ink. Long labels are wrapped;
 nothing is clipped at the figure edge.
 
-`findings.md`: the findings of the cases (rules I1, E1 to E8, B1), ERROR first. The
+`findings.md`: the findings of the cases (rules I1, E1 to E12, B1), ERROR first. The
 input and geometry findings are in `validation.md` of `runs/<graph>/`. An I1 ERROR stops
 the run before the solve and is listed in `validation.md`.
 
@@ -382,8 +503,8 @@ Inputs (every command that loads files):
 | S1 | The file reads and is valid JSON; no key twice in one object | ERROR |
 | S2 | No unknown key; required keys present (every surface has a `finish`); types right | ERROR |
 | S3 | Ids well formed and unique; reserved names not used | ERROR |
-| S4 | Every reference resolves: nodes, materials, finishes, `masked_by`, poses, modes, schedules, flux sets, `temp_c` keys `high` and `low`, the cases named by `like`, `end_of` and `until_settled` (same point, same environment, no cycle) | ERROR |
-| S5 | Ranges: positive masses, conductances and lengths; absorptance and emittance in [0, 1]; both lives of an absorptance map; limit order; beta, duty, durations; `max_orbits` not below `settle_confirm_orbits`; the configuration values | ERROR |
+| S4 | Every reference resolves: nodes, materials, finishes, `masked_by`, poses, modes, schedules, control schemes, flux sets, `temp_c` keys `high` and `low`, the cases named by `like`, `end_of` and `until_settled` (same point, same environment, no cycle); in a control scheme the default and rule modes, the sensed nodes, and the rule's limit on each sensed node | ERROR |
+| S5 | Ranges: positive masses, conductances and lengths; absorptance and emittance in [0, 1]; both lives of an absorptance map; limit order; beta, durations; `max_orbits` not below `settle_confirm_orbits`; a rule's `sense` not empty and without a node twice, and its reset beyond its trip (below for a hot limit, above for a cold limit); the configuration values | ERROR |
 | S6 | Tags present and valid where required | ERROR |
 | S7 | Conductance above 100 W/K; two conductors between the same pair | WARN |
 | S8 | File not in canonical layout (run `fmt`) | WARN |
@@ -424,14 +545,18 @@ Cases (`run`):
 | Id | Rule | Severity |
 |---|---|---|
 | I1 | A `state_file` start: the file is missing, not JSON or not `tcs-state/2` (ERROR); written for another graph, and its nodes the network lacks (WARN) | ERROR / WARN |
-| E1 | Relative energy imbalance above `energy_imbalance_max` (a bound with its bound loads, the last orbit of an `orbit`, the whole run of a transient) | ERROR |
-| E2 | A case failed, was blocked by a case it refers to, or did not converge | ERROR |
+| E1 | Relative energy imbalance above `energy_imbalance_max` (a bound with its bound loads, the last orbit of an `orbit`, the whole run of a transient; the power of a control scheme counts as held over each time step) | ERROR |
+| E2 | A case failed, was blocked by a case it refers to, or did not converge (an `orbit` with a control scheme: rule E9) | ERROR |
 | E3 | Relative load bookkeeping error of a case above 1e-9 | ERROR |
 | E4 | A diffusion-node temperature outside 3 K to 1000 K | ERROR |
 | E5 | The smallest temperature of a node is below `min_temp_c` of a finish on its surfaces (`orbit`, `transient`) | INFO |
 | E6 | The time mean of a repeating orbit differs from the orbit-mean state by more than `mean_vs_steady_warn_k` | WARN |
 | E7 | The largest rate of change of a node is above its `max_rate_c_per_min` | INFO |
 | E8 | An `until_settled` transient stopped at `max_orbits`; the message gives the distance of each node that is not settled | WARN |
+| E9 | An `orbit` with a control scheme did not meet its stop test within `orbit.max_orbits`; the message gives the remaining gap in duty and of each node above `orbit.settle_tol_k` | WARN |
+| E10 | A node that a rule senses passed the rule's own limit, not only its trip temperature: the controller could not hold it (`orbit`, `transient`) | WARN |
+| E11 | A node was switched on below its `cold_operating_c` (`orbit`, `transient` with a control scheme). A finding, not a block | INFO |
+| E12 | One rule commanded the mode at every step of the last orbit of an `orbit`: it never released; the message gives how close each sensed node came to its reset | WARN |
 | B1 | A peak of an `orbit` or `transient` case is above the hot bound or below the cold bound by more than `bound_tol_k` | ERROR |
 
 Rule B1 compares a case with a bound case only when the bound dominates the case. The
@@ -447,7 +572,8 @@ comparison is made:
 4. The boundary temperatures of the bound's side are at least (hot) or at most (cold)
    those of the case, on every boundary node.
 5. The power of the bound's mode is, on every node, at least (hot) or at most (cold) the
-   power of every mode of the case's schedule.
+   power of every mode of the case's schedule, or of its control scheme (the two default
+   modes and every rule mode).
 
 Each flux set of the bound that dominates is compared on its own. For a transient the
 peaks are the largest and the smallest temperature of the run, and a flux set is
@@ -520,7 +646,10 @@ geometry key that the cache does not hold once (in the baseline, `transfer` and
 `worksite` share a key). The rows of all these geometries run on one pool of `--workers`
 threads. The result does not depend on the number of threads.
 
-The two kernel sets agree. On the baseline the trace results (view factors, back hits,
+The two kernel sets agree. The numbers of this paragraph and of "Run times" were measured
+on the first baseline (16 nodes, 38 surfaces, 19 cases, no cylinder), which was removed on
+2026-12-02 when the CAD geometry became the baseline (20 nodes, 68 surfaces, 20 cases,
+two cylinders; 22 cases since 2026-12-02). They are not measured again. On that baseline the trace results (view factors, back hits,
 visibility map) of the compiled kernels are equal in every array to those of the numpy
 kernels, for 1, 6, 12 and 24 threads. The compiled time-step kernel changes 16 of the
 30,625 result arrays of the baseline, by at most 1.8e-12 (temperatures by at most
@@ -531,8 +660,8 @@ to the tool before the compiled kernels.
 ## Run times
 
 Measured on the desktop: AMD Ryzen 9 3900X (12 cores, 24 logical processors), Linux,
-Python 3.14, numpy 2.4, Numba 0.68. The run is `graphs/baseline.json` with
-`cases/baseline.json` (19 cases, 3 different placed geometries) and the settings of
+Python 3.14, numpy 2.4, Numba 0.68. The run is the first baseline (removed 2026-12-02,
+see above) with its 19 cases, 3 different placed geometries, and the settings of
 `configs/`. Each time is the median of three runs on a quiet machine. "Before" is the
 tool before the compiled kernels, on the same machine. The tool is not measured on the
 Windows laptop; the owner does not plan to run it there.
@@ -653,9 +782,11 @@ Physics:
   limit of the main result. The film is also over the ISS limit of 10 percent specular
   reflectivity (it needs agreement from NASA through Aegis), and its adhesive is rated to
   -40 C (rule E5 reports nodes below that).
-- The network has no switches (thermostats) in the example. The bracket of the bound
-  cases holds only for a network without switches; a graph with a `switch` needs the
-  bounds to be examined again.
+- The network has no conductor switches (thermostats) in the example. The bracket of the
+  bound cases holds only for a network without switches; a graph with a `switch` needs
+  the bounds to be examined again. A control scheme switches the power, not a
+  conductance; rule B1 then compares only with a bound whose mode dominates every mode of
+  the scheme.
 - Each node has one temperature.
 - The Earth is a diffuse sphere. The Earth model of the kept core uses a radius of
   6378.14 km; Earth infrared and albedo come from a sphere 30 km higher. The umbra is a
@@ -690,6 +821,26 @@ Sky regions:
   EC-4833 are read. The TAMU SPIRIT program holds that document; it is CUI, and only the
   regions derived for the model go into this folder.
 
+Control schemes:
+
+- The controller decides once per time step (at most `orbit.dt_s` or `transient.dt_s`
+  apart, closer where the flux changes), from the temperatures at the start of the step.
+  A real controller that samples faster or slower switches at other times.
+- There is no rate limit and no minimum on-time or off-time. The hysteresis between the
+  trip and the reset temperature is the only measure against chatter.
+- The latches start cleared at the start of every solve. A transient that starts from
+  the end of an orbit (`end_of`) or from a state file takes the temperatures, not the
+  latches.
+- `history.csv` of a controlled orbit is the last orbit of the hot-start run. When the
+  pattern takes several orbits to repeat, it is one orbit of that pattern; the peaks of
+  `summary.csv` are the envelope over the whole settled window.
+- The thresholds of the installed scheme `latch` are a first trial (ASSUMED, INPUTS
+  13.7). At beta -75 the hot rule never releases (rule E12) and the duty is 0: the
+  thresholds, not the tool, set that result.
+- A controlled orbit is two runs of at least 2 `orbit.settle_orbits` orbits each, so it
+  takes longer than an orbit without a scheme. The figures of "Run times" were measured
+  before control schemes existed.
+
 Speed and memory:
 
 - The tool is measured on the Linux desktop only. The owner does not plan to run it on
@@ -706,8 +857,10 @@ Speed and memory:
 - The solve pool has `--workers` processes and is not faster above about 6. With 152
   cases a pool of 6 solved in 9.6 s, a pool of 12 (the default on the desktop) in
   11.9 s.
-- The baseline has no cylinder. The compiled cylinder code is covered by the synthetic
-  tests only.
+- The first baseline had no cylinder, so the comparison of the two kernel sets on it did
+  not cover the compiled cylinder code. The present baseline has two cylinders (the lens
+  barrels). The synthetic tests cover the compiled cylinder code, and the three regression
+  points of `tests/data/regression_baseline.json` pass on both kernel sets.
 - `kernels.solve` in `run.json` is the kernel of the main process. The processes of a
   pool choose their kernel by the same rule (Numba can be imported and `TCS_NO_NUMBA` is
   not set).
@@ -720,13 +873,13 @@ Inputs of the example:
   still answer (which end of the nadir face slot N3 is, what slots N1 and N2 hold) carry
   "Waits for Aegis" in their note and have a table of their own.
 - The on-facility example is at ELC-3 Site 3, slot N3, with the mount at 0.1 W/K through
-  isolators that are payload hardware and a clear-anodize PC plate. In
-  `graphs/baseline.json` the Jetson (port kickplate) faces the ELC wall.
-- `graphs/gimbal3_operating.json` and `graphs/gimbal3_stowed.json` follow the CAD assembly
-  gimbal.3 (INPUTS 13): the Jetson is on the starboard kickplate, which is open to the
-  Sun at negative beta, and the motor side faces the ELC wall. They run with
-  `cases/gimbal3_operating.json` and `cases/gimbal3_stowed.json`. The stowed graph adds the contact of the lenses in the launch
-  lock, because a pose does not change conductors.
+  isolators that are payload hardware and a clear-anodize PC plate.
+- `graphs/baseline.json` follows the CAD assembly gimbal.3 (INPUTS 13): the Jetson is on
+  the starboard kickplate, which is open to the Sun at negative beta, and the motor side
+  faces the ELC wall. The two contacts of the lens barrels in the launch lock exist in the
+  pose `stowed` only (the key `poses` of a conductor, `graphs/README.md`). The graph of
+  the first study (Jetson on the port kickplate, 6.1 kg) was removed on 2026-12-02, with
+  its results.
 - The carrier (PC) is a boundary temperature, +45 / -35 C, assumed from measured carrier
   extremes. Aegis cannot share the station thermal model and gives no carrier
   temperature. The -46 to +50 C in the Aegis reply is a range for the design of the
@@ -743,13 +896,14 @@ Left out on purpose:
 
 - Finish states other than beginning and end of life (`bol`, `eol`); uncertainty bands
   and corners.
-- Design search, sensitivity studies, sweeps over beta, duty or orientation, decision
-  matrices, scores and verdicts. A case is one point.
+- Design search, sensitivity studies, sweeps over beta, control thresholds or
+  orientation, decision matrices, scores and verdicts. A case is one point.
 - A computed beta history; beta is an input of each case.
 - A station geometry model, a transfer path, waypoints and an automatic mission timeline.
   Cases are chained through state files.
 - A viewer for sky regions or polar plots.
-- Random orientations; more than one imaging window per orbit.
+- Random orientations; a duty cycle as an input (removed 2026-12-02: the fixed imaging
+  window `noon_window` and the case key `duty`).
 - Steady states with the loads frozen at one orbit position. The orbit-mean state uses
   the orbit-mean loads and power; the bound cases use the envelope or the Earth infrared
   loads.

@@ -16,6 +16,8 @@ Non-obvious behaviour:
       the integrator used.
     - The stored energy is taken from row 0 of the first segment to the last row of the
       last segment; the intermediate states cancel.
+    - With a control scheme the schedule holds no power; the energy of the modes of each
+      segment (``energy.mode_energy``) is added to ``E_in``.
 
 Classes: RunTotals, Accumulator.
 
@@ -30,7 +32,7 @@ from ..network import loads_at_times
 from ..solve import OrbitSegment
 from ..types import FloatArray
 from .assemble import Problem
-from .energy import SECONDS_PER_MINUTE, boundary_inflow, link_flows
+from .energy import SECONDS_PER_MINUTE, boundary_inflow, link_flows, mode_energy
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -152,6 +154,9 @@ class Accumulator:
         q_c, q_r = link_flows(net, temps, segment.switch_on)
         loads = loads_at_times(schedule, t)  # np.ndarray[float64, (T, N)]
         self._e_in += float(_trapz((loads @ self._mask)[:, None], t)[0])
+        control = self._problem.control
+        if control is not None and segment.mode is not None:
+            self._e_in += mode_energy(net, control.mode_power_w, t, segment.mode)
         self._e_boundary += float(_trapz(boundary_inflow(net, q_c, q_r)[:, None], t)[0])
         self._int_t += _trapz(temps, t)
         rate = np.abs(np.diff(temps, axis=0)) / np.diff(t)[:, None]  # (T - 1, N)

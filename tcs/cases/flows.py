@@ -18,6 +18,13 @@ Non-obvious behaviour:
     - ``orbit``: the last orbit of the repeating orbit. ``mean_w`` is the trapezoid time
       mean over the output times, ``min_w`` / ``max_w`` the extremes. The surface loads
       are ``Assembler.bands_at`` at the output times.
+    - ``orbit`` with a control scheme: the solver holds the power of a mode over the whole
+      step (row i of ``series.mode`` is the mode of the step from row i-1 to row i), so
+      the ``power`` rows are step means, not trapezoid means: ``mean_w`` times the period
+      is ``energy.mode_energy`` of the node, ``min_w`` / ``max_w`` the extremes over the
+      steps. A latch cycle is not tied to the orbit, so the last orbit need not end where
+      it started; ``CaseFlows.stored_w`` carries the stored heat rate of each diffusion
+      node, ``C (T_end - T_start) / period``, for ``node_balance``.
     - Bounds: branch 0 of each flux set; mean = min = max. The loads are those of the
       bound, or the balance does not close (spec 5.4). Cold: the Earth infrared band
       at beta 0 and ``BOL`` at the sample where each node's own load is smallest (the
@@ -31,7 +38,9 @@ Non-obvious behaviour:
     - Power of a bound: ``problem.mean_loads_w - env_loads_w`` (the mode power).
     - ``node_balance``: per diffusion node ``|power + loads - net outflow|`` over the gross
       flow (half the sum of the absolute terms). For a steady state it is rounding; for
-      a repeating orbit it is the cycle tolerance and the time-step error (rule E1).
+      a repeating orbit it is the cycle tolerance and the time-step error (rule E1). With
+      a control scheme the stored heat rate (``stored_w``) is a term too, so a last orbit
+      that does not end where it started still closes.
     - A transient has no heat-flow page (spec 4.1): ``case_flows`` raises ValueError.
     - ``write_heatflow_files`` reuses the assemblers it is given (those of the solve, whose
       views and loads are cached) and builds one, with the view store it is given, for
@@ -90,7 +99,10 @@ class CaseFlows:
             None for a bound; rows (tuple[FlowRow, ...]): module order;
         temps_c (dict[str, tuple[float, float, float]]): output node -> (mean, min, max)
             deg C (equal for a bound);
-        diffusion (tuple[str, ...]): the diffusion nodes of the network.
+        diffusion (tuple[str, ...]): the diffusion nodes of the network;
+        stored_w (dict[str, float] | None): diffusion node -> stored heat rate over the
+            last orbit, ``C (T_end - T_start) / period``, W; only for an orbit with a
+            control scheme, else None.
     """
 
     case: str
@@ -102,6 +114,7 @@ class CaseFlows:
     rows: tuple[FlowRow, ...]
     temps_c: TempsC
     diffusion: tuple[str, ...]
+    stored_w: dict[str, float] | None = None
 
     def page(self) -> FlowPage:
         """The heat-flow page record of these flows. Outputs: FlowPage."""
@@ -143,18 +156,39 @@ def _rows(
     return out
 
 
+def _held_rows(names: Sequence[str], t_s: FloatArray, held: FloatArray) -> list[FlowRow]:
+    """Power rows of a controlled orbit: the power of a step holds over the whole step.
+
+    Inputs: names (Sequence[str]): one node per column; t_s (FloatArray (T,));
+        held (FloatArray (T - 1, N)): power of the step that ends at row 1.., W.
+    Outputs: list[FlowRow]: ``mean_w`` the step mean (times the span it is
+        ``energy.mode_energy`` of the node), ``min_w`` / ``max_w`` over the steps; a node
+        with no power in any step is left out.
+    """
+    mean = (np.diff(t_s) @ held) / float(t_s[-1] - t_s[0])  # np.ndarray[float64, (N,)]
+    lo, hi = np.min(held, axis=0), np.max(held, axis=0)  # np.ndarray[float64, (N,)] each
+    return [
+        FlowRow(FlowKind.POWER, n, n, None, float(mean[j]), float(lo[j]), float(hi[j]))
+        for j, n in enumerate(names)
+        if np.any(held[:, j] != 0.0)
+    ]
+
+
 def _flow_rows(
     asm: Assembler,
     point: Point,
     net: Network,
     history: tuple[FloatArray, FloatArray, BoolArray],
     loads: tuple[FloatArray, FloatArray, FloatArray, FloatArray],
+    held: FloatArray | None = None,
 ) -> list[FlowRow]:
     """Every row of one history (module order).
 
     Inputs: asm (Assembler); point (Point): for the exchange and the space factors; net
         (Network); history (t_s (T,), temps_k (T, N), switch states (T, K)); loads
-        (solar, albedo, earth_ir (T, S) per surface; power (T, N) per node), W.
+        (solar, albedo, earth_ir (T, S) per surface; power (T, N) per node), W; held
+        (FloatArray (T - 1, N) | None): the power held over each step of a controlled
+        orbit, W; when given the power rows are ``_held_rows`` of it, not of loads[3].
     Outputs: list[FlowRow].
     """
     t_s, temps, states = history
@@ -166,7 +200,10 @@ def _flow_rows(
         FlowKind.RADIATION, [(r.name, r.node_a, r.node_b) for r in net.rad_links], t_s, q_r, False
     )
     names = net.node_names()
-    out += _rows(FlowKind.POWER, [(n, n, None) for n in names], t_s, loads[3], True)
+    if held is None:
+        out += _rows(FlowKind.POWER, [(n, n, None) for n in names], t_s, loads[3], True)
+    else:
+        out += _held_rows(names, t_s, held)
     ex = asm.exchange(point)
     surf = [(sid, node, None) for sid, node in zip(ex.ids, ex.nodes, strict=True)]
     for kind, values in zip(BAND_KINDS, loads[:3], strict=True):
@@ -204,19 +241,34 @@ def orbit_flows(asm: Assembler, sol: OrbitSolution) -> CaseFlows:
     """Flows of the last orbit of an ``orbit`` case (module notes).
 
     Inputs: asm (Assembler): the environment of the case; sol (OrbitSolution).
-    Outputs: CaseFlows (``bound`` False, ``life`` the case's).
+    Outputs: CaseFlows (``bound`` False, ``life`` the case's; ``stored_w`` with a control
+        scheme).
     """
     series = sol.result.series
     net = sol.problem.network
     bands = asm.bands_at(sol.point, series.t_s)
     history = (series.t_s, series.temps_k, series.switch_on)
-    loads = (bands.solar, bands.albedo, bands.earth_ir, bands.power)
-    rows = _flow_rows(asm, sol.point, net, history, loads)
+    power = bands.power
+    held = None
+    stored = None
+    control = sol.problem.control
+    if control is not None and series.mode is not None:
+        power = control.mode_power_w[series.mode]  # np.ndarray[float64, (T, N)]
+        held = control.mode_power_w[series.mode[1:]]  # np.ndarray[float64, (T - 1, N)]
+        span = float(series.t_s[-1] - series.t_s[0])
+        rise = series.temps_k[-1] - series.temps_k[0]  # np.ndarray[float64, (N,)]
+        stored = {
+            n.name: n.capacitance_j_per_k * float(rise[i]) / span
+            for i, n in enumerate(net.nodes)
+            if not n.boundary
+        }
+    loads = (bands.solar, bands.albedo, bands.earth_ir, power)
+    rows = _flow_rows(asm, sol.point, net, history, loads, held)
     p = sol.point
     temps = _temps_c(asm, series.t_s, series.temps_k)
     return CaseFlows(
         sol.case.id, p.flux, False, p.environment, p.pose, p.life, tuple(rows), temps,
-        _diffusion(net),
+        _diffusion(net), stored,
     )  # fmt: skip
 
 
@@ -336,7 +388,8 @@ def node_balance(flows: CaseFlows) -> dict[str, float]:
 
     Inputs: flows (CaseFlows).
     Outputs: dict diffusion node -> ``|in - out| / max(gross, 1e-12)``, from the
-        ``mean_w`` of the power, load, conductor and radiation rows.
+        ``mean_w`` of the power, load, conductor and radiation rows, and with a control
+        scheme the stored heat rate ``stored_w`` on the out side.
     """
     net = dict.fromkeys(flows.diffusion, 0.0)
     gross = dict.fromkeys(flows.diffusion, 0.0)
@@ -353,6 +406,8 @@ def node_balance(flows: CaseFlows) -> dict[str, float]:
         elif row.kind in LINK_KINDS:
             add(row.a, -row.mean_w)
             add(row.b, row.mean_w)
+    for node, rate in (flows.stored_w or {}).items():
+        add(node, -rate)
     return {n: abs(net[n]) / max(gross[n], 1e-12) for n in flows.diffusion}
 
 

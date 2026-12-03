@@ -39,8 +39,10 @@ from tcs.settings import Configs
 from tcs.types import Finding, Severity
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
+DUTY_KEYS: tuple[str, ...] = ("control", "duty", "duty_min", "duty_max", "duty_of_sunlit",
+                              "switches_per_orbit", "mode_share")  # fmt: skip
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 
 
 def _solve(setup: EnvSetup, configs: Configs, *entries: dict[str, Any]) -> dict[str, CaseSolution]:
@@ -77,14 +79,31 @@ def test_status_entries_and_loads(chain_setup: EnvSetup, configs: Configs) -> No
     assert case_status(stuck) == "not_converged"
     assert case_status(Failed(orbit.case, "x", None)) == "failed"
     assert case_status(Failed(s.case, "x", "o")) == "blocked"
-    assert case_entry(orbit) == {"id": "o", "kind": "orbit", "environment": "bench",
-                                 "status": "solved", "orbits": orbit.result.orbits}  # fmt: skip
+    found = orbit.result.controlled
+    assert found is not None
+    head = {"id": "o", "kind": "orbit", "environment": "bench", "status": "solved",
+            "orbits": orbit.result.orbits}  # fmt: skip
+    duty = float(found.share[0])
+    assert case_entry(orbit) == {
+        **head, "control": "day_night", "duty": duty, "duty_min": float(found.share_min[0]),
+        "duty_max": float(found.share_max[0]), "duty_of_sunlit": pytest.approx(1.0, abs=1e-12),
+        "switches_per_orbit": 2.0,
+        "mode_share": {"on": duty, "off": pytest.approx(1.0 - duty, abs=1e-12)},
+    }  # fmt: skip
+    assert all(case_entry(hot)[key] is None for key in DUTY_KEYS)
     entry = case_entry(s)
     assert entry["stopped"] == "settled" and entry["settle_orbit"] == s.run.settle_orbit_all
-    assert entry["settle_time_h"] == s.run.settle_orbit_all * orbit.problem.plan.period_s / 3600
+    assert entry["settle_time_h"] == s.run.settle_orbit_all * orbit.problem.period_s / 3600
     missed = case_entry(m)
     assert missed["stopped"] == "max_orbits" and missed["settle_orbit"] is None
     assert missed["settle_time_h"] is None
+    # tcs-run/4: the duty keys close every entry; a transient's are of its last whole orbit
+    assert list(entry)[-len(DUTY_KEYS) :] == list(DUTY_KEYS)
+    assert list(case_entry(hot))[-len(DUTY_KEYS) :] == list(DUTY_KEYS)
+    assert s.run.orbit_share is not None and not s.run.last_is_partial
+    assert entry["control"] == "day_night" and entry["duty"] == float(s.run.orbit_share[-1, 0])
+    assert entry["mode_share"] == {"on": entry["duty"], "off": float(s.run.orbit_share[-1, 1])}
+    assert entry["duty_min"] == float(min(s.run.orbit_share[:, 0]))
     loads = bound_loads(sols)
     assert [x["flux"] for x in loads] == [sv.flux for sv in hot.solves]
     env = hot.solves[0].envelope
@@ -111,7 +130,7 @@ def test_run_json_layout(tmp_path: Path) -> None:
         "geometry", "solved", "findings",
         "case_results", "bound_loads", "charts_drawn",
     ]  # fmt: skip
-    assert data["schema"] == RUN_SCHEMA == "tcs-run/3"
+    assert data["schema"] == RUN_SCHEMA == "tcs-run/4"
     assert data["charts_drawn"] is True
     assert data["kernels"] == {"solve": "numpy", "trace": "numpy"}
     traced = run_json(dataclasses.replace(src, trace_kernel="compiled"), {}, found)

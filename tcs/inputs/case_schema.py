@@ -9,8 +9,11 @@ Non-obvious behaviour:
     - A field that a kind does not use is None. A transient with ``like`` leaves the point
       fields it does not write None; ``resolve_cases`` fills them from its ``like`` case.
       ``like`` is a load-time copy, not a run-time dependency (``references``).
-    - When a transient writes its own ``schedule`` it does not take ``duty`` from its
-      ``like`` case: a duty belongs to the schedule it was written for.
+    - An ``orbit`` or ``transient`` case has either a ``schedule`` (a fixed power
+      schedule of ``study.json``) or a ``control`` (a control scheme of the graph, which
+      chooses the power mode from the temperatures), never both.
+    - A transient that writes its own ``schedule`` or ``control`` takes neither of the
+      two from its ``like`` case; one that writes neither takes both.
     - Orientation (free environments): the directions in the local orbital (LVLH) frame
       to which the +x and the +z axis of the site frame point. LVLH as in ``tcs.types``:
       +x ram, -x wake, +y starboard, -y port, +z nadir, -z zenith (right-handed,
@@ -178,7 +181,9 @@ class CaseDef:
         mode (str | None): bounds, a power mode of the graph or ``off``;
         beta_search_deg (tuple[float, ...] | None): ``bound_hot``;
         beta_deg (float | None): ``bound_hot`` (one value), ``orbit``, ``transient``;
-        flux, schedule (str | None); duty (float | None): None for the schedule's duty;
+        flux, schedule (str | None);
+        control (str | None): ``orbit``, ``transient``, id of a control scheme of the
+        graph, in place of ``schedule``;
         life (Life | None): ``orbit``, ``transient``;
         like (str | None): ``transient``, id of an ``orbit`` case;
         start (Start | None): ``transient``;
@@ -201,7 +206,7 @@ class CaseDef:
     beta_deg: float | None
     flux: str | None
     schedule: str | None
-    duty: float | None
+    control: str | None
     life: Life | None
     like: str | None
     start: Start | None
@@ -229,7 +234,7 @@ class CaseFile:
 
 
 POINT_FIELDS: tuple[str, ...] = (
-    "environment", "pose", "attitude", "orientation", "beta_deg", "flux", "schedule", "duty",
+    "environment", "pose", "attitude", "orientation", "beta_deg", "flux", "schedule", "control",
     "life",
 )  # fmt: skip
 
@@ -248,11 +253,10 @@ def _resolved(case: CaseDef, base: CaseDef) -> CaseDef:
     """A transient with the point fields it does not write taken from ``base``.
 
     Inputs: case (CaseDef): the transient; base (CaseDef): its ``like`` case.
-    Outputs: CaseDef. Notes: ``duty`` is taken only when the transient keeps the schedule.
+    Outputs: CaseDef. Notes: ``schedule`` and ``control`` are taken together, and only
+    when the transient writes neither.
     """
-    duty = case.duty
-    if duty is None and case.schedule is None:
-        duty = base.duty
+    own_power = case.schedule is not None or case.control is not None
     return dataclasses.replace(
         case,
         environment=case.environment if case.environment is not None else base.environment,
@@ -261,8 +265,8 @@ def _resolved(case: CaseDef, base: CaseDef) -> CaseDef:
         orientation=case.orientation if case.orientation is not None else base.orientation,
         beta_deg=case.beta_deg if case.beta_deg is not None else base.beta_deg,
         flux=case.flux if case.flux is not None else base.flux,
-        schedule=case.schedule if case.schedule is not None else base.schedule,
-        duty=duty,
+        schedule=case.schedule if own_power else base.schedule,
+        control=case.control if own_power else base.control,
         life=case.life if case.life is not None else base.life,
     )
 
@@ -291,7 +295,7 @@ type PointKey = tuple[
     float | None,
     str | None,
     str | None,
-    float | None,
+    str | None,
     Life | None,
 ]
 
@@ -303,7 +307,7 @@ def _point(case: CaseDef) -> PointKey:
     """
     return (
         case.environment, case.pose, case.attitude, case.orientation, case.beta_deg,
-        case.flux, case.schedule, case.duty, case.life,
+        case.flux, case.schedule, case.control, case.life,
     )  # fmt: skip
 
 
@@ -312,7 +316,7 @@ def same_point(a: CaseDef, b: CaseDef) -> bool:
 
     Inputs: a, b (CaseDef): resolved cases.
     Outputs: bool: environment, pose, attitude, orientation, beta, flux set, schedule,
-        duty and life are equal (duty compared as written; None is the schedule's duty).
+        control scheme and life are equal.
     """
     return _point(a) == _point(b)
 

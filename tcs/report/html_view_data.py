@@ -118,6 +118,8 @@ def _conductor(cond: ConductorDef, materials: dict[str, Material]) -> JsonObj:
         rec.update(prov_record(p.prov))
         parts.append(rec)
     out: JsonObj = {"parts": parts}
+    if cond.poses is not None:
+        out["poses"] = list(cond.poses)
     out.update(prov_record(cond.prov))
     if cond.switch is not None:
         out["switch_prov"] = prov_record(cond.switch.prov)

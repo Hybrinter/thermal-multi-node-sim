@@ -1,7 +1,9 @@
 """Tests of the heatflow command (tcs.cases.heatflow_cmd) on the tray run bench with
 reduced geometry: an orbit case, a bound with and without --flux, wrong requests, the
-files in the case folder and the exit codes."""
+files in the case folder and the exit codes (an orbit that does not converge runs on the
+corner bench, whose loads change with the Sun)."""
 
+import copy
 import json
 from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
@@ -20,10 +22,11 @@ from tcs.inputs.case_schema import CaseDef
 from tcs.inputs.load import load_study
 from tcs.report.tables import read_flows
 from tcs.types import Side
+from tests.cases.conftest import CORNER_ENV, CORNER_GRAPH, study_dict, write_run_bench
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 CASES: list[dict[str, Any]] = [
     {**PLACE, "id": "hot", "kind": "bound_hot", "mode": "on", "beta_deg": 0.0},
     {**PLACE, "id": "cold", "kind": "bound_cold", "mode": "off"},
@@ -200,21 +203,28 @@ def test_failed_solve(
 
 
 def test_not_converged_is_written_with_exit_1(
-    tray_run_bench: Bench,
-    cases_file: Path,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     configs_writer: Callable[[Path, dict[str, dict[str, Any]]], Path],
+    case_file_writer: Callable[[Path, str, list[dict[str, Any]]], Path],
 ) -> None:
-    """An orbit that does not converge is written; its E2 ERROR gives exit 1."""
+    """An orbit without a control scheme that does not converge is written; its E2 ERROR
+    gives exit 1 (a controlled orbit gives E9 instead). The corner bench: its loads change
+    with the Sun under the constant schedule ``on``."""
+    bench = write_run_bench(tmp_path / "tool", copy.deepcopy(CORNER_GRAPH),
+                            copy.deepcopy(CORNER_ENV), study_dict())  # fmt: skip
     folder = configs_writer(tmp_path / "cfg", {"orbit.json": {"max_orbits": 1}})
+    orbit = {"environment": "sun", "pose": "p", "attitude": "XVV_POS", "id": "o",
+             "kind": "orbit", "beta_deg": 60.0, "flux": "bench_low", "schedule": "on",
+             "life": "bol"}  # fmt: skip
+    cases = case_file_writer(bench.root / "cases", NAME, [orbit])
     req = HeatflowRequest(
-        tray_run_bench.graph, cases_file, tray_run_bench.study, "o", None, folder,
-        tmp_path / "runs", 1, False, tray_run_bench.root / "cache", tray_run_bench.root,
+        bench.graph, cases, bench.study, "o", None, folder,
+        tmp_path / "runs", 1, False, bench.root / "cache", bench.root,
     )  # fmt: skip
     assert execute_heatflow(req) == 1
     assert "ERROR E2" in capsys.readouterr().out
-    assert (tmp_path / "runs" / "chain" / NAME / "cases" / "o" / "heatflow.html").is_file()
+    assert (tmp_path / "runs" / "corner" / NAME / "cases" / "o" / "heatflow.html").is_file()
 
 
 def test_request_of_the_command_line(monkeypatch: pytest.MonkeyPatch) -> None:

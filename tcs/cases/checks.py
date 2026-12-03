@@ -1,7 +1,7 @@
-"""Rules E1 to E8 and B1 on the solutions of a case file (spec 3.1, 3.3, 4.3, 4.4).
+"""Rules E1 to E12 and B1 on the solutions of a case file (spec 3.1, 3.3, 4.3, 4.4).
 
 ``case_findings`` checks every solution of one case file and gives the findings in the
-order of the solutions (each case: E1 to E8, then B1 against each bound case). The
+order of the solutions (each case: E1 to E12, then B1 against each bound case). The
 object of a finding is ``<case file>:cases[<id>]``, the path the case validators write.
 
 Rules (severity from ``SEVERITY``; limits from ``ChecksConfig`` or the constants here):
@@ -10,7 +10,7 @@ Rules (severity from ``SEVERITY``; limits from ``ChecksConfig`` or the constants
       whole run of a transient.
     - E2 ERROR: a ``Failed`` case (named, with the case that blocked it); a bound branch
       or an orbit-mean state that did not converge; an orbit that did not converge within
-      ``orbit.max_orbits``.
+      ``orbit.max_orbits`` (not for an orbit with a control scheme: E9 reports that).
     - E3 ERROR: load bookkeeping error above ``E3_REL`` (worst problem of the case).
     - E4 ERROR: a diffusion-node temperature outside ``E4_MIN_K`` to ``E4_MAX_K``
       (bound branches; orbit history and orbit-mean branches; transient run peaks).
@@ -26,9 +26,28 @@ Rules (severity from ``SEVERITY``; limits from ``ChecksConfig`` or the constants
     - E8 WARN: an ``until_settled`` transient that stopped at ``max_orbits``; the message
       lists every diffusion node that is not settled with ``max(|d_max|, |d_min|)`` of the
       last orbit.
+    - E9 WARN (orbit with a control scheme): the two bracket runs did not meet their stop
+      test within ``orbit.max_orbits``. The message gives the orbits run, the window, the
+      duty gap against ``orbit.settle_duty_tol`` and every diffusion node whose
+      temperature gap is above ``orbit.settle_tol_k``; a run shorter than twice
+      ``orbit.settle_orbits`` is too short to test and says so.
+    - E10 WARN (orbit, transient, with a control scheme): a node a rule senses passes
+      the rule's own limit (not its trip temperature): the largest temperature above it
+      for a hot rule, the smallest below it for a cold rule. The controller could not
+      hold the node. One finding per rule and node; no tolerance.
+    - E11 INFO (orbit, transient, with a control scheme): a node is switched on below
+      its ``cold_operating_c`` (``settle.switch_on_min_k``). A switch-on is a step that
+      gives the node power after a step that gave it none; the temperature is the one
+      at the start of that step. Orbit: only the last orbit of the hot-start run is
+      kept; its first step follows the last step of the orbit before it in that run
+      (``ControlledOrbit.step_before``), or, after one orbit only, the unpowered start.
+      Transient: the whole run, which starts unpowered. One finding per node.
+    - E12 WARN (orbit with a control scheme): one rule commanded the mode at every step
+      of the last orbit, so it never released. The message names the mode it holds and
+      how close each sensed node came to its reset temperature. One finding per rule.
     - B1 ERROR / INFO (``B1_SKIPPED``): the bound bracket, see ``rule_b1``.
 
-Classes: none. Functions: case_path, rule_e1 to rule_e8, rule_b1, case_findings.
+Classes: none. Functions: case_path, rule_e1 to rule_e12, rule_b1, case_findings.
 
 Satisfies: spec 3.1 (rule B1), 3.3 (E2 for blocked cases, WARN at max_orbits), 4.3 (E5),
 4.4 (checks.json), 9 (Rule B1, Energy).
@@ -40,7 +59,7 @@ import numpy as np
 
 from ..inputs.case_schema import CaseKind, hot_betas
 from ..inputs.env_schema import Environment
-from ..inputs.graph_schema import Finish, Graph
+from ..inputs.graph_schema import ControlDef, Finish, Graph, LimitName
 from ..inputs.study_schema import Study
 from ..inputs.validate_common import OFF_MODE
 from ..resolve.build import finish_table
@@ -50,7 +69,7 @@ from ..types import BoolArray, EnvParams, Finding, FloatArray, Network, Severity
 from .assemble import Problem
 from .bounds import BoundSolve
 from .schedule import node_power
-from .settle import Stopped
+from .settle import Stopped, switch_on_min_k
 from .solve_case import (
     BoundSolution,
     CaseSolution,
@@ -63,6 +82,7 @@ from .solve_case import (
 SEVERITY: dict[str, Severity] = {
     "E1": Severity.ERROR, "E2": Severity.ERROR, "E3": Severity.ERROR, "E4": Severity.ERROR,
     "E5": Severity.INFO, "E6": Severity.WARN, "E7": Severity.INFO, "E8": Severity.WARN,
+    "E9": Severity.WARN, "E10": Severity.WARN, "E11": Severity.INFO, "E12": Severity.WARN,
     "B1": Severity.ERROR,
 }  # fmt: skip
 B1_SKIPPED: Severity = Severity.INFO
@@ -173,7 +193,7 @@ def rule_e2(solution: CaseSolution, configs: Configs, source: str) -> list[Findi
         if not res.branches[0].converged:
             msg = f"case '{cid}': the orbit-mean state did not converge; check the switches."
             out.append(_find("E2", source, cid, msg))
-        if not res.converged:
+        if not res.converged and res.controlled is None:
             msg = (f"case '{cid}': the repeating orbit did not converge within "
                    f"{configs.orbit.max_orbits} orbits (orbit.max_orbits); raise it or "
                    "check the switches.")  # fmt: skip
@@ -368,6 +388,175 @@ def rule_e8(solution: CaseSolution, source: str) -> list[Finding]:
     return [_find("E8", source, cid, msg)]
 
 
+def rule_e9(solution: CaseSolution, configs: Configs, source: str) -> list[Finding]:
+    """E9: a controlled orbit whose two bracket runs did not meet their stop test.
+
+    Inputs: solution (CaseSolution): only an orbit with a control scheme is checked;
+        configs (Configs): ``orbit`` settings for the message; source (str).
+    Outputs: list[Finding]: at most one, listing each diffusion node whose gap is above
+        ``orbit.settle_tol_k`` (none when the run was too short to test).
+    """
+    if not isinstance(solution, OrbitSolution):
+        return []
+    found = solution.result.controlled
+    if found is None or found.settled:
+        return []
+    orbit = configs.orbit
+    cid = solution.case.id
+    head = (f"case '{cid}': the controlled orbit did not settle after "
+            f"{found.result.orbits_run} orbits (orbit.max_orbits {orbit.max_orbits})")  # fmt: skip
+    if not (np.all(np.isfinite(found.gap_k)) and np.isfinite(found.gap_share)):
+        msg = (f"{head}; that is too short to test, which needs twice orbit.settle_orbits "
+               f"({2 * orbit.settle_orbits} orbits); raise orbit.max_orbits.")  # fmt: skip
+        return [_find("E9", source, cid, msg)]
+    network = solution.problem.network
+    tol = orbit.settle_tol_k
+    mask = _diffusion(network) & (found.gap_k > tol)
+    parts = [f"{network.nodes[i].name} {float(found.gap_k[i]):.3g} K" for i in np.flatnonzero(mask)]
+    msg = (f"{head}; window {found.window_orbits} orbits; duty gap {found.gap_share:.3g} "
+           f"(orbit.settle_duty_tol {orbit.settle_duty_tol:g}); nodes above "
+           f"orbit.settle_tol_k {tol:g} K: {', '.join(parts) or 'none'}; raise "
+           "orbit.max_orbits or check the rules.")  # fmt: skip
+    return [_find("E9", source, cid, msg)]
+
+
+def _scheme(solution: CaseSolution, graph: Graph) -> ControlDef | None:
+    """The control scheme of an orbit or transient, None without one.
+
+    Inputs: solution (CaseSolution); graph (Graph). Outputs: ControlDef | None.
+    """
+    if not isinstance(solution, (OrbitSolution, TransientSolution)):
+        return None
+    if solution.point.control is None:
+        return None
+    return graph.controls.get(solution.point.control)
+
+
+def _limit_k(graph: Graph, node: str, name: LimitName) -> float | None:
+    """One limit of a payload node, None when the node or the limit does not exist.
+
+    Inputs: graph (Graph); node (str): node id; name (LimitName). Outputs: float | None, K.
+    """
+    for n in graph.nodes:
+        if n.id == node:
+            return None if n.limits is None else n.limits.value_k(name)
+    return None
+
+
+def rule_e10(solution: CaseSolution, graph: Graph, source: str) -> list[Finding]:
+    """E10: a node a rule senses passes the rule's limit; the controller could not hold it.
+
+    Inputs: solution (CaseSolution): orbit and transient with a control scheme are
+        checked; graph (Graph): the scheme and the node limits; source (str).
+    Outputs: list[Finding]: one per rule and sensed node.
+    """
+    scheme = _scheme(solution, graph)
+    peaks = peaks_k(solution)
+    if scheme is None or peaks is None:
+        return []
+    assert isinstance(solution, (OrbitSolution, TransientSolution))
+    index = {name: i for i, name in enumerate(_names(solution.problem.network))}
+    cid = solution.case.id
+    out: list[Finding] = []
+    for rule in scheme.rules:
+        hot = rule.limit.hot
+        for node in rule.sense:
+            limit = _limit_k(graph, node, rule.limit)
+            if limit is None or node not in index:
+                continue
+            peak = float(peaks[0][index[node]] if hot else peaks[1][index[node]])
+            if not (peak > limit if hot else peak < limit):
+                continue
+            msg = (f"case '{cid}', node '{node}': {'largest' if hot else 'smallest'} "
+                   f"temperature {k_to_c(peak):.2f} C is {'above' if hot else 'below'} "
+                   f"{rule.limit.value} {k_to_c(limit):.2f} C, the limit of rule "
+                   f"'{rule.id}'; the controller could not hold it.")  # fmt: skip
+            out.append(_find("E10", source, cid, msg))
+    return out
+
+
+def _on_min_k(solution: CaseSolution) -> FloatArray | None:
+    """Lowest switch-on temperature of every node of a controlled orbit or transient.
+
+    Inputs: solution (CaseSolution).
+    Outputs: FloatArray (N,) | None, K: orbit: from the last orbit of the hot-start run,
+        its first step following the last step of the orbit before it (unpowered after
+        one orbit only); transient: ``run.on_min_k``; None without a control scheme.
+    """
+    if isinstance(solution, OrbitSolution):
+        series, control = solution.result.series, solution.problem.control
+        found = solution.result.controlled
+        if series.mode is None or control is None or found is None or series.mode.size < 2:
+            return None
+        before = None if found.step_before is None else found.step_before[0]
+        return switch_on_min_k(series.temps_k, series.mode, control.mode_power_w, before)
+    if isinstance(solution, TransientSolution):
+        return solution.run.on_min_k
+    return None
+
+
+def rule_e11(solution: CaseSolution, graph: Graph, source: str) -> list[Finding]:
+    """E11: a node switched on below its ``cold_operating_c``.
+
+    Inputs: solution (CaseSolution): orbit and transient with a control scheme are
+        checked (an orbit: its last orbit only); graph (Graph): node limits; source.
+    Outputs: list[Finding]: one per node, with its lowest switch-on temperature.
+    """
+    on_min = _on_min_k(solution)
+    if on_min is None or not isinstance(solution, (OrbitSolution, TransientSolution)):
+        return []
+    index = {name: i for i, name in enumerate(_names(solution.problem.network))}
+    where = "in the last orbit" if isinstance(solution, OrbitSolution) else "in the run"
+    cid = solution.case.id
+    out: list[Finding] = []
+    for node in graph.nodes:
+        limit = _limit_k(graph, node.id, LimitName.COLD_OPERATING)
+        if limit is None or node.id not in index:
+            continue
+        temp = float(on_min[index[node.id]])
+        if temp < limit:
+            msg = (f"case '{cid}', node '{node.id}': switched on at {k_to_c(temp):.2f} C "
+                   f"{where}, below cold_operating_c {k_to_c(limit):.2f} C.")  # fmt: skip
+            out.append(_find("E11", source, cid, msg))
+    return out
+
+
+def rule_e12(solution: CaseSolution, source: str) -> list[Finding]:
+    """E12: a rule that commanded the mode at every step of the last orbit (never released).
+
+    Inputs: solution (CaseSolution): only an orbit with a control scheme is checked;
+        source (str).
+    Outputs: list[Finding]: at most one (one rule commands each step). The message gives
+        the mode the rule holds and, per sensed node, the closest approach to its reset
+        temperature over the last orbit (hot rule: the smallest temperature; cold: the
+        largest).
+    """
+    if not isinstance(solution, OrbitSolution):
+        return []
+    series, control = solution.result.series, solution.problem.control
+    if series.rule is None or control is None or series.rule.size < 2:
+        return []
+    steps = series.rule[1:]  # np.ndarray[int64, (S,)]
+    r = int(steps[0])
+    if r < 0 or not bool(np.all(steps == r)):
+        return []
+    names = _names(solution.problem.network)
+    hot = bool(control.rule_hot[r])
+    parts: list[str] = []
+    for k in range(int(control.rule_start[r]), int(control.rule_start[r + 1])):
+        i = int(control.sense_node[k])
+        column = series.temps_k[:, i]  # np.ndarray[float64, (T,)]
+        near = float(np.min(column) if hot else np.max(column))
+        parts.append(f"{names[i]} {'down' if hot else 'up'} to {k_to_c(near):.2f} C against "
+                     f"reset {k_to_c(float(control.reset_k[k])):.2f} C")  # fmt: skip
+    mode = control.mode_names[int(control.rule_mode[r])]
+    cid = solution.case.id
+    msg = (f"case '{cid}': rule '{control.rule_ids[r]}' held mode '{mode}' at every step "
+           f"of the last orbit and never released ({'; '.join(parts)}); check its reset "
+           "offset.")  # fmt: skip
+    return [_find("E12", source, cid, msg)]
+
+
 def _skip(source: str, bound_id: str, case_id: str, why: str) -> Finding:
     """The INFO finding of a B1 comparison that is not made.
 
@@ -423,21 +612,31 @@ def _power_reason(
 
     Inputs: bound (BoundSolution); solution (Timed); graph (Graph); study (Study);
         hot (bool). Outputs: str | None.
+    Notes: the modes of the case are those of its schedule, or with a control scheme
+        every mode the scheme can command (``ControlDef.modes``).
     """
     names = _names(solution.problem.network)
     mode = bound.case.mode if bound.case.mode is not None else OFF_MODE
     p_bound = _mode_power(graph, mode, names)  # np.ndarray[float64, (N,)]
-    schedule = study.schedules.get(solution.point.schedule or "")
-    if schedule is None:
-        return f"schedule '{solution.point.schedule}' is not in the study"
-    for case_mode in schedule.modes() or (OFF_MODE,):
+    control = solution.point.control
+    if control is not None:
+        scheme = graph.controls.get(control)
+        if scheme is None:
+            return f"control scheme '{control}' is not in the graph"
+        case_modes, owner = scheme.modes(), f"control scheme '{scheme.id}'"
+    else:
+        schedule = study.schedules.get(solution.point.schedule or "")
+        if schedule is None:
+            return f"schedule '{solution.point.schedule}' is not in the study"
+        case_modes, owner = schedule.modes(), f"schedule '{schedule.id}'"
+    for case_mode in case_modes or (OFF_MODE,):
         p_case = _mode_power(graph, case_mode, names)  # np.ndarray[float64, (N,)]
         bad = p_bound < p_case if hot else p_bound > p_case
         if bool(np.any(bad)):
             node = names[int(np.flatnonzero(bad)[0])]
             word = "below" if hot else "above"
             return (f"on node '{node}' the power of mode '{mode}' is {word} that of mode "
-                    f"'{case_mode}' of schedule '{schedule.id}'")  # fmt: skip
+                    f"'{case_mode}' of {owner}")  # fmt: skip
     return None
 
 
@@ -488,7 +687,8 @@ def rule_b1(
           of the bound's betas within ``BETA_TOL_DEG``; at least one flux set of the bound
           dominates the case's; the boundary temperatures of the bound's side dominate
           on every boundary node; the power of the bound's mode dominates every mode of
-          the case's schedule on every node. The first that fails gives one INFO
+          the case's schedule, or of its control scheme (the two defaults and every
+          rule mode), on every node. The first that fails gives one INFO
           (``B1_SKIPPED``) and no comparison.
         - Each dominating flux set is compared on its own, with branch 0 of its steady
           state; a flux set whose branch 0 did not converge is skipped (E2 reports it).
@@ -551,7 +751,7 @@ def case_findings(
     Inputs: solutions (Mapping[str, CaseSolution]): by case id, in file order; graph
         (Graph); environments (Mapping[str, Environment]): by name; study (Study);
         configs (Configs); source (str): case file name for the object paths.
-    Outputs: list[Finding]: per case E1 to E8, then B1 against each bound case.
+    Outputs: list[Finding]: per case E1 to E12, then B1 against each bound case.
     """
     bounds: Sequence[BoundSolution] = [
         s for s in solutions.values() if isinstance(s, BoundSolution)
@@ -568,6 +768,10 @@ def case_findings(
         out += rule_e6(solution, configs, source)
         out += rule_e7(solution, graph, source)
         out += rule_e8(solution, source)
+        out += rule_e9(solution, configs, source)
+        out += rule_e10(solution, graph, source)
+        out += rule_e11(solution, graph, source)
+        out += rule_e12(solution, source)
         for bound in bounds:
             out += rule_b1(bound, solution, graph, study, configs, source)
     return out

@@ -114,6 +114,7 @@ def graph_prov(graph: Graph) -> list[ProvRecord]:
     records += [ProvRecord(f"finishes.{k}", f.prov, True) for k, f in graph.finishes.items()]
     records += [ProvRecord(f"poses.{k}", p.prov, False) for k, p in graph.poses.items()]
     records += [ProvRecord(f"power[{row.node}]", row.prov, True) for row in graph.power]
+    records += [ProvRecord(f"controls.{k}", c.prov, True) for k, c in graph.controls.items()]
     if graph.mount is not None and graph.mount.footprint is not None:
         records.append(ProvRecord("mount.footprint", graph.mount.footprint.prov, True))
     for node in graph.nodes:

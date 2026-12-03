@@ -714,15 +714,17 @@ and `README.md` describe the result.
    settle_orbit, settle_time_h, energy_imbalance, q_mount_mean_w, q_mount_max_w,
    envelope_load_w, envelope_beta_deg, envelope_angle_deg`. A cell that does not apply
    to a kind is empty. The margin cells of a bound row are empty: a bound is not a pass
-   or fail criterion.
+   or fail criterion. Changed by item 22: the `duty` column is removed and six control
+   columns are appended.
 3. `state_file`. Section 3.3 did not say how a relative path is read. A relative path is
    relative to the folder of the case file.
 4. Set-duration transient. Section 3.3 did not say how it is integrated. It is
    integrated orbit by orbit (whole orbits, then the part orbit that remains). The result
    is equal to one long integration to rounding when the load has a kink at orbit noon.
 5. Findings of the cases. Section 6 did not name a file for them. They are written to
-   `runs/<graph>/<cases>/findings.md` (rules I1, E1 to E8, B1). An I1 ERROR stops the run
-   before the solve; it is then listed in `validation.md` of `runs/<graph>/`.
+   `runs/<graph>/<cases>/findings.md` (rules I1, E1 to E12, B1; E9 to E12 since item
+   24). An I1 ERROR stops the run before the solve; it is then listed in `validation.md`
+   of `runs/<graph>/`.
 6. The WARN of section 3.3 for an `until_settled` run that reaches `max_orbits` has the
    rule id E8.
 7. Schemas. The resolved file is `tcs-resolved/2`: it adds `totals.area_m2`, and its
@@ -734,12 +736,14 @@ and `README.md` describe the result.
    `total`, `trace`, `solve` and `report`. `bound_loads` holds, for each hot bound and
    flux set, the two load totals of section 3.1 (`envelope_total_w`,
    `instant_total_w`). The change of `speedup_spec.md` made `run.json` `tcs-run/3`: it
-   adds `solve_processes`, `kernels` (`solve`, `trace`) and `charts_drawn`.
+   adds `solve_processes`, `kernels` (`solve`, `trace`) and `charts_drawn`. Item 22 made
+   it `tcs-run/4`.
 8. Rules O2 and O4 of `DESIGN.md` 5.14 are removed. A surface without a finish is a
    missing key (S2), not O2. O4 (the coating table) has no subject.
 9. `like`. Section 4.1 said that a transient takes every point field it does not write.
    A transient that writes its own `schedule` does not take `duty` from its `like` case:
-   a duty belongs to the schedule it was written for.
+   a duty belongs to the schedule it was written for. Superseded by item 22: `duty` is
+   removed; `schedule` and `control` are taken together.
 10. Rule B1, details that section 3.1 left open. An INFO finding (a comparison not made)
     is given only for a bound and a case of the same environment and pose; another pair
     gives nothing. Each flux set of the bound that dominates the case is compared on its
@@ -776,7 +780,7 @@ and `README.md` describe the result.
     open point 3.
 17. `duty`. Section 4.1 lists one value for each point field. `duty` is optional: left
     out, the case takes the duty of its schedule. A `constant` schedule takes no duty
-    (S5).
+    (S5). Superseded by item 22: `duty` is an output.
 18. Case folders of bound cases. The tree of section 6 shows the same folder for every
     case. A bound case writes no file of its own in `cases/<case id>/` except the
     heat-flow files; its results are rows of `summary.csv`.
@@ -790,3 +794,73 @@ and `README.md` describe the result.
     `thermal_multi_node_sim/` on 2026-12-02, after the implementation. The paths of this
     document use the new name. The package name `tcs` and the schema ids (`tcs-...`)
     are not changed.
+22. Duty as an output (2026-12-02, owner decision, `INPUTS.md` 13.7). Sections 3.2 and
+    4.1 make the duty a point field of a case. The payload's own temperatures now decide
+    when it images, and the duty is a result. A graph holds named control schemes
+    (`controls`): a default mode for sunlit and for eclipse and an ordered list of latch
+    rules (sensed nodes, a limit name, trip and reset offsets, the mode, `when`). An
+    `orbit` takes exactly one of `schedule` and `control`; a transient takes both from
+    its `like` case unless it writes one of them. A controlled case is in the
+    `operating` regime. New power mode `cameras_on`. `summary.csv` loses `duty` and adds
+    `control, duty, duty_min, duty_max, duty_of_sunlit, switches_per_orbit` at the end;
+    each controlled case also writes `duty.csv` and `modes.csv`; `run.json` is
+    `tcs-run/4` with the same values and `mode_share` in `case_results`; `history.png`
+    has a mode lane. `orbit.json` adds `settle_orbits`, `settle_tol_k` and
+    `settle_duty_tol`. The solver decides the mode once per time step from the
+    temperatures at the start of the step and the sunlit flag at its middle; the latches
+    start cleared at the start of every solve.
+23. Repeating orbit with a control scheme (2026-12-02). The stop test of section 3.2
+    (the estimated distance from the repeating state) does not apply: switching puts a
+    floor under the drift. Two runs start from states that bracket the result (the
+    steady state of the mean loads plus, per node, the largest or the smallest power of
+    any mode, raised or lowered by 5 K). The test is made on windows of W =
+    `settle_orbits`, 2W, 4W, ... orbits. It passes when the largest and the smallest
+    temperature of every node over the last W orbits agree to `settle_tol_k` between the
+    runs and with each run's previous W orbits, and the mean share of every mode over W
+    orbits agrees between the runs to `settle_duty_tol` and changes by no more than that
+    when the window is shifted anywhere inside the last 2W orbits. Reason: a latch cycle
+    is not tied to the orbit, so the pattern can take several orbits to repeat (7 at
+    beta 45 on the baseline). The peaks are the envelope over the window of both runs;
+    the history is the last orbit of the hot-start run. Rule E1 counts the mode power as
+    held over each time step.
+24. Findings E9 to E12 (2026-12-02). E9 WARN: a controlled orbit did not meet its stop
+    test within `orbit.max_orbits` (E2 does not report non-convergence of a controlled
+    orbit, and such an orbit does not block the cases that refer to it). E10 WARN: a
+    sensed node passed the rule's own limit. E11 INFO: a node was switched on below its
+    `cold_operating_c`. E12 WARN: one rule commanded the mode at every step of the last
+    orbit. Rule B1, condition on power: every mode of the scheme (the two defaults and
+    every rule mode) must be dominated by the bound's mode.
+25. Heat-flow page of a controlled orbit (2026-12-02). The power rows are means over the
+    time steps, and the balance of each node includes the heat stored over the displayed
+    orbit, since a latch orbit need not end where it started.
+26. `noon_window` removed (2026-12-02). The schedule kind `noon_window` (keys `on_mode`,
+    `off_mode`, `duty`) and the `imaging` schedule of `study.json` are removed; every
+    schedule is `constant`. The kind, its keys, and `duty` in a case are S2 errors whose
+    message names `control`.
+27. Duty outputs (2026-12-02), what item 22 left open. `duty` is the share of time in the
+    sunlit default mode of the scheme. The six `summary.csv` columns are the same on
+    every row of a case and empty without a scheme. Orbit: `duty` is the mean over the
+    settled window of both bracket runs, `duty_min` and `duty_max` the smallest and the
+    largest share of one orbit in it, `switches_per_orbit` the mean mode changes per
+    orbit. Transient: `duty` and `switches_per_orbit` are those of the last whole orbit,
+    `duty_min` and `duty_max` over every whole orbit; a run without a whole orbit has no
+    duty (`n/a` on the terminal and in the chart tag). `duty_of_sunlit` and the
+    `sunlit_fraction` of `duty.csv` use the controller's own sunlit flag at the middle of
+    each time step, weighted by the step length. `duty.csv` of an orbit holds only the
+    settled window of the hot-start run, numbered as orbits of that run, so its mean can
+    differ from the summary `duty` by up to half of `settle_duty_tol` when settled; of a
+    transient,
+    every orbit, a part orbit last. `modes.csv`: `orbit, t_s, mode, rule, node, temp_c`;
+    `rule` commands the new mode (empty for a default mode); `node` and `temp_c` are the
+    node of that rule furthest past its trip, or on a release the node of the released
+    rule that came back to its reset last, empty between two default modes. Orbit: the
+    changes of the last orbit of the hot-start run, its first step compared with the
+    last step of the orbit before it in that run (an orbit of a free-running latch does
+    not end in the mode it started in); transient: every change, the first step of a run
+    never a change. `run.json` `tcs-run/4` adds the six values and `mode_share` to
+    `case_results`. `run` prints one duty line per controlled case after the margins
+    block (`plot` does not); the chart tag is `control=<id> | duty=0.28 out`. `diff`
+    reports a changed `control` and a `duty` that moved by 0.01 or more. The cycle error
+    of a controlled orbit (held with its history, not written to a table) is the largest
+    temperature gap of the bracket over the diffusion nodes, not the start-to-end drift
+    of one orbit, which means nothing when the pattern spans several orbits.

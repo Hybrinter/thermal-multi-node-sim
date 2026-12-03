@@ -20,7 +20,7 @@ from tcs.settings import IntegratorConfig
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 
 
 def _cases() -> dict[str, CaseDef]:

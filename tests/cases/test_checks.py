@@ -1,4 +1,5 @@
-"""Tests of tcs.cases.checks: rules E1 to E8 and B1 on solved cases."""
+"""Tests of tcs.cases.checks: rules E1 to E8 and B1 on solved cases (E9 to E12 and B1 with a
+control scheme are in test_checks_control)."""
 
 import copy
 import json
@@ -31,7 +32,7 @@ from tcs.types import Attitude, Finding, Severity, c_to_k
 SRC = "t.json"
 CHAIN: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {"id": "o", "kind": "orbit", "beta_deg": 0.0, "flux": "bench_low",
-                         "schedule": "win", "life": "bol"}  # fmt: skip
+                         "control": "day_night", "life": "bol"}  # fmt: skip
 
 
 def _cases(*cases: dict[str, Any]) -> dict[str, CaseDef]:
@@ -161,10 +162,11 @@ def test_e1_energy_imbalance(chain_solved: Solved, configs: Configs) -> None:
 
 
 def test_e2_failed_and_unconverged(chain_solved: Solved, configs: Configs) -> None:
-    """E2 names a blocked case and its blocker; unconverged bounds and orbits are E2."""
+    """E2 names a blocked case and its blocker; unconverged bounds and orbits are E2 (the
+    orbit without its control scheme's bracket result: a controlled orbit gives E9)."""
     chain_setup, sols = chain_solved
     o, cold = _orbit(sols["o"]), _bound(sols["cold"])
-    sols["o"] = replace(o, result=replace(o.result, converged=False))
+    sols["o"] = replace(o, result=replace(o.result, converged=False, controlled=None))
     s0 = cold.solves[0]
     sols["cold"] = _first_branch(cold, replace(s0.branches[0], converged=False))
     sols["t"] = Failed(sols["t"].case, "case 'o' did not converge", "o")

@@ -6,6 +6,7 @@ target at once (real processes), the main-process solve against the pool, one lo
 per run and the solve kernel in run.json."""
 
 import contextlib
+import copy
 import csv
 import dataclasses
 import hashlib
@@ -37,13 +38,14 @@ from tcs.cli import build_parser, main
 from tcs.inputs.load import load_study
 from tcs.inputs.load_config import CONFIG_FILES, DEFAULT_CONFIG_DIR
 from tcs.report.heatflow_page import PageSource
-from tcs.report.margins_text import HEADER, MAX_LINES
+from tcs.report.margins_text import HEADER, MAX_LINES, duty_block
 from tcs.report.tables import MARGIN_COLUMNS, SUMMARY_COLUMNS, read_summary
 from tcs.types import Side
+from tests.cases.conftest import CORNER_ENV, CORNER_GRAPH, study_dict, write_run_bench
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 CASES: list[dict[str, Any]] = [
     {**PLACE, "id": "hot", "kind": "bound_hot", "mode": "on", "beta_search_deg": [0, 30]},
     {**PLACE, "id": "cold", "kind": "bound_cold", "mode": "off"},
@@ -156,6 +158,8 @@ def test_run_writes_the_tree(base: Base) -> None:
         "cases/o/history.csv", "cases/o/state.json",
         "cases/settle/peaks.csv", "cases/settle/state.json",
         "cases/warm/peaks.csv", "cases/warm/state.json",
+        *(f"cases/{case}/{name}" for case in ("o", "settle", "warm")
+          for name in ("duty.csv", "modes.csv")),
     }  # fmt: skip
     assert _files(base.run_dir) == expected
     graph_dir = base.out / "chain"
@@ -194,7 +198,7 @@ def _sha256(path: Path) -> str:
 def test_run_json(base: Base) -> None:
     """run.json: schema, hashes, seven config hashes, seconds, cases, load totals."""
     data = json.loads((base.run_dir / "run.json").read_text("utf-8"))
-    assert data["schema"] == "tcs-run/3"
+    assert data["schema"] == "tcs-run/4"
     assert data["graph"] == {
         "name": "chain", "file": base.bench.graph.name, "sha256": _sha256(base.bench.graph),
     }  # fmt: skip
@@ -220,10 +224,15 @@ def test_run_json(base: Base) -> None:
     assert list(by_id) == ["hot", "cold", "o", "settle", "warm"]
     assert all(c["status"] == "solved" for c in by_id.values())
     assert by_id["settle"]["stopped"] == "settled" and by_id["settle"]["settle_orbit"] >= 1
-    assert by_id["warm"] == {
+    warm = by_id["warm"]
+    assert {key: warm[key] for key in list(warm)[:6]} == {
         "id": "warm", "kind": "transient", "environment": "bench", "status": "solved",
         "orbits": 2, "stopped": "duration",
     }  # fmt: skip
+    assert list(warm)[6:] == ["control", "duty", "duty_min", "duty_max", "duty_of_sunlit",
+                              "switches_per_orbit", "mode_share"]  # fmt: skip
+    assert warm["control"] == "day_night" and warm["switches_per_orbit"] == 2.0
+    assert by_id["hot"]["control"] is None and by_id["hot"]["mode_share"] is None
     study = load_study(base.bench.study).value
     assert study is not None
     loads = data["bound_loads"]
@@ -383,8 +392,9 @@ def test_config_dir_copy_changes_the_result(
     charts: None,
     configs_writer: Callable[[Path, dict[str, dict[str, Any]]], Path],
 ) -> None:
-    """A configs copy with orbit.tol_k 0.5 runs fewer orbits; input/configs holds it."""
-    folder = configs_writer(tmp_path / "cfg", {"orbit.json": {"tol_k": 0.5}})
+    """A configs copy with orbit.settle_tol_k 0.5 runs fewer orbits of the controlled orbit;
+    input/configs holds it."""
+    folder = configs_writer(tmp_path / "cfg", {"orbit.json": {"settle_tol_k": 0.5}})
     out = tmp_path / "runs"
     assert execute_run(_request(base.bench, base.cases, out, config_dir=folder)) == 0
     run_dir = out / "chain" / NAME
@@ -395,35 +405,49 @@ def test_config_dir_copy_changes_the_result(
 
     before, after = orbits(base.run_dir), orbits(run_dir)
     assert before is not None and after is not None and after < before
-    copy = json.loads((run_dir / "input" / "configs" / "orbit.json").read_text("utf-8"))
-    assert copy["tol_k"] == 0.5
+    saved = json.loads((run_dir / "input" / "configs" / "orbit.json").read_text("utf-8"))
+    assert saved["settle_tol_k"] == 0.5
     old = json.loads((base.run_dir / "run.json").read_text("utf-8"))["configs"]["files"]
     new = json.loads((run_dir / "run.json").read_text("utf-8"))["configs"]["files"]
     assert old["orbit.json"] != new["orbit.json"] and old["steady.json"] == new["steady.json"]
 
 
 def test_failed_reference_blocks_only_its_dependants(
-    base: Base,
     tmp_path: Path,
     charts: None,
     configs_writer: Callable[[Path, dict[str, dict[str, Any]]], Path],
+    case_file_writer: Callable[[Path, str, list[dict[str, Any]]], Path],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """With orbit.max_orbits 1 the orbit does not converge: its settle transient is blocked,
-    the other cases are solved, E2 names both and the exit code is 1."""
+    """With orbit.max_orbits 1 an orbit without a control scheme does not converge: its
+    settle transient is blocked, the other cases are solved, E2 names both and the exit
+    code is 1. The corner bench: its loads change with the Sun under schedule ``on`` (a
+    controlled orbit does not block its dependants)."""
+    bench = write_run_bench(tmp_path / "tool", copy.deepcopy(CORNER_GRAPH),
+                            copy.deepcopy(CORNER_ENV), study_dict())  # fmt: skip
+    place = {"environment": "sun", "pose": "p", "attitude": "XVV_POS"}
+    cases = case_file_writer(bench.root / "cases", NAME, [
+        {**place, "id": "cold", "kind": "bound_cold", "mode": "off"},
+        {**place, "id": "o", "kind": "orbit", "beta_deg": 60.0, "flux": "bench_low",
+         "schedule": "on", "life": "bol"},
+        {"id": "settle", "kind": "transient", "like": "o", "start": {"end_of": "o"},
+         "until_settled": {"reference": "o"}},
+        {"id": "warm", "kind": "transient", "like": "o", "start": {"uniform_c": 20.0},
+         "duration_orbits": 2},
+    ])  # fmt: skip
     folder = configs_writer(tmp_path / "cfg", {"orbit.json": {"max_orbits": 1}})
     out = tmp_path / "runs"
-    assert execute_run(_request(base.bench, base.cases, out, config_dir=folder)) == 1
-    run_dir = out / "chain" / NAME
+    assert execute_run(_request(bench, cases, out, config_dir=folder)) == 1
+    run_dir = out / "corner" / NAME
     data = json.loads((run_dir / "run.json").read_text("utf-8"))
     status = {c["id"]: c["status"] for c in data["case_results"]}
-    assert status == {"hot": "solved", "cold": "solved", "o": "not_converged",
-                      "settle": "blocked", "warm": "solved"}  # fmt: skip
+    assert status == {"cold": "solved", "o": "not_converged", "settle": "blocked",
+                      "warm": "solved"}  # fmt: skip
     md = (run_dir / "findings.md").read_text("utf-8")
     line = next(x for x in md.splitlines() if "cases[settle]" in x)
     assert "| E2 | ERROR |" in line and "'settle'" in line and "'o'" in line
     assert not (run_dir / "cases" / "settle").exists()
-    assert {r.case for r in read_summary(run_dir / "summary.csv")} == {"hot", "cold", "o", "warm"}
+    assert {r.case for r in read_summary(run_dir / "summary.csv")} == {"cold", "o", "warm"}
     assert "ERROR E2" in capsys.readouterr().out
 
 
@@ -579,11 +603,24 @@ def test_request_of_the_command_line(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _block(printed: str) -> list[str]:
-    """The margins block of the printed text of a run."""
+    """The margins block of the printed text of a run (the duty lines after it, which
+    have no ``: ``, are not part of it)."""
     lines = printed.splitlines()
     first = lines.index(HEADER)
-    end = next(i for i in range(first + 1, len(lines)) if not lines[i].startswith("  "))
+    end = next(
+        i for i in range(first + 1, len(lines))
+        if not lines[i].startswith("  ") or ": " not in lines[i]
+    )  # fmt: skip
     return lines[first:end]
+
+
+def test_duty_lines_follow_the_margins_block(base: Base) -> None:
+    """The duty lines of the controlled cases come right after the margins block."""
+    lines = base.printed.splitlines()
+    end = lines.index(HEADER) + len(_block(base.printed))
+    assert lines[end : end + 3] == duty_block(read_summary(base.run_dir / "summary.csv"))
+    assert [line.split()[0] for line in lines[end : end + 3]] == ["o", "settle", "warm"]
+    assert lines[end + 2].endswith("  day_night") and " duty 0." in lines[end + 2]
 
 
 def _expected_block(margins_csv: Path) -> list[str]:
@@ -695,6 +732,42 @@ def test_request_no_charts() -> None:
     assert request_of(build_parser().parse_args(["run", "g.json", "c.json"])).charts
     args = build_parser().parse_args(["run", "g.json", "c.json", "--no-charts"])
     assert not request_of(args).charts
+
+
+def test_run_with_a_controlled_orbit(
+    tmp_path: Path,
+    charts: None,
+    control_run_bench_writer: Callable[[Path], Bench],
+    case_file_writer: Callable[[Path, str, list[dict[str, Any]]], Path],
+) -> None:
+    """A run of the control bench (tray environment) with a controlled orbit (history and
+    heat-flow page) and a transient settled on it: exit code 0, no ERROR finding, the
+    history holds the mode names of the scheme and the summary has both cases."""
+    bench = control_run_bench_writer(tmp_path / "tool")
+    cases = case_file_writer(tmp_path / "cases", NAME, [
+        {**PLACE, "id": "c", "kind": "orbit", "beta_deg": 0.0, "flux": "bench_high",
+         "control": "latch", "life": "bol", "heatflow": True},
+        {"id": "s", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "until_settled": {"reference": "c", "max_orbits": 20}},
+    ])  # fmt: skip
+    out = tmp_path / "runs"
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        code = execute_run(_request(bench, cases, out))
+    printed = buffer.getvalue()
+    assert code == 0, printed
+    run_dir = out / "chain" / NAME
+    data = json.loads((run_dir / "run.json").read_text("utf-8"))
+    assert data["findings"]["ERROR"] == 0, (run_dir / "findings.md").read_text("utf-8")
+    status = {c["id"]: c["status"] for c in data["case_results"]}
+    assert status == {"c": "solved", "s": "solved"}
+    with (run_dir / "cases" / "c" / "history.csv").open(encoding="utf-8", newline="") as f:
+        modes = {row["mode"] for row in csv.DictReader(f)}
+    assert modes == {"on", "low"}
+    assert (run_dir / "cases" / "c" / "heatflow.html").is_file()
+    assert (run_dir / "cases" / "c" / "flows.csv").is_file()
+    assert {r.case for r in read_summary(run_dir / "summary.csv")} == {"c", "s"}
+    assert "| ERROR |" not in (run_dir / "findings.md").read_text("utf-8")
 
 
 _RACER = """

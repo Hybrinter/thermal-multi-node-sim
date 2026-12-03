@@ -97,6 +97,15 @@ def _cases() -> list[dict[str, Any]]:
     return cases
 
 
+def _control(case_id: str) -> str | None:
+    """The control scheme of a case as written or inherited through ``like`` (a case
+    that writes a schedule or a control takes neither from its ``like``)."""
+    case = next(c for c in _cases() if c["id"] == case_id)
+    if "schedule" in case or "control" in case:
+        return case.get("control")
+    return _control(case["like"]) if "like" in case else None
+
+
 def _sides() -> dict[str, list[str]]:
     """The flux set ids of each side of the installed study."""
     sets = _json(STUDY)["flux_sets"]
@@ -194,20 +203,25 @@ def test_check_pairs_counts_and_totals(cheap_configs: Path, tmp_path: Path) -> N
     assert (graph_dir / "validation.md").is_file() and (graph_dir / "view.html").is_file()
     pairs = {(p.parts[-3], p.stem) for p in graph_dir.glob("*/resolved/*.json")}
     assert pairs == CHECK_PAIRS
-    graph_conductors = {c["id"] for c in json.loads(GRAPH.read_text("utf-8"))["conductors"]}
-    assert len(graph_conductors) == 20
+    graph_conductors = json.loads(GRAPH.read_text("utf-8"))["conductors"]
+    assert len(graph_conductors) == 26
+    stowed_only = {c["id"] for c in graph_conductors if c.get("poses") == ["stowed"]}
+    assert stowed_only == {"lock_vis", "lock_swir"}
     for env, pose in sorted(CHECK_PAIRS):
         resolved = _json(graph_dir / env / "resolved" / f"{pose}.json")
         assert resolved["schema"] == "tcs-resolved/2"
         assert (graph_dir / env / "resolved" / f"{pose}.view_factors.csv").is_file()
         nodes = [n for n in resolved["nodes"] if n["origin"] == "payload"]
         surfaces = [s for s in resolved["surfaces"] if s["origin"] == "payload"]
-        assert len(nodes) == 16
-        assert len(surfaces) == 38
-        assert graph_conductors <= {c["id"] for c in resolved["conductors"]}
+        assert len(nodes) == 20
+        assert len(surfaces) == 68
+        in_pose = {c["id"] for c in graph_conductors if pose in c.get("poses", [pose])}
+        assert len(in_pose) == (26 if pose == "stowed" else 24)
+        assert in_pose <= {c["id"] for c in resolved["conductors"]}
+        assert stowed_only.isdisjoint(c["id"] for c in resolved["conductors"]) == (pose != "stowed")
         totals = resolved["totals"]
-        assert totals["mass_kg"] == pytest.approx(6.1, abs=1e-9)
-        assert totals["c_j_per_k"] == pytest.approx(4856.34, abs=0.01)
+        assert totals["mass_kg"] == pytest.approx(7.2681, abs=1e-4)
+        assert totals["c_j_per_k"] == pytest.approx(5939.83, abs=0.01)
         assert totals["power_w"]["imaging"] == pytest.approx(50.0, abs=1e-6)
         assert totals["area_m2"] == pytest.approx(sum(s["area_m2"] for s in surfaces), rel=1e-4)
         numerics = resolved["numerics"]
@@ -234,6 +248,8 @@ def test_run_folder_tree(run_dir: Path) -> None:
     sides = _sides()
     for case in _cases():
         folder = f"cases/{case['id']}"
+        if case["kind"] in ("orbit", "transient") and _control(case["id"]) is not None:
+            expected |= {f"{folder}/duty.csv", f"{folder}/modes.csv"}
         if case["kind"] == "orbit":
             expected |= {f"{folder}/{n}" for n in ("history.csv", "state.json")}
             expected.add(f"{folder}/charts/history.png")
@@ -255,7 +271,10 @@ def test_run_folder_tree(run_dir: Path) -> None:
 def test_run_record(run_dir: Path) -> None:
     """run.json: schema, phase seconds, config hashes, solved kinds, bound loads, findings."""
     record = _json(run_dir / "run.json")
-    assert record["schema"] == "tcs-run/3"
+    assert record["schema"] == "tcs-run/4"
+    controlled = {c["id"] for c in _cases() if _control(c["id"]) is not None}
+    assert {c["id"] for c in record["case_results"] if c["control"] is not None} == controlled
+    assert "of_imaging_settle" in controlled and "of_power_loss" not in controlled
     seconds = record["seconds"]
     assert set(seconds) == {"total", "trace", "solve", "report"}
     assert all(value >= 0.0 for value in seconds.values())
@@ -300,11 +319,11 @@ def test_bounds_bracket_the_peaks(summary: list[Row], run_dir: Path) -> None:
     assert "| B1 | ERROR |" not in findings
     tol = float(_json(CONFIGS / "checks.json")["bound_tol_k"])
     hot_case = next(c for c in _cases() if c["id"] == "of_imaging_hot")
-    cold_case = next(c for c in _cases() if c["id"] == "of_idle_cold")
+    cold_case = next(c for c in _cases() if c["id"] == "of_imaging_cold")
     hot_bound = _by_node(summary, "of_hot_bound", str(hot_case["flux"]))
     cold_bound = _by_node(summary, "of_cold_bound_idle", str(cold_case["flux"]))
     peak_hot = _by_node(summary, "of_imaging_hot", str(hot_case["flux"]))
-    peak_cold = _by_node(summary, "of_idle_cold", str(cold_case["flux"]))
+    peak_cold = _by_node(summary, "of_imaging_cold", str(cold_case["flux"]))
     assert set(peak_hot) == set(hot_bound) == set(cold_bound) == set(peak_cold)
     for node, row in peak_hot.items():
         cold_c, hot_c = float(cold_bound[node]["t_min_c"]), float(hot_bound[node]["t_max_c"])

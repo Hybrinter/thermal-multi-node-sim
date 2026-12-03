@@ -39,7 +39,14 @@ EXPECTED = Configs(
         max_split_depth=8,
         bdf2_max_step_ratio=2.0,
     ),
-    orbit=OrbitConfig(dt_s=5.0, tol_k=0.001, max_orbits=2000),
+    orbit=OrbitConfig(
+        dt_s=5.0,
+        tol_k=0.001,
+        max_orbits=2000,
+        settle_orbits=3,
+        settle_tol_k=0.05,
+        settle_duty_tol=0.005,
+    ),
     transient=TransientConfig(
         dt_s=15.0, settle_tol_k=0.1, settle_confirm_orbits=2, default_max_orbits=200
     ),
@@ -71,6 +78,9 @@ OUT_OF_RANGE: list[tuple[str, str, float | int]] = [
     ("orbit", "dt_s", 0.0),
     ("orbit", "tol_k", -0.001),
     ("orbit", "max_orbits", 0),
+    ("orbit", "settle_orbits", 0),
+    ("orbit", "settle_tol_k", 0.0),
+    ("orbit", "settle_duty_tol", -0.005),
     ("transient", "dt_s", -15.0),
     ("transient", "settle_tol_k", 0.0),
     ("transient", "settle_confirm_orbits", 0),

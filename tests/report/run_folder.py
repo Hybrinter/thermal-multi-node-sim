@@ -1,9 +1,13 @@
 """A small synthetic run folder in the layout of spec section 6, for the table and chart tests.
 
 ``build_run`` writes ``summary.csv``, ``margins.csv``, the histories and the peaks of one
-environment with two regimes, four nodes and six cases, with made-up but consistent
-numbers: orbit peaks inside the bounds, the settling transient tends to the peaks of its
-reference, margins follow the limits. No solver, no trace.
+environment with two regimes, four nodes and six cases (the imaging orbit and its settling
+transient run the control scheme ``latch`` of the installed graph, so they have no
+schedule, and have ``duty.csv`` and ``modes.csv``), with made-up but consistent numbers:
+orbit peaks inside the bounds, the settling transient tends to the peaks of its
+reference, margins follow the limits; the modes of the controlled histories are imaging
+in sunlight, idle in eclipse and cameras_on in the middle of the eclipse. No solver, no
+trace.
 
 Every number is rounded to the precision of its table cell, so the rows of
 ``summary_rows``, ``history_of`` and ``peak_rows`` equal the rows read back.
@@ -18,19 +22,26 @@ from pathlib import Path
 from tcs.inputs.case_schema import CaseKind
 from tcs.report.limits import Regime, regime_of
 from tcs.report.tables import (
+    DutyRow,
+    DutyTable,
     History,
     HistoryRow,
+    ModeRow,
     PeakRow,
     SummaryRow,
     case_dir,
+    duty_path,
     history_path,
     input_dir,
     margin_rows,
     margins_path,
+    modes_path,
     peaks_path,
     summary_path,
+    write_duty,
     write_history,
     write_margins,
+    write_modes,
     write_peaks,
     write_summary,
 )
@@ -60,6 +71,9 @@ COLD_OFFSETS_K: tuple[float, ...] = (1.0, 0.5, 0.0)
 PERIOD_S = 5560.0
 SAMPLES = 60
 ECLIPSE: tuple[float, float] = (0.32, 0.68)
+CAMERAS_ON: tuple[float, float] = (0.45, 0.55)
+CONTROL = "latch"
+CONTROLLED: tuple[str, ...] = (ORBIT_HOT, SETTLE)
 SETTLE_ORBITS = 8
 POWER_LOSS_ORBITS = 3
 SETTLE_TOL_K = 0.1
@@ -69,7 +83,8 @@ SETTLE_TOL_K = 0.1
 class NodeSpec:
     """Made-up behaviour of one node (deg C).
 
-    Inputs: hot_mean, hot_amp, cold_mean, cold_amp (float): imaging and off orbits;
+    Inputs: hot_mean, hot_amp, cold_mean, cold_amp (float): imaging (control scheme) and
+        off orbits;
         start_gap (float): settling transient distance at the start;
         operating, survival (tuple[float | None, float | None]): cold and hot limits.
     """
@@ -133,10 +148,21 @@ def _temp(case: str, node: str, t_s: float) -> float:
 
 
 def _mode(case: str, t_s: float) -> str:
-    """Power mode in force in a case at time t_s."""
+    """Power mode in force in a case at time t_s: the control scheme ``latch`` of the
+    installed graph images in sunlight, idles in eclipse and has the cameras on in the
+    ``CAMERAS_ON`` part of the eclipse."""
     if case in (ORBIT_HOT, SETTLE):
-        return "imaging" if _sunlit(t_s) else "idle"
+        if _sunlit(t_s):
+            return "imaging"
+        phase = (t_s % PERIOD_S) / PERIOD_S
+        return "cameras_on" if CAMERAS_ON[0] <= phase < CAMERAS_ON[1] else "idle"
     return "off"
+
+
+def mode_of_step(case: str, i: int, times: list[float]) -> str:
+    """Mode of row i of a history (the step ending at row i; row 0 repeats row 1): the
+    mode at the start of that step."""
+    return _mode(case, times[max(i, 1) - 1])
 
 
 def _orbits(case: str) -> int:
@@ -150,9 +176,15 @@ def _orbits(case: str) -> int:
 
 def history_of(case: str) -> History:
     """History table of a case in ``HISTORY_CASES`` (or the power-loss run)."""
+    times = _times(_orbits(case))
     rows = tuple(
-        HistoryRow(t, _sunlit(t), _mode(case, t), tuple(_t3(_temp(case, n, t)) for n in NODES))
-        for t in _times(_orbits(case))
+        HistoryRow(
+            t,
+            _sunlit(t),
+            mode_of_step(case, i, times),
+            tuple(_t3(_temp(case, n, t)) for n in NODES),
+        )
+        for i, t in enumerate(times)
     )
     return History(NODES, rows)
 
@@ -215,24 +247,26 @@ class _Point:
     pose: str
     beta_deg: float | None
     schedule: str | None
-    duty: float | None
     mode: str | None
     life: str | None
     fluxes: tuple[str, ...]
 
 
 POINTS: dict[str, _Point] = {
-    BOUND_HOT: _Point(CaseKind.BOUND_HOT, "operating", None, None, None, "imaging", None,
-                      HIGH_FLUXES),
-    BOUND_COLD: _Point(CaseKind.BOUND_COLD, "stowed", None, None, None, "off", None, LOW_FLUXES),
-    ORBIT_HOT: _Point(CaseKind.ORBIT, "operating", 75.0, "imaging", 0.5, None, "eol",
-                      ("high_combined",)),
-    ORBIT_COLD: _Point(CaseKind.ORBIT, "stowed", 0.0, "off", None, None, "bol", ("low_olr",)),
-    SETTLE: _Point(CaseKind.TRANSIENT, "operating", 75.0, "imaging", 0.5, None, "eol",
-                   ("high_combined",)),
-    POWER_LOSS: _Point(CaseKind.TRANSIENT, "stowed", 0.0, "off", None, None, "bol",
-                       ("low_olr",)),
+    BOUND_HOT: _Point(CaseKind.BOUND_HOT, "operating", None, None, "imaging", None, HIGH_FLUXES),
+    BOUND_COLD: _Point(CaseKind.BOUND_COLD, "stowed", None, None, "off", None, LOW_FLUXES),
+    ORBIT_HOT: _Point(CaseKind.ORBIT, "operating", 75.0, None, None, "eol", ("high_combined",)),
+    ORBIT_COLD: _Point(CaseKind.ORBIT, "stowed", 0.0, "off", None, "bol", ("low_olr",)),
+    SETTLE: _Point(CaseKind.TRANSIENT, "operating", 0.0, None, None, "eol", ("high_combined",)),
+    POWER_LOSS: _Point(CaseKind.TRANSIENT, "stowed", 0.0, "off", None, "bol", ("low_olr",)),
 }  # fmt: skip
+
+
+DUTY: dict[str, tuple[float, float, float, float, float]] = {
+    ORBIT_HOT: (0.64, 0.63, 0.65, 1.0, 4.0),
+    SETTLE: (0.64, 0.6, 0.64, 1.0, 4.0),
+}
+"""duty, duty_min, duty_max, duty_of_sunlit and switches_per_orbit of the controlled cases."""
 
 
 def _row(
@@ -248,13 +282,15 @@ def _row(
     orbits = None if is_bound else _orbits(case)
     settle = settle_orbit() if case == SETTLE else None
     settle_h = None if settle is None else round(settle * PERIOD_S / 3600.0, 6)
+    duty = DUTY.get(case)
     return SummaryRow(
         ENVIRONMENT, case, point.kind, regime, flux, point.life, point.pose, ATTITUDE, None,
-        None, point.beta_deg, point.schedule, point.duty, point.mode, node, t_max, t_min,
+        None, point.beta_deg, point.schedule, point.mode, node, t_max, t_min,
         extra.get("t_mean_c"), extra.get("t_orbit_mean_c"), extra.get("max_rate_c_per_min"),
         cold, hot, margin_cold, margin_hot, True, orbits, settle, settle_h, 1.5e-09,
         0.25, 0.75, extra.get("envelope_load_w"), extra.get("envelope_beta_deg"),
-        extra.get("envelope_angle_deg"),
+        extra.get("envelope_angle_deg"), None if duty is None else CONTROL,
+        *(duty if duty is not None else (None,) * 5),
     )  # fmt: skip
 
 
@@ -296,7 +332,28 @@ def summary_rows() -> list[SummaryRow]:
 
 def run_record() -> dict[str, object]:
     """The minimal ``run.json`` of the synthetic run."""
-    return {"schema": "tcs-run/3", "graph": {"name": GRAPH}, "cases": {"name": CASES}}
+    return {"schema": "tcs-run/4", "graph": {"name": GRAPH}, "cases": {"name": CASES}}
+
+
+def duty_table(case: str) -> DutyTable:
+    """``duty.csv`` of a controlled case: one row per orbit of its output."""
+    share = DUTY[case][0]
+    rows = tuple(
+        DutyRow(o, 0.64, 4, (share, round(0.36 - 0.1, 6), 0.1)) for o in range(1, _orbits(case) + 1)
+    )
+    return DutyTable(("imaging", "idle", "cameras_on"), rows)
+
+
+def mode_rows(case: str) -> list[ModeRow]:
+    """``modes.csv`` of a controlled case: the changes of its history (no rule: the
+    synthetic modes follow the orbit)."""
+    history = history_of(case)
+    out: list[ModeRow] = []
+    for i in range(2, len(history.rows)):
+        if history.rows[i].mode != history.rows[i - 1].mode:
+            t = history.rows[i - 1].t_s
+            out.append(ModeRow(int(t // PERIOD_S) + 1, t, history.rows[i].mode, None, None, None))
+    return out
 
 
 def copy_inputs(run_dir: Path) -> None:
@@ -328,3 +385,6 @@ def build_run(run_dir: Path, inputs: bool = False) -> None:
         write_history(history_path(case_dir(run_dir, case)), history_of(case))
     for case in PEAK_CASES:
         write_peaks(peaks_path(case_dir(run_dir, case)), peak_rows(case))
+    for case in CONTROLLED:
+        write_duty(duty_path(case_dir(run_dir, case)), duty_table(case))
+        write_modes(modes_path(case_dir(run_dir, case)), mode_rows(case))

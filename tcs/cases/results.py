@@ -15,7 +15,7 @@ Cells by kind (a cell that does not apply is None, an empty cell):
       ``converged``, ``energy_imbalance`` of branch 0; ``q_mount_mean_w =
       q_mount_max_w`` = the mount flow of branch 0. Hot bound: ``envelope_load_w``,
       ``envelope_beta_deg`` and ``envelope_angle_deg`` of the node. ``life``,
-      ``beta_deg``, ``schedule``, ``duty``, ``t_mean_c``, ``t_orbit_mean_c``, the rate,
+      ``beta_deg``, ``schedule``, ``t_mean_c``, ``t_orbit_mean_c``, the rate,
       the margins and ``orbits`` stay empty: a bound is not a pass or fail criterion.
     - Orbit: peaks of the last orbit, time mean over it, the orbit-mean state (branch 0),
       the largest rate, margins, ``converged``, ``orbits``, ``energy_imbalance`` of the
@@ -27,6 +27,10 @@ Cells by kind (a cell that does not apply is None, an empty cell):
       ``settle_time_h``, the end time of that orbit in hours. A set-duration transient
       leaves these three empty.
     - Rates are K per minute, equal to deg C per minute.
+    - An orbit or transient with a control scheme: ``control`` (the scheme id), ``duty``,
+      ``duty_min``, ``duty_max``, ``duty_of_sunlit`` and ``switches_per_orbit``
+      (``duty.duty_of``), the same on every row of the case. Without a scheme, and for a
+      bound, the six are empty.
 
 Functions: orientation_word, summary_rows.
 
@@ -45,6 +49,7 @@ from ..report.limits import Regime, applicable_limits, margins, regime_of
 from ..report.tables import SummaryRow
 from ..types import FloatArray, k_to_c
 from .bounds import BoundSolve
+from .duty import DutyResult, duty_of
 from .point import Point
 from .settle import Stopped
 from .solve_case import BoundSolution, CaseSolution, OrbitSolution, TransientSolution
@@ -96,7 +101,7 @@ def _row(
         environment=case.environment or "", case=case.id, kind=case.kind, regime=regime,
         flux=flux, life=None, pose=case.pose or "", attitude=attitude,
         orientation=orientation, orientation_index=index, beta_deg=None, schedule=None,
-        duty=None, mode=None, node=node, t_max_c=peaks_c[0], t_min_c=peaks_c[1],
+        mode=None, node=node, t_max_c=peaks_c[0], t_min_c=peaks_c[1],
         t_mean_c=None, t_orbit_mean_c=None, max_rate_c_per_min=None,
         limit_cold_c=limits[0], limit_hot_c=limits[1], margin_cold_k=None,
         margin_hot_k=None, converged=None, orbits=None, settle_orbit=None,
@@ -153,7 +158,7 @@ class _Timed:
         (FloatArray (N,)); t_orbit_mean_k (FloatArray (N,) | None): orbit only;
         converged (bool | None); orbits (int); imbalance (float); q_mount_w
         (tuple[float, float] | None); settle_orbit (FloatArray (N,) | None): 0 where
-        not settled; period_s (float).
+        not settled; period_s (float); duty (DutyResult | None): with a control scheme.
     """
 
     case: CaseDef
@@ -171,6 +176,7 @@ class _Timed:
     q_mount_w: tuple[float, float] | None
     settle_orbit: FloatArray | None  # np.ndarray[float64, (N,)]
     period_s: float
+    duty: DutyResult | None
 
 
 def _timed_of(solution: OrbitSolution | TransientSolution) -> _Timed:
@@ -186,7 +192,8 @@ def _timed_of(solution: OrbitSolution | TransientSolution) -> _Timed:
         return _Timed(
             solution.case, solution.point, problem.outputs, names, res.t_max_k, res.t_min_k,
             series.t_mean_k, series.rate_k_per_min, res.branches[0].temps_k, res.converged,
-            res.orbits, series.imbalance, series.q_mount_w, None, problem.plan.period_s,
+            res.orbits, series.imbalance, series.q_mount_w, None, problem.period_s,
+            duty_of(solution),
         )  # fmt: skip
     run = solution.run
     totals = run.totals
@@ -195,7 +202,7 @@ def _timed_of(solution: OrbitSolution | TransientSolution) -> _Timed:
     return _Timed(
         solution.case, solution.point, problem.outputs, names, totals.t_max_k, totals.t_min_k,
         totals.t_mean_k, totals.rate_k_per_min, None, converged, run.orbits_run,
-        totals.imbalance, totals.q_mount_w, settle, problem.plan.period_s,
+        totals.imbalance, totals.q_mount_w, settle, problem.period_s, duty_of(solution),
     )  # fmt: skip
 
 
@@ -208,6 +215,7 @@ def _timed_rows(timed: _Timed, limits: Mapping[str, Limits | None]) -> list[Summ
     case, point = timed.case, timed.point
     regime = regime_of(point.schedule)
     mount = timed.q_mount_w
+    duty = timed.duty
     out: list[SummaryRow] = []
     for i in timed.outputs:
         name = timed.names[i]
@@ -229,7 +237,6 @@ def _timed_rows(timed: _Timed, limits: Mapping[str, Limits | None]) -> list[Summ
                 life=point.life.value.lower(),
                 beta_deg=point.beta_deg,
                 schedule=point.schedule,
-                duty=point.duty,
                 t_mean_c=k_to_c(float(timed.t_mean_k[i])),
                 t_orbit_mean_c=None if mean is None else k_to_c(float(mean[i])),
                 max_rate_c_per_min=float(timed.rate_k_per_min[i]),
@@ -242,6 +249,12 @@ def _timed_rows(timed: _Timed, limits: Mapping[str, Limits | None]) -> list[Summ
                 energy_imbalance=timed.imbalance,
                 q_mount_mean_w=None if mount is None else mount[0],
                 q_mount_max_w=None if mount is None else mount[1],
+                control=None if duty is None else duty.control,
+                duty=None if duty is None else duty.duty,
+                duty_min=None if duty is None else duty.duty_min,
+                duty_max=None if duty is None else duty.duty_max,
+                duty_of_sunlit=None if duty is None else duty.duty_of_sunlit,
+                switches_per_orbit=None if duty is None else duty.switches_per_orbit,
             )
         )
     return out

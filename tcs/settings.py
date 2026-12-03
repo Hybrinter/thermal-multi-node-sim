@@ -98,11 +98,20 @@ class OrbitConfig:
         dt_s (float): largest time step, s.
         tol_k (float): repeat tolerance, K.
         max_orbits (int): largest number of orbits to integrate.
+        settle_orbits (int): with a control scheme, the orbits whose peaks are compared
+            (``solve.solve_cyclic_controlled``). With ``max_orbits`` below twice it the
+            stop test cannot be made (rule E9).
+        settle_tol_k (float): with a control scheme, tolerance of those peaks, K.
+        settle_duty_tol (float): with a control scheme, tolerance of the mean share of
+            a power mode (a share is between 0 and 1).
     """
 
     dt_s: float
     tol_k: float
     max_orbits: int
+    settle_orbits: int
+    settle_tol_k: float
+    settle_duty_tol: float
 
 
 @dataclass(slots=True, frozen=True)

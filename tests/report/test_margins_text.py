@@ -1,8 +1,11 @@
 """Tests of the margins block that run prints."""
 
+import dataclasses
+
 from tcs.report.limits import Regime
-from tcs.report.margins_text import HEADER, MAX_LINES, group_margins, margin_block
+from tcs.report.margins_text import HEADER, MAX_LINES, duty_block, group_margins, margin_block
 from tcs.report.tables import MarginRow
+from tests.report.run_folder import ORBIT_HOT, SETTLE, summary_rows
 
 
 def _row(
@@ -46,3 +49,19 @@ def test_block_that_does_not_fit() -> None:
     assert [line.split()[0] for line in block[1:-1]] == [f"e{i:02d}" for i in range(14, 4, -1)]
     assert block[-1] == "  ... 6 more environment and regime groups in margins.csv"
     assert margin_block([]) == ["margins: margins.csv has no rows"]
+
+
+def test_duty_block() -> None:
+    """One line per controlled case in summary order, two decimals of the table cells,
+    n/a for an empty duty, none for a case without a scheme."""
+    rows = [row for row in summary_rows() if row.case != SETTLE]
+    hot = [i for i, row in enumerate(rows) if row.case == ORBIT_HOT]
+    rows[hot[0]] = dataclasses.replace(rows[hot[0]], duty=0.3749996, duty_min=0.0049996,
+                                       duty_max=0.995)  # fmt: skip
+    settle = [dataclasses.replace(row, case="s2", duty=None, duty_min=None, duty_max=None)
+              for row in summary_rows() if row.case == SETTLE]  # fmt: skip
+    assert duty_block([*rows, *settle]) == [
+        f"  {ORBIT_HOT}  duty 0.38 [0.01-0.99]  latch",
+        "  s2  duty n/a  latch",
+    ]
+    assert duty_block([row for row in summary_rows() if row.control is None]) == []

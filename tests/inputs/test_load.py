@@ -54,7 +54,7 @@ def test_duplicate_key_nested(example: dict[str, Any]) -> None:
     )
     loaded = graph_from_text(text, "baseline.json")
     objs = [f.obj for f in loaded.findings if f.rule == "S1"]
-    assert objs == ["baseline.json:nodes[kick_stbd].surfaces[stbd_inner].normal"]
+    assert objs == ["baseline.json:nodes[kick_stbd_rest].surfaces[stbd_inner].normal"]
 
 
 def test_invalid_json_is_s1() -> None:
@@ -65,13 +65,13 @@ def test_invalid_json_is_s1() -> None:
 
 def test_unknown_key_is_s2(example: dict[str, Any]) -> None:
     """A misspelled key is S2 with the path and the allowed keys."""
-    surface = example["graph"]["nodes"][8]["surfaces"][0]
+    surface = example["graph"]["nodes"][12]["surfaces"][0]
     surface["x_mm"] = surface.pop("x_m")
     loaded = graph_from_text(format_json(example["graph"]), "baseline.json")
     assert loaded.value is None
     objs = {f.obj: f.message for f in loaded.findings}
-    assert "baseline.json:nodes[kick_stbd].surfaces[stbd_outer].x_mm" in objs
-    assert "baseline.json:nodes[kick_stbd].surfaces[stbd_outer].x_m" in objs
+    assert "baseline.json:nodes[kick_stbd_rest].surfaces[stbd_outer].x_mm" in objs
+    assert "baseline.json:nodes[kick_stbd_rest].surfaces[stbd_outer].x_m" in objs
     assert set(rules(loaded.findings)) == {"S2"}
 
 

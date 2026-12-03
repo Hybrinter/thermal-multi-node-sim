@@ -16,10 +16,15 @@ Non-obvious behaviour:
     - Every surface names a finish (payload and near surfaces alike). A finish has an
       absorptance per life; a finish that does not age has two equal values.
       ``min_temp_c`` of a finish is stored as ``min_temp_k``.
+    - A control scheme (``controls``) chooses the power mode from node temperatures. A
+      rule names a limit of its sensed nodes and two offsets in K from it; each sensed
+      node uses its own value of that limit. A ``hot_*`` limit makes a rule that trips
+      upward, a ``cold_*`` limit one that trips downward (``LimitName.hot``).
 
-Satisfies: spec 5.3, 5.5 (thermal tool redesign).
+Satisfies: spec 5.3, 5.5 (thermal tool redesign); closed-loop duty plan, "Control scheme".
 """
 
+import enum
 import math
 from dataclasses import dataclass
 
@@ -163,6 +168,8 @@ class ConductorDef:
         parts (tuple[ConductorPart, ...]): series parts; empty when switched.
         switch (SwitchDef | None): the switch; None for a fixed conductor.
         prov (Provenance): record-level note/src/tag (optional).
+        poses (tuple[str, ...] | None): the graph poses in which the conductor exists;
+            None (the key left out) is every pose. Graph files only.
     """
 
     id: str
@@ -171,6 +178,11 @@ class ConductorDef:
     parts: tuple[ConductorPart, ...]
     switch: SwitchDef | None
     prov: Provenance
+    poses: tuple[str, ...] | None = None
+
+    def in_pose(self, pose: str) -> bool:
+        """True when the conductor exists in a pose. Inputs: pose (str). Outputs: bool."""
+        return self.poses is None or pose in self.poses
 
 
 @dataclass(slots=True, frozen=True)
@@ -235,6 +247,78 @@ class PowerRow:
     prov: Provenance
 
 
+class LimitName(enum.Enum):
+    """The four temperature limits of a node, by the key of the file."""
+
+    COLD_SURVIVAL = "cold_survival_c"
+    COLD_OPERATING = "cold_operating_c"
+    HOT_OPERATING = "hot_operating_c"
+    HOT_SURVIVAL = "hot_survival_c"
+
+    @property
+    def hot(self) -> bool:
+        """True for an upper limit. Outputs: bool."""
+        return self in (LimitName.HOT_OPERATING, LimitName.HOT_SURVIVAL)
+
+
+class RuleWhen(enum.Enum):
+    """When a latched rule commands its mode (file words in lower case)."""
+
+    ALWAYS = "ALWAYS"
+    SUNLIT = "SUNLIT"
+    ECLIPSE = "ECLIPSE"
+
+
+@dataclass(slots=True, frozen=True)
+class ControlRule:
+    """One latch rule of a control scheme.
+
+    Inputs:
+        id (str): unique in the scheme.
+        sense (tuple[str, ...]): ids of the nodes whose temperature the rule reads.
+        limit (LimitName): the limit of each sensed node the two offsets count from.
+        trip_offset_k, reset_offset_k (float): the rule latches when any sensed node
+            passes ``limit + trip_offset_k`` and releases when every sensed node is back
+            past ``limit + reset_offset_k``, K.
+        mode (str): the power mode a latched rule commands (``off`` or a graph mode).
+        when (RuleWhen): the part of the orbit in which it commands.
+    """
+
+    id: str
+    sense: tuple[str, ...]
+    limit: LimitName
+    trip_offset_k: float
+    reset_offset_k: float
+    mode: str
+    when: RuleWhen
+
+
+@dataclass(slots=True, frozen=True)
+class ControlDef:
+    """One control scheme: two default modes and latch rules in priority order.
+
+    Inputs:
+        id (str); default_sunlit, default_eclipse (str): the mode without a commanding
+            rule, in sunlight and in eclipse; rules (tuple[ControlRule, ...]): the first
+            latched rule whose ``when`` matches commands; prov (Provenance).
+    """
+
+    id: str
+    default_sunlit: str
+    default_eclipse: str
+    rules: tuple[ControlRule, ...]
+    prov: Provenance
+
+    def modes(self) -> tuple[str, ...]:
+        """Every mode the scheme can command, each once, defaults first.
+
+        Outputs: tuple[str, ...]: sunlit default, eclipse default, then the rule modes
+        in rule order.
+        """
+        found = [self.default_sunlit, self.default_eclipse, *(r.mode for r in self.rules)]
+        return tuple(dict.fromkeys(found))
+
+
 @dataclass(slots=True, frozen=True)
 class Footprint:
     """Area of the mount plane the payload covers (a hole for environment plates).
@@ -295,6 +379,16 @@ class Limits:
     max_rate_k_per_s: float | None
     prov: Provenance
 
+    def value_k(self, name: LimitName) -> float | None:
+        """One limit by its name. Inputs: name (LimitName). Outputs: float | None, K."""
+        if name is LimitName.COLD_SURVIVAL:
+            return self.cold_survival_k
+        if name is LimitName.COLD_OPERATING:
+            return self.cold_operating_k
+        if name is LimitName.HOT_OPERATING:
+            return self.hot_operating_k
+        return self.hot_survival_k
+
 
 @dataclass(slots=True, frozen=True)
 class GraphNode:
@@ -338,7 +432,9 @@ class Graph:
         name, description, frame (str): ``name`` must equal the file stem (S9).
         totals (Totals | None); materials, finishes, poses (dict by id);
         power (tuple[PowerRow, ...]); mount (GraphMount | None);
-        nodes (tuple[GraphNode, ...]); conductors (tuple[ConductorDef, ...]).
+        nodes (tuple[GraphNode, ...]); conductors (tuple[ConductorDef, ...]);
+        controls (dict[str, ControlDef]): control schemes by id, empty when the file
+        has none.
     """
 
     source: str
@@ -353,3 +449,4 @@ class Graph:
     mount: GraphMount | None
     nodes: tuple[GraphNode, ...]
     conductors: tuple[ConductorDef, ...]
+    controls: dict[str, ControlDef]

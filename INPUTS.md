@@ -110,8 +110,14 @@ the cases. The designer reads `margins.csv` of a run. See `README.md`.
 - Duty cycle: the fraction of time the instrument runs at full power. The 50 percent
   figure is representative only. Duty cycle is a DESIGN PARAMETER of the study; results
   must show performance against duty cycle, not at one value.
+  SUPERSEDED (GIVEN 2026-12-02): the duty cycle is no longer a design input. The payload's
+  own temperatures decide when it images, and the achieved duty is a result of each run.
+  The power modes and the control rules are in section 13.7.
 - Imaging does not run in eclipse. The Jetson is on the whole time. Assume the Jetson can
   be made to dissipate 25 W in eclipse if that helps (it can act as a heater).
+  Amended (GIVEN 2026-12-02, section 13.7): the Jetson is on in every mode except `off`;
+  the trial control scheme never images in eclipse. In eclipse it may switch the two
+  cameras on (mode `cameras_on`, no imaging) to warm the optics.
 - The aperture is open. The lenses see the Earth the whole time on-facility.
 - Mounting surface temperature: 0 to 30 C, an Aegis estimate believed to come from a
   sensor on an earlier, similar mission. Aegis cannot share its thermal model (CUI).
@@ -258,9 +264,10 @@ Owner decisions (GIVEN 2026-12-01):
 - Kickplates face port and starboard.
 - Port kickplate: carries the Jetson (right side in the CAD images).
 - Starboard kickplate: carries the motor in a cut-out (left side in the CAD images).
-  SUPERSEDED (GIVEN 2026-12-02) for the gimbal3 graphs: the Jetson is on the starboard
-  kickplate and the motor on the port kickplate (section 13.1). `graphs/baseline.json`
-  keeps the layout of this section.
+  SUPERSEDED (GIVEN 2026-12-02): the Jetson is on the starboard kickplate and the motor
+  on the port kickplate (section 13.1). Since 2026-12-02 `graphs/baseline.json` is the
+  CAD geometry of section 13; the graph with the layout of this section was removed
+  (section 13.6).
 - The owner believes ISS structure blocks the starboard view of deep space. Only port,
   ram, and wake (stern) see deep space in a meaningful way on-facility.
   SUPERSEDED (GIVEN 2026-12-01): the geometry is mirrored to ELC-3 Site 3 until the polar
@@ -435,6 +442,22 @@ remainder of the total (plate size OPEN).
 Jetson on/off switching and its power level are design parameters. The SWIR camera has no
 thermoelectric cooler as far as the owner knows; its model is OPEN.
 
+Power per mode (added 2026-12-02, section 13.7). The table above is the mode `imaging`.
+The graph holds five modes (`graphs/baseline.json`, `power` and `totals.power_w`):
+
+| Mode | Visible camera | SWIR camera | Motor (stage + controller) | Jetson | EPS losses | Total (W) |
+|---|---|---|---|---|---|---|
+| `imaging` | 5 | 5 | 5 + 5 | 25 | 5 | 50 |
+| `cameras_on` | 5 | 5 | 0 | 10 | 2.22 | 22.2 |
+| `idle` | 0 | 0 | 0 | 10 | 1.11 | 11.1 |
+| `heater` | 0 | 0 | 0 | 25 | 2.78 | 27.8 |
+| `off` | 0 | 0 | 0 | 0 | 0 | 0 |
+
+The EPS loss is 1/9 of the power delivered to the other sources in the same mode (10
+percent of the EPS input; DERIVED). `cameras_on` is GIVEN 2026-12-02: both cameras on
+without imaging, the motor off, the Jetson at about 10 W. No control scheme uses `heater`
+yet.
+
 The values in the table above are the owner's BUDGET values. The model uses them. The
 datasheet values below are for comparison only (added 2026-11-30):
 
@@ -607,6 +630,8 @@ Notes:
   concerns about them; the safety case must be researched before they are carried.
 - Operational levers: utilization (duty cycle), Jetson power level and on/off schedule,
   Jetson as an eclipse heater on-facility, the 4 Wh heater battery off-facility.
+  Amended (GIVEN 2026-12-02, section 13.7): the duty cycle is a result, not a lever. The
+  lever is the control scheme: its modes, sensed nodes and trip and reset temperatures.
 
 ## 7. Scoping checks (DERIVED, to be verified by the model)
 
@@ -1311,6 +1336,22 @@ text is kept and marked SUPERSEDED. No section was renumbered or renamed, so eve
 | 8A.1 | Table A: candidates of the trade; life chosen per run | Decisions block added; table A marked as reference, only the 10 mil row used (finish `silver_teflon_10mil`, `min_temp_c` -40 C); AZ-93, AZW/LA-II and 5 mil NOT USED by the tool | Owner decision | GIVEN 2026-12-01 |
 | 12 | Rows that named `study.json` `coatings` and the flux sets `hot`, `cold`; `cases` of the environment files | Rows 1, 2.1, 2.2, 6, 8.1/8A.2, 8.2/8A.4, 8.3/8A.1 point to the finishes of the graph, the six flux sets with `side`, `solar_constant_w_per_m2`, `mission_window`, and `cases/baseline.json`; a line on `configs/` | Tool files changed | `design/thermal_sim_redesign_spec.md` 4.1 to 4.4 |
 | title, paths | Title "Thermal Coating Study"; folder `thermal_coating_study/` | Title "Thermal Multi-Node Simulation"; folder `thermal_multi_node_sim/` | Owner decision | GIVEN 2026-12-02 |
+| 3.1, 12, 13 | `graphs/baseline.json`: the graph of the first study; the CAD geometry in four `gimbal3_*` files | `graphs/baseline.json` and `cases/baseline.json` hold the CAD geometry and its cases; the first graph is removed; section 13.6 added | Owner decision | GIVEN 2026-12-02 |
+
+## 11D. Change log (2026-12-02, duty cycle as a result)
+
+Scope: the owner's decision of 2026-12-02 that the duty cycle is a result of the run, not
+an input (section 13.7). Old text is kept and marked SUPERSEDED or Amended. No section was
+renumbered or renamed.
+
+| Section | Was | Is now | Why | Source |
+|---|---|---|---|---|
+| 2.2 | Duty cycle a design parameter; results against duty cycle | SUPERSEDED: the temperatures decide when the payload images; the duty is a result | Owner decision | GIVEN 2026-12-02 |
+| 2.2 | Imaging does not run in eclipse; the Jetson on the whole time | Amended: the Jetson is off only in mode `off`; in eclipse the scheme may switch the cameras on without imaging | Owner decision | GIVEN 2026-12-02 |
+| 5.2 | One power table (imaging) | Table of the five modes added; new mode `cameras_on` (22.2 W) | Owner decision | GIVEN 2026-12-02 |
+| 6 | Utilization (duty cycle) is a lever | Amended: the control scheme is the lever | Owner decision | GIVEN 2026-12-02 |
+| 12 | Rows 2.2, 5.2, 13 | `controls` of the graph added; case count 22 | Tool files changed | - |
+| 13.7 | - | Added: power modes, the trial control scheme `latch`, first results, where the tool reports the duty | Owner decision | GIVEN 2026-12-02; thresholds ASSUMED |
 
 ## 12. Where the values of this file are held in the tool files (added 2026-12-01)
 
@@ -1324,7 +1365,7 @@ holds a value of that section. Paths are relative to `thermal_multi_node_sim/`.
 | 0 | all files | `tag` on each value (same tag words), `src`, `note` |
 | 1 | `graphs/baseline.json` | `finishes.silver_teflon_10mil` and the `finish` of the 28 surfaces that took the coating (since 2026-12-02; until then `study.json` `coatings`, the swept candidates) |
 | 2.1 | `environments/transfer.json`, `environments/worksite.json`; `cases/baseline.json` | environments: whole files: tray node, `mount`, `attitude` (free), `poses`; cases: the cases of `transfer` and `worksite` (until 2026-12-02 `cases` of the environment files) |
-| 2.2 | `environments/on_facility.json`; `graphs/baseline.json`; `cases/baseline.json` | on-facility file: `nodes`, `mount`, `sky`; graph: `power`; cases: the cases of `on_facility` (until 2026-12-02 `cases` of the environment file) |
+| 2.2 | `environments/on_facility.json`; `graphs/baseline.json`; `cases/baseline.json` | on-facility file: `nodes`, `mount`, `sky`; graph: `power`, `controls` (since 2026-12-02, section 13.7); cases: the cases of `on_facility` (until 2026-12-02 `cases` of the environment file), each orbit with a `control` or a `schedule` |
 | 2.3 | `study.json` | `guideline_c` |
 | 2.4 | `environments/on_facility.json` | `mount`, `finishes.pc_plate`, `nodes` (`facility`; `neighbours` with its surface `facility_underside`), `sky` |
 | 3.1 | `graphs/baseline.json`; `environments/on_facility.json` | graph: `frame`; environment: `placement` (`rotate` empty), `attitude`, `sky` (`elc_deck_upper`, `elc_wall_port`, `starboard_far`) |
@@ -1333,7 +1374,7 @@ holds a value of that section. Paths are relative to `thermal_multi_node_sim/`.
 | 4, 8A.3 | `graphs/baseline.json`; environment files | graph: `conductors` (parts); environment: `mount.g_w_per_k` (on-facility 0.1 W/K, src INPUTS 2.4) |
 | 5.0 | `graphs/baseline.json` | `label` and `note` of each node |
 | 5.1 | `graphs/baseline.json` | `mass` of each node; `totals.mass_kg` |
-| 5.2 | `graphs/baseline.json` | `power` (watts per mode); `totals.power_w` |
+| 5.2 | `graphs/baseline.json` | `power` (watts per mode; mode `cameras_on` since 2026-12-02); `totals.power_w` |
 | 5.3 | `graphs/baseline.json` | `limits` of each node |
 | 6 | graph files | `finishes` and the `finish` of each surface; a design change is a new graph file (until 2026-12-02 also `study.json` `coatings`) |
 | 7 | none | scoping checks; the tool computes these results |
@@ -1343,8 +1384,8 @@ holds a value of that section. Paths are relative to `thermal_multi_node_sim/`.
 | 8.5 | none | superseded by section 5 |
 | 8A.5 | none | no heat pipe in the example; a conductor `switch` holds one |
 | 9 | all files | values tagged ASSUMED or OPEN; the validation report lists them (rule P1) |
-| 10, 11, 11A, 11B, 11C | none | index and change logs |
-| 13 | `graphs/gimbal3_operating.json`, `graphs/gimbal3_stowed.json`; `cases/gimbal3_operating.json`, `cases/gimbal3_stowed.json` | graph: `frame`, `surfaces`, `mass`, `power`, `conductors`, `mount.footprint`, `totals`; cases: the baseline cases split by pose, plus `of_imaging_hot_neg` |
+| 10, 11, 11A, 11B, 11C, 11D | none | index and change logs |
+| 13 | `graphs/baseline.json`; `cases/baseline.json` (since 2026-12-02, section 13.6; before that the four `gimbal3_*` files) | graph: `frame`, `surfaces`, `mass`, `power`, `conductors` (`poses` on the two launch-lock contacts), `mount.footprint`, `totals`, `controls` (13.7); cases: the cases of the first baseline plus `of_imaging_hot_neg`; since 13.7 the 22 cases listed there |
 
 The numerical settings of the tool (until 2026-12-02 `numerics` of `study.json`) are in
 `configs/*.json`. No section of this file holds them. The mission window and the solar
@@ -1355,10 +1396,11 @@ constant come from `design/thermal_sim_redesign_spec.md` section 4.2.
 Source: the SolidWorks assembly `gimbal.3.SLDASM` and the vendor STEP files of the folder
 `PACT 11.19` (owner, 2026-12-02), read through the SolidWorks API and Open CASCADE. The
 assembly is an approximation: several parts are not mated (13.5). The files are not in
-this folder. Tool files: `graphs/gimbal3_operating.json`, `graphs/gimbal3_stowed.json`,
-`cases/gimbal3_operating.json`, `cases/gimbal3_stowed.json`. They run in the environment
-`on_facility`. `graphs/baseline.json` and `environments/on_facility.json`
-keep the layout of sections 3 and 4 and were not changed.
+this folder. Tool files: `graphs/baseline.json` and `cases/baseline.json` (section 13.6;
+when this section was written they were `graphs/gimbal3_operating.json`,
+`graphs/gimbal3_stowed.json`, `cases/gimbal3_operating.json` and
+`cases/gimbal3_stowed.json`, and "the gimbal3 graphs" below means that geometry).
+`environments/on_facility.json` keeps the site of sections 3 and 4 and was not changed.
 
 ### 13.1 Layout correction (GIVEN 2026-12-02)
 
@@ -1465,3 +1507,73 @@ keep the layout of sections 3 and 4 and were not changed.
   axis (13.2); this offset is not modelled. Tried on 2026-12-02 with the offset toward
   starboard (which end it points to is not known): peaks 0.6 to 1.0 K lower in
   `of_imaging_hot_neg`, 0.7 to 0.9 K lower in `of_idle_cold`.
+
+### 13.6 The CAD geometry is the baseline (GIVEN 2026-12-02)
+
+- Owner decision: the gimbal3 graphs are the baseline, and the graph of the first study
+  (16 nodes, 38 surfaces, 6.1 kg, Jetson on the port kickplate) is removed with its
+  results. Reason: results start clean on a model that mostly matches the actual design.
+- One graph file, `graphs/baseline.json`, and one case file, `cases/baseline.json`
+  (20 cases: those of the first baseline plus `of_imaging_hot_neg`). The two gimbal3
+  graphs differed only in the two contacts of the lens barrels in the launch lock
+  (`lock_vis`, `lock_swir`). A conductor may now name the poses it exists in (key
+  `poses`, `graphs/README.md`); these two name `stowed`.
+- Counts of the baseline: 20 payload nodes, 68 surfaces, 26 conductors (24 in the pose
+  `operating`), 7.27 kg. Silver Teflon 10 mil covers 54 of the 68 surfaces. The
+  "28 surfaces" of sections 1 and 8A.1 is the count of the first baseline.
+- The values of sections 3.2, 3.3, 4 and 5.1A that described the first graph (plate
+  sizes, 6.1 kg, the strap of the Jetson) are superseded by section 13 where they differ.
+- Numbers measured on the first baseline and not measured again: the kernel comparison
+  and the run times of `README.md`, and the scoping scripts of `research/`.
+
+### 13.7 The duty cycle is a result (GIVEN 2026-12-02)
+
+- Owner decision: the imaging duty cycle is no longer a design input. The payload's own
+  temperatures decide when it images; the achieved duty is a result of the run. This
+  SUPERSEDES the duty-cycle item of section 2.2 and the fixed imaging window of the tool
+  (schedule `imaging` of `study.json`: one window per orbit centred on orbit noon, half
+  the period long, clipped to the sunlit arc). The tool no longer accepts that window.
+- Power modes: `imaging`, `cameras_on`, `idle`, `heater` and `off` (table in section
+  5.2). `cameras_on` is new: both cameras on without imaging, the motor off, the Jetson at
+  10 W.
+- Control scheme `latch` of `graphs/baseline.json` (key `controls`; ASSUMED, the owner's
+  first trial thresholds). How a scheme works is in `graphs/README.md`.
+  - Without a rule that commands: `imaging` when sunlit, `idle` in eclipse.
+  - Rule `vis_hot` (first priority): when `vis_camera` reaches 43 C (2 K below its hot
+    operating limit of 45 C) the payload goes to `idle`. It images again when
+    `vis_camera` is back at 40 C (5 K below the limit).
+  - Rule `cold` (in eclipse only): when one of `vis_lens_front`, `vis_lens_barrel`,
+    `swir_lens`, `vis_camera` and `swir_camera` comes within 2 K of its own cold survival
+    limit (lenses -20 C, visible camera -25 C, SWIR camera -50 C) the cameras go on
+    (`cameras_on`). They go off when every one of them is 5 K above its limit again.
+- Cases: `cases/baseline.json` has 22 cases (section 13.6 gave 20). On the facility the
+  orbits `of_imaging_hot` (beta 75), `of_imaging_hot_neg` (beta -75),
+  `of_imaging_b45_hot` and `of_imaging_b0_hot` run the scheme with the flux set
+  `high_combined` at end of life, and `of_imaging_cold` runs it at beta 0 with `low_olr`
+  at beginning of life (it replaces the idle orbit `of_idle_cold`). The transient
+  `of_imaging_settle` is like `of_imaging_b0_hot` and starts from 20 C;
+  `of_power_loss` starts from the end of `of_imaging_cold`.
+- First trial results (2026-12-02, baseline graph, the thresholds above; not design
+  numbers until the thresholds are chosen). Hot cases (`high_combined`, end of life):
+
+  | Beta (deg) | Imaging share of the orbit |
+  |---|---|
+  | +75 | 0.28 |
+  | +45 | 0.24 |
+  | 0 | 0.18 |
+  | -75 | 0.00 |
+
+  At beta -75 `vis_camera` cools only to 40.2 C in `idle`, against the 40 C reset, so the
+  rule `vis_hot` never releases (finding E12). The thresholds, not the tool, set that
+  result. Cold case (`low_olr`, beginning of life, beta 0): imaging share 0.61, the whole
+  sunlit arc; the rule `cold` never trips; `vis_camera` 15.4 to 39.1 C. Smallest
+  operating margins: hot +1.9 K at `vis_camera` (about the 2 K trip offset, by
+  construction), cold +20.4 K at `vis_camera`. The transient `of_imaging_settle` ends at
+  an imaging share of 0.18, as the orbit `of_imaging_b0_hot`; its first orbit, while the
+  payload warms from 20 C, images 0.45 of the time.
+- Where the tool reports the duty: `summary.csv` (columns `control, duty, duty_min,
+  duty_max, duty_of_sunlit, switches_per_orbit`), `duty.csv` (share of every mode per
+  orbit) and `modes.csv` (every mode change) of each controlled case, the duty lines that
+  `run` prints after the margins block, and the chart tag (for `of_imaging_hot`
+  `control=latch | duty=0.28 out`).
+  `README.md`, "Outputs", gives the details.

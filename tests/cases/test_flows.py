@@ -8,7 +8,9 @@ from typing import Any
 import numpy as np
 import pytest
 
+import tcs.cases.flows as flows_module
 from tcs.cases.assemble import Assembler, EnvSetup
+from tcs.cases.energy import mode_energy
 from tcs.cases.envload import ViewStore
 from tcs.cases.flows import (
     BAND_KINDS,
@@ -17,6 +19,7 @@ from tcs.cases.flows import (
     heatflow_solutions,
     node_balance,
 )
+from tcs.cases.point import Point
 from tcs.cases.solve_case import (
     BoundSolution,
     CaseSolution,
@@ -28,9 +31,10 @@ from tcs.cases.solve_case import (
 from tcs.inputs.case_schema import CaseDef, resolve_cases
 from tcs.inputs.load import cases_from_text
 from tcs.orbit import sunlit_fraction
-from tcs.report.flow_rows import FlowKind
+from tcs.report.flow_rows import FlowKind, FlowRow
 from tcs.settings import Configs
-from tcs.types import ZERO_C_K, Life
+from tcs.types import ZERO_C_K, BoolArray, FloatArray, Life, Network
+from tests.cases.conftest import CONTROL_LOW_W
 
 CORNER: dict[str, Any] = {"environment": "sun", "pose": "p", "attitude": "XVV_POS"}
 TRAY: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
@@ -71,10 +75,11 @@ def _closes(flows: CaseFlows, limit: float) -> None:
 
 
 def test_orbit_flows(corner_setup: EnvSetup, configs: Configs) -> None:
-    """An orbit case: rows of every kind, the orbit-mean balance closes, temperatures are
-    the (mean, min, max) of the last orbit."""
+    """An orbit case (scheme ``day_night``): rows of every kind, the orbit-mean balance
+    closes with the stored heat rate of the last orbit (about 6e-12 W: the scheme has no
+    rule, so the orbit repeats), temperatures are the (mean, min, max) of the last orbit."""
     orbit = {**CORNER, "id": "o", "kind": "orbit", "beta_deg": 30.0, "flux": "high_combined",
-             "schedule": "win", "life": "eol", "heatflow": True}  # fmt: skip
+             "control": "day_night", "life": "eol", "heatflow": True}  # fmt: skip
     sol = _solve(corner_setup, configs, orbit)["o"]
     assert isinstance(sol, OrbitSolution)
     asm = Assembler(corner_setup, ViewStore())
@@ -84,6 +89,8 @@ def test_orbit_flows(corner_setup: EnvSetup, configs: Configs) -> None:
     kinds = {r.kind for r in flows.rows}
     assert kinds == set(FlowKind)
     _closes(flows, configs.checks.energy_imbalance_max)
+    assert flows.stored_w is not None and set(flows.stored_w) == {"wall", "floor"}
+    assert all(abs(v) < 1e-9 for v in flows.stored_w.values())
     temps = sol.result.series.temps_k
     for name in ("wall", "floor"):
         col = temps[:, asm.index[name]]
@@ -109,7 +116,7 @@ def _node_rows_check(asm: Assembler, sol: BoundSolution, flows: CaseFlows) -> No
     for surface, node in (("w", "wall"), ("f", "floor")):
         n = asm.index[node]
         beta, k = float(env.beta_deg[n]), int(env.sample[n])
-        p = replace(point, beta_deg=beta, life=env.life[n], schedule="win", duty=0.3)
+        p = replace(point, beta_deg=beta, life=env.life[n], schedule="on")
         inc = asm.incident(p).incident
         bands = asm.bands_at(p, inc.t_s[k : k + 1])
         lit = sunlit_fraction(beta, altitude, len(inc.t_s))[k]
@@ -196,7 +203,7 @@ def test_tray_bound_conduction_only(tray_setup: EnvSetup, configs: Configs) -> N
 def test_transient_is_refused(tray_setup: EnvSetup, configs: Configs) -> None:
     """A transient (solved or failed) has no heat-flow page; a failed orbit gives none."""
     orbit = {**TRAY, "id": "o", "kind": "orbit", "beta_deg": 0.0, "flux": "bench_low",
-             "schedule": "win", "life": "bol"}  # fmt: skip
+             "control": "day_night", "life": "bol"}  # fmt: skip
     tr = {"id": "t", "kind": "transient", "like": "o", "start": {"uniform_c": 20.0},
           "duration_orbits": 1}  # fmt: skip
     sols = _solve(tray_setup, configs, orbit, tr)
@@ -207,3 +214,52 @@ def test_transient_is_refused(tray_setup: EnvSetup, configs: Configs) -> None:
         case_flows(asm, Failed(sols["t"].case, "x", None), None)
     assert case_flows(asm, Failed(sols["o"].case, "x", None), None) == []
     assert heatflow_solutions(sols) == []
+
+
+def test_controlled_orbit_flows_take_the_power_of_the_applied_modes(
+    control_setup: EnvSetup, configs: Configs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A controlled orbit: the power handed to the rows is the power of the mode of every
+    step (bands_at gives none); the power row of a spans the two modes and its step mean
+    times the period is the mode energy to round-off. The latch runs free of the orbit,
+    so the last orbit does not end where it starts; with the stored heat rate of each
+    node the balance closes like that of any other orbit."""
+    orbit = {**TRAY, "id": "c", "kind": "orbit", "beta_deg": 0.0, "flux": "bench_high",
+             "control": "latch", "life": "bol", "heatflow": True}  # fmt: skip
+    sol = _solve(control_setup, configs, orbit)["c"]
+    assert isinstance(sol, OrbitSolution)
+    control, series = sol.problem.control, sol.result.series
+    assert control is not None and series.mode is not None
+    seen: list[tuple[FloatArray, FloatArray | None]] = []
+    real = flows_module._flow_rows
+
+    def spy(
+        asm: Assembler, point: Point, net: Network,
+        history: tuple[FloatArray, FloatArray, BoolArray],
+        loads: tuple[FloatArray, FloatArray, FloatArray, FloatArray],
+        held: FloatArray | None = None,
+    ) -> list[FlowRow]:  # fmt: skip
+        """Record the power history and the step power and build the rows."""
+        seen.append((loads[3], held))
+        return real(asm, point, net, history, loads, held)
+
+    monkeypatch.setattr(flows_module, "_flow_rows", spy)
+    asm = Assembler(control_setup, ViewStore())
+    (flows,) = case_flows(asm, sol, None)
+    ((power, held),) = seen
+    np.testing.assert_array_equal(power, control.mode_power_w[series.mode])
+    assert held is not None
+    np.testing.assert_array_equal(held, control.mode_power_w[series.mode[1:]])
+    a = asm.index["a"]
+    want = [10.0 if m == 0 else CONTROL_LOW_W for m in series.mode]
+    np.testing.assert_array_equal(power[:, a], want)
+    (row,) = [r for r in flows.rows if r.kind is FlowKind.POWER]
+    assert (row.a, row.min_w, row.max_w) == ("a", CONTROL_LOW_W, 10.0)
+    period = float(series.t_s[-1] - series.t_s[0])
+    energy = mode_energy(sol.problem.network, control.mode_power_w, series.t_s, series.mode)
+    assert row.mean_w * period == pytest.approx(energy, rel=1e-12)
+    assert flows.stored_w is not None and set(flows.stored_w) == set(flows.diffusion)
+    _closes(flows, configs.checks.energy_imbalance_max)
+    assert abs(float(series.temps_k[-1, a] - series.temps_k[0, a])) * 1000.0 / period > 2e-3
+    bare = node_balance(replace(flows, stored_w=None))
+    assert bare["a"] > configs.checks.energy_imbalance_max

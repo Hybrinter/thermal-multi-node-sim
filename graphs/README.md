@@ -16,7 +16,7 @@ equal to `name`. `baseline.json` is the example.
   `mount`, `mount_footprint` (only the id of the mount footprint) and the mode `off`.
 - `tag` is one of GIVEN, DERIVED, VERIFIED, SNIPPET, ASSUMED, OPEN. `src` and
   `note` are optional text. A tag is required on every material, finish, mass item,
-  conductor part, switch, surface, limit set, power row and footprint.
+  conductor part, switch, surface, limit set, power row, control scheme and footprint.
 - `src` that starts with `INPUTS` names sections of `INPUTS.md`, for example
   `"INPUTS 4, 8A.3"`. A section that does not exist is a warning.
 - An unknown key or a key written twice in one object is an error.
@@ -31,7 +31,8 @@ equal to `name`. `baseline.json` is the example.
 | `materials` | required. Map id -> `cp_j_per_kg_k` (required), `k_w_per_m_k` (for bars), `rho_kg_per_m3` (for `size_m`), tag |
 | `finishes` | map id -> `absorptance`, `emittance` (infrared), optional `min_temp_c`, tag. `absorptance` is a number (no change with life) or `{"bol": x, "eol": y}`; both keys are required in the map (S5). Every surface names one with `finish` |
 | `poses` | map id -> `{}` (as written), or one rotation (`group`, `axis`, `angle_deg`, optional `pivot_m`, default the origin), or `moves`: a list of such rotations |
-| `power` | list of `{"node", "w": {mode: watts}, tag}` |
+| `power` | list of `{"node", "w": {mode: watts}, tag}`. A mode is any name in a `w` map; a node without that mode has 0 W in it. `off` is reserved: every node 0 W |
+| `controls` | optional. Map id -> control scheme (see "Control schemes") |
 | `mount` | optional: `{"node", "footprint": {"id": "mount_footprint", "x_m", "y_m", "z_m", tag}}`; `footprint` is optional |
 | `nodes` | required. List of nodes |
 | `conductors` | list of conductors |
@@ -68,8 +69,9 @@ of 3 numbers.
 
 In `baseline.json` the finish `silver_teflon_10mil` (Silver Teflon tape 10 mil:
 absorptance 0.08 at `bol` and 0.10 at `eol`, emittance 0.81, `min_temp_c` -40) covers
-28 surfaces, the faces of the inner cavity included. The lens fronts, the camera bodies,
-the Jetson board and the motor housing name finishes of their own.
+54 of the 68 surfaces, the faces of the inner cavity included. The lens fronts, the
+camera bodies, the three boards (Jetson carrier, EPS, stage controller), the copper end
+fitting and the face of the stage rotor name finishes of their own.
 
 A cylinder is the curved surface only. A barrel (`"side": "out"`) without end caps
 shows its inside through the open ends, and the trace reports back hits (rule G5).
@@ -86,6 +88,61 @@ Close the ends with disc surfaces. Holes in a cylinder are not supported.
 - Switch: `g_on_w_per_k`, `g_off_w_per_k`, `on_above_c`, `off_below_c`,
   `sense` (`colder_end`, `a` or `b`), `q_max_w` (a number, `null` or left out for no
   limit), `starts_on` (`true` or `false`), tag. All other switch keys are required.
+- `poses` (optional): a list of pose ids. The conductor then exists only in those
+  poses, for a contact that a pose makes or breaks (in `baseline.json` the lens barrels
+  rest in the launch lock only when stowed). Left out, the conductor exists in every
+  pose. The resolved file of a pose and the solved network hold only the conductors of
+  that pose. The topology rules (T1, T3, T4) and S7 count a conductor of any pose.
+
+## Control schemes
+
+A control scheme chooses the power mode of every time step from the node temperatures.
+A case selects it with `"control": "<id>"` (`../cases/README.md`). Added 2026-12-02: the
+duty cycle is a result of the run, not an input (INPUTS 13.7).
+
+`{"default": {"sunlit": mode, "eclipse": mode}, "rules": [...], tag, src, note}`
+
+- `default` (required): the mode when no rule commands, by the sunlit flag.
+- `rules` (optional; left out, the scheme follows its defaults): an ordered list of
+  `{"id", "mode", "sense": [nodes], "limit", "trip_offset_k", "reset_offset_k", "when"}`.
+  `limit` is one of `cold_survival_c`, `cold_operating_c`, `hot_operating_c`,
+  `hot_survival_c`. `when` is `always` (the default when left out), `sunlit` or
+  `eclipse`.
+
+How a rule acts:
+
+- A rule is a latch. A `hot_*` rule latches when ANY sensed node is at or above its trip
+  temperature, `limit + trip_offset_k`, and releases when EVERY sensed node is at or
+  below its reset temperature, `limit + reset_offset_k`. A `cold_*` rule is the mirror
+  (at or below the trip, at or above the reset). Each sensed node uses its own value of
+  the limit.
+- `when` only gates whether a latched rule commands. The latch itself is updated at
+  every step, also while `when` does not match.
+- Rules are in priority order. The first latched rule whose `when` matches gives the
+  mode; with none, the default of the sunlit flag holds.
+- There is no rate limit on switching. The gap between trip and reset is the measure
+  against chatter.
+- The latches start cleared at the start of every solve. The solver decides once per
+  time step, from the temperatures at the start of the step and the sunlit flag at the
+  middle of the step; the power of the mode holds over the whole step.
+
+Validation: S2 for unknown or missing keys; S3 for the scheme and rule ids (rule ids
+unique within a scheme); S4 for a mode that is in no power row and is not `off`, a sensed
+node that does not exist, and a sensed node without the rule's limit; S5 for an empty
+`sense`, a node named twice in it, and the offset order (hot limit: `reset_offset_k`
+below `trip_offset_k`; cold limit: above). A scheme needs a `tag` (S6).
+
+In `baseline.json` the scheme `latch` (ASSUMED, first trial thresholds) images when
+sunlit and idles in eclipse. Rule `vis_hot` senses `vis_camera` on `hot_operating_c`
+(45 C) with trip -2 K and reset -5 K (43 C and 40 C) and commands `idle`. Rule `cold`
+senses the two visible lens nodes, the SWIR lens and both cameras on `cold_survival_c`
+with trip +2 K and reset +5 K, commands `cameras_on` and acts in eclipse only.
+
+To try another scheme, add an entry to `controls` (for example a hot rule that commands
+`off`) and select it in a case with `control`. `margins.csv` pools every `orbit` case of
+a case file, so compare two schemes with one case file per scheme. The achieved duty is
+in `summary.csv` (`../README.md`, "Outputs"); `diff` reports, per case, a changed
+`control` and a `duty` that moved by 0.01 or more.
 
 ## Rules for an agent that edits a graph
 
@@ -107,8 +164,9 @@ Close the ends with disc surfaces. Holes in a cylinder are not supported.
 | Resize a plate | change its surfaces; change `size_m` of its mass item; change bar parts that run through it; add or remove a face of a neighbour that became exposed or covered |
 | Move or resize a part set into a face | change that part's surface; the hole follows through `masked_by` |
 | Add a node | add it with `mass`, its exposed `surfaces`, `view_xy` and optional `limits`; add a `power` row if it dissipates; add at least one conductor |
-| Delete a node | remove the node, its `power` row, every conductor that names it, and its surface ids from every `masked_by` |
+| Delete a node | remove the node, its `power` row, every conductor that names it, its surface ids from every `masked_by`, and the node from the `sense` of every control rule |
 | Change a link | edit the part that changed, or add or remove a conductor |
+| Try a control scheme | add an entry to `controls`; name only modes of the `power` rows or `off`, and sensed nodes that have the rule's limit; select it with `control` in a case file of its own |
 | Change the finish of a surface | change its `"finish": "<id>"`; add the finish to `finishes` if it is new |
 | Try a backup finish | add a second finish record; change the `finish` of the surfaces it covers |
 | Turn the payload on the facility | edit `placement.rotate` in a copy of the environment file |

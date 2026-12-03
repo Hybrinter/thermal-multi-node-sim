@@ -34,7 +34,7 @@ Satisfies: spec 5.7 rate of change, 5.14 rule E1, notes R14, R24.
 import numpy as np
 
 from ..network import compile_network, link_conductances
-from ..types import SIGMA_W_PER_M2_K4, BoolArray, FloatArray, Network
+from ..types import SIGMA_W_PER_M2_K4, BoolArray, FloatArray, IntArray, Network
 
 SECONDS_PER_MINUTE: float = 60.0
 _RATIO_CLIP = 1.0e30  # ratio clip of the soft power limit, as ``network._limited``
@@ -119,21 +119,38 @@ def series_imbalance(
     loads_w: FloatArray,
     q_c: FloatArray,
     q_r: FloatArray,
+    mode_energy_j: float = 0.0,
 ) -> float:
     """E1 of a history (see module notes).
 
     Inputs: net; t_s (FloatArray, (T,)); temps_k (FloatArray, (T, N)); loads_w
-        (FloatArray, (T, N)): loads at the output times; q_c, q_r: ``link_flows``.
+        (FloatArray, (T, N)): loads at the output times; q_c, q_r: ``link_flows``;
+        mode_energy_j (float): energy of the power modes of a control scheme
+        (``mode_energy``), added to ``E_in``.
     Outputs: float, relative imbalance ``|E_in - E_boundary - E_stored|`` over the gross
         scale ``max(|E_in|, |E_boundary|, |E_stored|, 1e-12)`` (module notes).
     """
     mask = _diffusion_mask(net)  # np.ndarray[float64, (N,)]
     cap = np.array([n.capacitance_j_per_k for n in net.nodes], dtype=np.float64) * mask
-    e_in = _trapz(loads_w @ mask, t_s)
+    e_in = _trapz(loads_w @ mask, t_s) + mode_energy_j
     stored = float(cap @ (temps_k[-1] - temps_k[0]))
     e_boundary = _trapz(boundary_inflow(net, q_c, q_r), t_s)
     scale = max(abs(e_in), abs(e_boundary), abs(stored), 1e-12)
     return abs(e_in - e_boundary - stored) / scale
+
+
+def mode_energy(net: Network, mode_power_w: FloatArray, t_s: FloatArray, mode: IntArray) -> float:
+    """Energy the power modes of a control scheme put into the diffusion nodes.
+
+    Inputs: net; mode_power_w (FloatArray, (M, N)): power of every node in every mode,
+        W; t_s (FloatArray, (T,)); mode (IntArray, (T,)): the mode of the step that ends
+        at each row (row 0 is not used).
+    Outputs: float, J: ``sum_j h_j P(mode_j)`` over the steps, diffusion nodes only.
+    Notes: the solver holds the power of a mode over the whole step, so this sum is the
+        energy it applied; a trapezoid over the rows would be wrong at every switch.
+    """
+    per_mode = mode_power_w @ _diffusion_mask(net)  # np.ndarray[float64, (M,)]
+    return float(np.diff(t_s) @ per_mode[mode[1:]])
 
 
 def time_mean(t_s: FloatArray, values: FloatArray) -> FloatArray:

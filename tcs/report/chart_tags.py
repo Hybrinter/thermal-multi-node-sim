@@ -6,9 +6,14 @@ the tag line of one margins panel (an environment and regime). Tags are separate
 
 Non-obvious behaviour:
     - Case line: ``<case id> | <operating|survival> | beta=<deg> | flux=<set> |
-      schedule=<name> | duty=<fraction> | life=<bol|eol>``, then for a transient its
+      schedule=<name> | life=<bol|eol>``, then for a transient its
       start (``start=20 C``, ``start=end of <case>``, ``start=state file``) and its stop
       (``72 h``, ``<n> orbits``, ``until settled``).
+    - A case with a control scheme shows ``control=<id> | duty=0.37 out`` in place of
+      the schedule tag: the duty of its summary rows to two decimals (rounded from the
+      table cell, as the ``run`` duty lines are), ``n/a`` when that cell is empty; the
+      word ``out`` marks the duty as a result, not an input. Without summary rows (the
+      case-file copy only) the duty is not known and only ``control=<id>`` is shown.
     - The values are the resolved values of the case: the summary rows of the case first
       (written by the run after ``like`` was applied), else the case-file copy with
       ``like`` applied (``case_schema.resolve_cases``, done in ``plot.load_run_view``).
@@ -32,9 +37,12 @@ from collections.abc import Sequence
 from ..inputs.case_schema import CaseDef, CaseKind, StartKind
 from .chart_common import RunView, case_rows
 from .limits import Regime, regime_of, regime_word
+from .table_cells import FloatKind, fmt_float
 
 SEPARATOR = " | "
 MAX_LISTED = 4
+RESULT_WORD = "out"
+SHARE = FloatKind.SHARE
 
 
 def fmt_number(value: float) -> str:
@@ -83,7 +91,7 @@ def case_tags(view: RunView, case_id: str) -> str:
     beta = row.beta_deg if row is not None else None if case is None else case.beta_deg
     flux = row.flux if row is not None else None if case is None else case.flux
     schedule = row.schedule if row is not None else None if case is None else case.schedule
-    duty = row.duty if row is not None else None if case is None else case.duty
+    control = row.control if row is not None else None if case is None else case.control
     life: str | None = None
     if row is not None:
         life = row.life
@@ -93,10 +101,13 @@ def case_tags(view: RunView, case_id: str) -> str:
         tags.append(f"beta={fmt_number(beta)}")
     if flux:
         tags.append(f"flux={flux}")
-    if schedule:
+    if control:
+        tags.append(f"control={control}")
+        if row is not None:
+            duty = "n/a" if row.duty is None else f"{float(fmt_float(row.duty, SHARE)):.2f}"
+            tags.append(f"duty={duty} {RESULT_WORD}")
+    elif schedule:
         tags.append(f"schedule={schedule}")
-    if duty is not None:
-        tags.append(f"duty={fmt_number(duty)}")
     if life:
         tags.append(f"life={life}")
     if case is not None:

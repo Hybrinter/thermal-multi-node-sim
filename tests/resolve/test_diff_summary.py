@@ -6,14 +6,14 @@ from tcs.inputs.case_schema import CaseKind
 from tcs.report.limits import Regime
 from tcs.report.tables import SummaryRow
 from tcs.resolve.diff import ChangeKind
-from tcs.resolve.diff_summary import compare_summaries
+from tcs.resolve.diff_summary import CASE_ITEM, DUTY_FLOOR, compare_summaries
 
 
 def _row(case: str, flux: str, node: str, t_max: float = 40.0) -> SummaryRow:
     """A summary row of an orbit case with fixed values."""
     return SummaryRow(
         "on_facility", case, CaseKind.ORBIT, Regime.OPERATING, flux, "eol", "operating",
-        "XVV_POS", None, None, 75.0, "imaging_half", 0.5, None, node, t_max, -10.0, 15.0,
+        "XVV_POS", None, None, 75.0, "cameras_on", None, node, t_max, -10.0, 15.0,
         14.0, 0.5, -20.0, 70.0, 10.0, 30.0, True, 6, None, None, 1e-4, 0.1, 0.3, None, None,
         None,
     )  # fmt: skip
@@ -56,6 +56,29 @@ def test_changes_of_temperatures_margins_and_settling() -> None:
     assert fields["margin_hot_k"].delta == "-1.000 K"
     assert (fields["settle_orbit"].a, fields["settle_orbit"].b) == ("4", "5")
     assert fields["settle_time_h"].delta == "+1.550 h"
+
+
+def test_duty_and_control_once_per_case() -> None:
+    """The duty and the scheme are compared once per group, as a first (case) item: a
+    duty move from the floor on, a scheme change, a duty on one side only; a move below
+    the floor is not reported."""
+    a = [dataclasses.replace(_row("hot", "high_combined", n), control="latch", duty=0.6)
+         for n in ("box", "lid")]  # fmt: skip
+    below = [dataclasses.replace(r, duty=0.6 + 0.5 * DUTY_FLOOR) for r in a]
+    assert compare_summaries(a, below)[0].items == ()
+    moved = [dataclasses.replace(r, duty=0.6 + DUTY_FLOOR, t_max_c=41.0) for r in a]
+    items = compare_summaries(a, moved)[0].items
+    assert [i.item for i in items] == [CASE_ITEM, "box", "lid"]
+    assert [(f.name, f.a, f.b, f.delta) for f in items[0].fields] == [
+        ("duty", "0.600", "0.610", "+0.010"),
+    ]  # fmt: skip
+    other = [dataclasses.replace(r, control="day_night", duty=None) for r in a]
+    fields = compare_summaries(a, other)[0].items[0].fields
+    assert [(f.name, f.a, f.b) for f in fields] == [
+        ("control", "latch", "day_night"), ("duty", "0.600", "(absent)"),
+    ]  # fmt: skip
+    plain = [_row("hot", "high_combined", "box")]
+    assert compare_summaries(plain, plain)[0].items == ()
 
 
 def test_flux_sets_of_a_bound_are_separate_rows() -> None:

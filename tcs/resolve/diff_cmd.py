@@ -63,7 +63,7 @@ from ..types import Severity
 from .diff import Section, as_list, as_obj, as_str, render_report, tolerance_lines
 from .diff_records import compare_records
 from .diff_resolved import TOLERANCES, compare_resolved, numerics_note
-from .diff_summary import SUMMARY_FLOOR_K, compare_summaries
+from .diff_summary import CASE_ITEM, DUTY_FLOOR, SUMMARY_FLOOR_K, compare_summaries
 
 TOOL_ROOT: Path = Path(__file__).resolve().parents[2]
 
@@ -322,7 +322,9 @@ def _summary_section(a: GraphSide, b: GraphSide, out_root: Path, cases: CaseFile
         "`environment / case / flux set`, an item is a node.",
         f"Rule: a temperature or margin is reported when it moved by {SUMMARY_FLOOR_K} K "
         "or more; values in deg C (temperatures) and K (margins, differences). "
-        "settle_orbit and settle_time_h are reported whenever they differ.",
+        "settle_orbit and settle_time_h are reported whenever they differ. "
+        f"Per case (item {CASE_ITEM}): control whenever it differs, duty when it moved by "
+        f"{DUTY_FLOOR} or more.",
     )
     groups = compare_summaries(read_summary(summary_path(dir_a)), read_summary(summary_path(dir_b)))
     return Section(title, notes, groups)

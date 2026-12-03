@@ -26,7 +26,7 @@ def _row(
     cold, hot = LIMITS[(regime, node)]
     return SummaryRow(
         environment, case, kind, regime, flux, None, "operating", "XVV_POS", None, None, None,
-        None, None, None, node, t_max, t_min, None, None, None, cold, hot, None, None, True,
+        None, None, node, t_max, t_min, None, None, None, cold, hot, None, None, True,
         None, None, None, None, None, None, None, None, None,
     )  # fmt: skip
 

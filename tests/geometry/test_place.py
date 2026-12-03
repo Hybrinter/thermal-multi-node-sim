@@ -48,12 +48,13 @@ def _flat_normal(geom_shape: object) -> np.ndarray:
 def test_operating_pose_is_as_written() -> None:
     """In the operating pose on-facility the site frame equals the body frame."""
     placed = place(_graph(), _env("on_facility"), "operating")
-    port = placed.surfaces[placed.index("port_outer")]
-    assert port.kind is SurfaceKind.PAYLOAD and port.node == "kick_port_rest"
-    assert np.allclose(_flat_normal(port.surface.shape), [0.0, -1.0, 0.0])
-    assert np.allclose(shape_center(port.surface.shape), [0.0, -0.075, 0.075])
-    assert len(port.surface.holes) == 1
-    assert surface_area(port.surface) == pytest.approx(0.2 * 0.15 - 0.1 * 0.09)
+    stbd = placed.surfaces[placed.index("stbd_outer")]
+    assert stbd.kind is SurfaceKind.PAYLOAD and stbd.node == "kick_stbd_rest"
+    assert np.allclose(_flat_normal(stbd.surface.shape), [0.0, 1.0, 0.0])
+    assert np.allclose(shape_center(stbd.surface.shape), [0.009525, 0.068625, 0.100012])
+    assert len(stbd.surface.holes) == 2
+    holes_m2 = 0.1 * 0.079 + 0.1016 * 0.0508
+    assert surface_area(stbd.surface) == pytest.approx(0.20955 * 0.1905 - holes_m2)
 
 
 def test_near_surfaces_are_receive_only_with_finish() -> None:
@@ -63,27 +64,28 @@ def test_near_surfaces_are_receive_only_with_finish() -> None:
     assert kinds[-2:] == [SurfaceKind.NEAR, SurfaceKind.NEAR]
     plate = placed.surfaces[placed.index("pc_plate")]
     assert plate.surface.receive_only and plate.finish == "pc_plate" and plate.node == "facility"
-    assert placed.surfaces[placed.index("port_outer")].finish == "silver_teflon_10mil"
+    assert placed.surfaces[placed.index("stbd_outer")].finish == "silver_teflon_10mil"
     assert placed.surfaces[placed.index("jetson_outer")].finish == "pcb_conformal"
     assert not any(p.surface.receive_only for p in placed.surfaces if p.kind is SurfaceKind.PAYLOAD)
 
 
 def test_stowed_pose_turns_the_group_about_its_pivot() -> None:
-    """Stowed turns the imaging group 90 deg about y through the motor axis."""
+    """Stowed turns the imaging group 90 deg about y through the stage axis."""
     placed = place(_graph(), _env("on_facility"), "stowed")
     front = placed.surfaces[placed.index("vis_front")].surface.shape
     assert np.allclose(_flat_normal(front), [1.0, 0.0, 0.0], atol=1e-12)
-    assert np.allclose(shape_center(front), [0.06625, -0.025, 0.075], atol=1e-12)
-    port = placed.surfaces[placed.index("port_outer")].surface.shape
-    assert np.allclose(shape_center(port), [0.0, -0.075, 0.075])
+    assert np.allclose(shape_center(front), [0.110375, -0.021567, 0.093462], atol=1e-12)
+    stbd = placed.surfaces[placed.index("stbd_outer")].surface.shape
+    assert np.allclose(shape_center(stbd), [0.009525, 0.068625, 0.100012])
 
 
 def test_holes_move_with_their_own_node() -> None:
-    """The lens-front holes of asm_front follow the stowed turn."""
+    """The camera holes of mount_rear follow the stowed turn."""
     placed = place(_graph(), _env("on_facility"), "stowed")
-    asm = placed.surfaces[placed.index("asm_front")].surface
-    vis = placed.surfaces[placed.index("vis_front")].surface.shape
-    assert np.allclose(shape_center(asm.holes[0]), shape_center(vis))
+    rear = placed.surfaces[placed.index("mount_rear")].surface
+    vis = placed.surfaces[placed.index("vis_cam_rear")].surface.shape
+    assert np.allclose(shape_center(rear.holes[0]), shape_center(vis))
+    assert np.allclose(_flat_normal(rear.holes[0]), [-1.0, 0.0, 0.0], atol=1e-12)
 
 
 def test_moves_apply_in_order() -> None:
@@ -110,17 +112,18 @@ def test_placement_rotates_then_shifts_the_payload_only() -> None:
         env, placement=dataclasses.replace(env.placement, origin_m=(0.01, 0.0, 0.0), rotate=(rot,))
     )
     shapes = placed_shapes(_graph(), moved, "operating")
-    assert np.allclose(_flat_normal(shapes["port_outer"]), [0.0, 1.0, 0.0], atol=1e-12)
-    assert np.allclose(shape_center(shapes["port_outer"]), [0.01, 0.075, 0.075], atol=1e-12)
+    assert np.allclose(_flat_normal(shapes["stbd_outer"]), [0.0, -1.0, 0.0], atol=1e-12)
+    centre = [0.000475, -0.068625, 0.100012]
+    assert np.allclose(shape_center(shapes["stbd_outer"]), centre, atol=1e-12)
     assert np.allclose(shape_center(shapes[FOOTPRINT_ID]), [0.01, 0.0, 0.0], atol=1e-12)
     assert np.allclose(shape_center(shapes["pc_plate"]), [0.0, 0.0, 0.0])
 
 
 def test_footprint_becomes_the_hole_of_the_carrier_plate() -> None:
-    """pc_plate is masked by the mount footprint: area minus 0.2 x 0.15 m."""
+    """pc_plate is masked by the mount footprint: area minus 228.6 x 254.0 mm."""
     placed = place(_graph(), _env("on_facility"), "operating")
     plate = placed.surfaces[placed.index("pc_plate")].surface
-    assert surface_area(plate) == pytest.approx(0.241 * 0.445 - 0.2 * 0.15)
+    assert surface_area(plate) == pytest.approx(0.241 * 0.445 - 0.2286 * 0.254)
 
 
 def test_cylinder_shape() -> None:

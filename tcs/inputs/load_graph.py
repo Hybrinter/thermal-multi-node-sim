@@ -9,6 +9,9 @@ Non-obvious behaviour:
       ``g_w_per_k`` or ``material`` + ``section_m`` + ``length_m``; a mass item exactly
       one of ``mass_kg`` and ``size_m``. Breaking these is S2.
     - ``max_rate_c_per_min`` is converted to K/s; every ``*_c`` to kelvin.
+    - A control scheme needs ``default`` with ``sunlit`` and ``eclipse``; ``rules`` may
+      be left out (the scheme then follows its defaults). ``when`` of a rule defaults to
+      ``always``.
     - Every surface needs ``finish`` (a missing key is S2). A finish's ``absorptance`` is
       a number (equal at both lives) or ``{"bol": x, "eol": y}``. In the map a key that
       is not ``bol`` or ``eol`` is S2; a missing life is rule S5, reported here because
@@ -21,17 +24,21 @@ from ..types import Severity, SwitchSense
 from .graph_schema import (
     ConductorDef,
     ConductorPart,
+    ControlDef,
+    ControlRule,
     Finish,
     Footprint,
     Graph,
     GraphMount,
     GraphNode,
+    LimitName,
     Limits,
     MassItem,
     Material,
     Pose,
     PowerRow,
     Rotation,
+    RuleWhen,
     Surface,
     SwitchDef,
     Totals,
@@ -47,6 +54,8 @@ SENSES: dict[str, SwitchSense] = {
     "a": SwitchSense.NODE_A,
     "b": SwitchSense.NODE_B,
 }
+LIMIT_NAMES: dict[str, LimitName] = {name.value: name for name in LimitName}
+RULE_WHENS: dict[str, RuleWhen] = {when.value.lower(): when for when in RuleWhen}
 _PLUS_Z = Direction("+z", AXES["+z"])
 
 
@@ -186,7 +195,8 @@ def read_conductor(sink: Sink, raw: Json, path: str) -> ConductorDef:
     switch = None if switch_fields is None else read_switch(switch_fields)
     if (switch is None) == (len(parts) == 0):
         f.bad("parts", "a non-empty list, or left out when the conductor has a 'switch'")
-    conductor = ConductorDef(cid, a, b, parts, switch, f.prov())
+    poses = f.texts("poses") if f.has("poses") else None
+    conductor = ConductorDef(cid, a, b, parts, switch, f.prov(), poses)
     f.done()
     return conductor
 
@@ -314,6 +324,38 @@ def _read_totals(f: Fields) -> Totals:
     return totals
 
 
+def _read_rule(sink: Sink, raw: Json, path: str) -> ControlRule:
+    """Read one rule of a control scheme. Inputs: sink; raw; path. Outputs: ControlRule."""
+    f = Fields(sink, raw, path)
+    rule = ControlRule(
+        f.text("id"),
+        f.texts("sense", True),
+        f.word("limit", LIMIT_NAMES) or LimitName.HOT_OPERATING,
+        f.number("trip_offset_k"),
+        f.number("reset_offset_k"),
+        f.text("mode"),
+        f.word("when", RULE_WHENS, False) or RuleWhen.ALWAYS,
+    )
+    f.done()
+    return rule
+
+
+def _read_control(sink: Sink, cid: str, raw: Json, path: str) -> ControlDef:
+    """Read one control scheme. Inputs: sink; cid (str); raw; path. Outputs: ControlDef."""
+    f = Fields(sink, raw, path)
+    sunlit = eclipse = ""
+    # sub reports a missing default, or one that is no object, once; its keys are then not
+    # read (a written null is not reported by sub, so its keys report it)
+    g = f.sub("default")
+    if g is not None and isinstance(f.data.get("default", ""), dict | None):
+        sunlit, eclipse = g.text("sunlit"), g.text("eclipse")
+        g.done()
+    rules = tuple(_read_rule(sink, item, p) for item, p in f.items("rules"))
+    control = ControlDef(cid, sunlit, eclipse, rules, f.prov())
+    f.done()
+    return control
+
+
 def read_graph(sink: Sink, raw: Json) -> Graph:
     """Read a whole parsed graph file.
 
@@ -343,6 +385,9 @@ def read_graph(sink: Sink, raw: Json) -> Graph:
     mount = None if mount_fields is None else _read_mount(mount_fields)
     nodes = tuple(_read_node(sink, item, path) for item, path in f.items("nodes", True))
     conductors = read_conductors(f)
+    controls = {
+        cid: _read_control(sink, cid, item, path) for cid, item, path in f.entries("controls")
+    }
     f.done()
     return Graph(
         sink.source,
@@ -357,4 +402,5 @@ def read_graph(sink: Sink, raw: Json) -> Graph:
         mount,
         nodes,
         conductors,
+        controls,
     )

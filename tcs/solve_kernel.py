@@ -33,8 +33,17 @@ Non-obvious behaviour:
       row of that step is not written and the history is that before the step. The
       caller makes the step in Python (splits, least squares) and calls the kernel again.
     - No allocation per step: the work arrays are allocated once per call.
-    - Pure apart from its two output buffers: it writes only the rows ``first`` to
-      ``stop - 1`` of ``temps_out`` and the history row ``prev``.
+    - Pure apart from its output buffers: it writes only the rows ``first`` to
+      ``stop - 1`` of ``temps_out`` and the history row ``prev``; with a control scheme
+      also the latches and the rows ``first`` to ``stop`` of ``modes_out`` and
+      ``rules_out``.
+    - Control (``controlled`` True). Before each step ``tcs.control.decide`` gives the
+      power mode from the temperatures at the start of the step; the power of that mode
+      is added to the loads of the step, and a change of mode makes the step backward
+      Euler. On a hand-back the mode of the handed-back step is already decided and
+      written, and the returned history is that the step must use. With ``controlled``
+      False nothing of this runs and the loads are used as they are, so the arithmetic
+      is that of a kernel without control.
 
 Functions: integrate_steps.
 
@@ -47,7 +56,8 @@ import numpy as np
 import numpy.typing as npt
 
 from . import accel
-from .types import FloatArray
+from .control import decide
+from .types import BoolArray, FloatArray
 
 IntArray = npt.NDArray[np.int64]
 
@@ -79,7 +89,23 @@ def integrate_steps(
     max_step_k: float,
     max_iterations: int,
     bdf2_max_step_ratio: float,
-) -> tuple[int, bool, float]:
+    controlled: bool,
+    mode_power: FloatArray,
+    sunlit: BoolArray,
+    latched: BoolArray,
+    mode_prev: int,
+    modes_out: IntArray,
+    rules_out: IntArray,
+    rule_start: IntArray,
+    sense_node: IntArray,
+    trip_k: FloatArray,
+    reset_k: FloatArray,
+    rule_hot: BoolArray,
+    rule_when: IntArray,
+    rule_mode: IntArray,
+    default_sunlit: int,
+    default_eclipse: int,
+) -> tuple[int, bool, float, int]:
     """Make the implicit steps ``first`` to ``S`` of a grid until one must go to Python.
 
     Inputs:
@@ -101,9 +127,19 @@ def integrate_steps(
         residual_tol_w, roundoff_factor, step_tol_k, max_step_k (float), max_iterations
             (int), bdf2_max_step_ratio (float): the limits of ``_NewtonLimits`` and
             ``IntegratorConfig`` and ``solve._ROUNDOFF_FACTOR``.
-    Outputs: tuple (stop (int), has_prev (bool), h_prev (float)). ``stop`` is ``S + 1``
-    when every step was made, else the index of the step to make in Python; the history
-    (``has_prev``, ``prev``, ``h_prev``) is then that before step ``stop``.
+        controlled (bool): a control scheme chooses the power mode of every step.
+        mode_power (FloatArray (M, N)): power of every node in every mode, W.
+        sunlit (BoolArray (S + 1,)): sunlit flag of the step ending at each row.
+        latched (BoolArray (R,)): latch of every rule; updated in place.
+        mode_prev (int): mode of the last step made, -1 before the first.
+        modes_out, rules_out (IntArray (S + 1,)): mode of the step ending at each row
+            and the rule that commands it (-1 for a default mode); written.
+        rule_start, sense_node, trip_k, reset_k, rule_hot, rule_when, rule_mode,
+            default_sunlit, default_eclipse: the fields of ``control.CompiledControl``.
+    Outputs: tuple (stop (int), has_prev (bool), h_prev (float), mode_prev (int)).
+    ``stop`` is ``S + 1`` when every step was made, else the index of the step to make in
+    Python; the history (``has_prev``, ``prev``, ``h_prev``) is then that step ``stop``
+    must use, and ``mode_prev`` (with ``modes_out[stop]``) is its mode.
     Notes: see the module notes. The step-tolerance exit applies the unscaled update
     without the positivity limit, as ``_newton`` does. The residual, the Jacobian and the
     soft power limit are written out in the loops on purpose (helpers per step are
@@ -135,10 +171,25 @@ def integrate_steps(
     g_t = np.empty(n_cond)  # np.ndarray[float64, (L,)]
     d_a = np.empty(n_rad)  # np.ndarray[float64, (R,)]
     d_b = np.empty(n_rad)  # np.ndarray[float64, (R,)]
+    lw = np.empty(n)  # np.ndarray[float64, (N,)]
 
     for i in range(first, n_out):
         t_n = temps_out[i - 1]
-        lw = loads[i]
+        if controlled:
+            mode, rule = decide(
+                t_n, sunlit[i], latched, rule_start, sense_node, trip_k, reset_k,
+                rule_hot, rule_when, rule_mode, default_sunlit, default_eclipse,
+            )  # fmt: skip
+            modes_out[i] = mode
+            rules_out[i] = rule
+            if mode != mode_prev:
+                has_prev = False
+                mode_prev = mode
+            for j in range(n):
+                lw[j] = loads[i, j] + mode_power[mode, j]
+        else:
+            for j in range(n):
+                lw[j] = loads[i, j]
         h = grid[i] - grid[i - 1]
         beta = 1.0
         for j in range(n):
@@ -336,11 +387,11 @@ def integrate_steps(
                 temps[j] = moved if (moved > half or moved != moved) else half
 
         if hand_back or not converged:
-            return i, has_prev, h_prev
+            return i, has_prev, h_prev, mode_prev
         row = temps_out[i]
         for j in range(n):
             prev[j] = t_n[j]
             row[j] = temps[j]
         has_prev = True
         h_prev = h
-    return n_out, has_prev, h_prev
+    return n_out, has_prev, h_prev, mode_prev

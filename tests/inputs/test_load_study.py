@@ -32,9 +32,9 @@ def test_study(example: dict[str, Any]) -> None:
     low_olr = study.flux_sets["low_olr"]
     assert low_olr.albedo == 0.3 and low_olr.olr_w_per_m2 == 200.0
     assert low_olr.prov.note is not None and "clean copy" in low_olr.prov.note
-    imaging = study.schedules["imaging"]
-    assert imaging.kind is ScheduleKind.NOON_WINDOW and imaging.duty == 0.5
-    assert imaging.modes() == ("imaging", "idle")
+    assert list(study.schedules) == ["off", "idle", "heater", "cameras_on"]
+    assert all(s.kind is ScheduleKind.CONSTANT for s in study.schedules.values())
+    assert study.schedules["cameras_on"].modes() == ("cameras_on",)
     assert study.schedules["off"].modes() == ("off",)
 
 
@@ -49,13 +49,31 @@ def test_explicit_solar_value(example: dict[str, Any]) -> None:
     assert study.flux_sets["low_olr"].solar_w_per_m2 == 0.0
 
 
-def test_off_mode_default(example: dict[str, Any]) -> None:
-    """A noon window without off_mode is off outside the window."""
-    del example["study"]["schedules"]["imaging"]["off_mode"]
+def test_noon_window_is_removed(example: dict[str, Any]) -> None:
+    """A noon-window schedule is S2 on its kind and on each window key, with a message
+    that names the control scheme in its place; nothing else is reported."""
+    example["study"]["schedules"]["imaging"] = {
+        "kind": "noon_window", "on_mode": "imaging", "off_mode": "idle", "duty": 0.5,
+    }  # fmt: skip
     sink = Sink("study.json")
-    study = read_study(sink, example["study"])
-    assert sink.findings == []
-    assert study.schedules["imaging"].off_mode == "off"
+    read_study(sink, example["study"])
+    at = "study.json:schedules.imaging"
+    assert [(f.rule, f.obj) for f in sink.findings] == [
+        ("S2", f"{at}.kind"), ("S2", f"{at}.on_mode"), ("S2", f"{at}.off_mode"),
+        ("S2", f"{at}.duty"),
+    ]  # fmt: skip
+    assert all(f.severity is Severity.ERROR and sink.failed for f in sink.findings)
+    assert all("imaging window was removed" in f.message for f in sink.findings)
+    assert all("'control'" in f.message for f in sink.findings)
+
+
+def test_window_key_in_constant_schedule(example: dict[str, Any]) -> None:
+    """A window key in a constant schedule is S2 with the same message."""
+    example["study"]["schedules"]["idle"]["duty"] = 0.5
+    sink = Sink("study.json")
+    read_study(sink, example["study"])
+    assert [(f.rule, f.obj) for f in sink.findings] == [("S2", "study.json:schedules.idle.duty")]
+    assert "imaging window was removed" in sink.findings[0].message
 
 
 def test_bad_side_is_s2(example: dict[str, Any]) -> None:

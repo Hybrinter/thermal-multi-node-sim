@@ -13,6 +13,8 @@ Non-obvious behaviour:
       (an internal part) cannot be compared and T4 already reports it.
     - Conductances are derived only when every part is usable, so a broken reference is
       reported once (S4), not again as a crash.
+    - ``poses`` of a conductor names graph poses (S4), is not empty and names no pose
+      twice (S5). The topology rules (T1, T3, T4) and S7 count a conductor of any pose.
 
 Satisfies: spec 5.14 rules S3-S7, T1, T2, T4, M1-M3, O3 for graph files.
 """
@@ -21,7 +23,7 @@ from collections.abc import Sequence
 
 from ..types import Finding
 from .derive import aligned_spans_m, conductor_g_w_per_k, mode_power_w, node_mass_kg
-from .graph_schema import TAGS, ConductorDef, Finish, Graph, Limits, Material
+from .graph_schema import TAGS, ConductorDef, ControlRule, Finish, Graph, Limits, Material
 from .shape_schema import AlignedRect, TiltedRect
 from .validate_common import FOOTPRINT_ID, OFF_MODE, Out, check_id, check_unique, graph_prov
 
@@ -236,6 +238,84 @@ def _check_totals(out: Out, graph: Graph) -> None:
             )
 
 
+def _check_conductor_poses(out: Out, cond: ConductorDef, graph: Graph) -> None:
+    """S4 and S5 of ``poses`` of a conductor. Inputs: out; cond; graph. Outputs: None."""
+    if cond.poses is None:
+        return
+    path = f"conductors[{cond.id}].poses"
+    if not cond.poses:
+        out.add("S5", path, "poses is empty; name at least one pose or leave the key out.")
+    seen: set[str] = set()
+    for pose in cond.poses:
+        if pose in seen:
+            out.add("S5", path, f"pose '{pose}' is named twice; name each pose once.")
+        seen.add(pose)
+        if pose not in graph.poses:
+            out.add("S4", path, f"pose '{pose}' is not in 'poses'; correct the name.")
+
+
+def _check_rule(out: Out, path: str, rule: ControlRule, graph: Graph, modes: set[str]) -> None:
+    """S4 and S5 of one rule of a control scheme.
+
+    Inputs: out; path (str): object path of the rule; rule; graph; modes (set[str]): the
+        modes of the power rows and ``off``. Outputs: None.
+    """
+    key = rule.limit.value
+    if rule.mode not in modes:
+        out.add("S4", f"{path}.mode", f"mode '{rule.mode}' is in no power row and is not 'off'.")
+    if not rule.sense:
+        out.add("S5", f"{path}.sense", "sense is empty; name at least one node.")
+    if len(set(rule.sense)) != len(rule.sense):
+        out.add("S5", f"{path}.sense", "a node is named twice; name each node once.")
+    nodes = {node.id: node for node in graph.nodes}
+    for name in dict.fromkeys(rule.sense):
+        node = nodes.get(name)
+        if node is None:
+            out.add("S4", f"{path}.sense", f"node '{name}' does not exist; correct the name.")
+        elif node.limits is None or node.limits.value_k(rule.limit) is None:
+            out.add(
+                "S4",
+                f"{path}.sense",
+                f"node '{name}' has no {key}; give the node that limit or sense another node.",
+            )
+    trip, reset = rule.trip_offset_k, rule.reset_offset_k
+    if rule.limit.hot and not reset < trip:
+        out.add(
+            "S5",
+            f"{path}.reset_offset_k",
+            f"a rule on {key} trips upward: reset_offset_k must be below trip_offset_k.",
+        )
+    if not rule.limit.hot and not reset > trip:
+        out.add(
+            "S5",
+            f"{path}.reset_offset_k",
+            f"a rule on {key} trips downward: reset_offset_k must be above trip_offset_k.",
+        )
+
+
+def _check_controls(out: Out, graph: Graph) -> None:
+    """S3, S4 and S5 of the control schemes. Inputs: out; graph. Outputs: None."""
+    modes = {mode for row in graph.power for mode in row.w} | {OFF_MODE}
+    for cid, control in graph.controls.items():
+        base = f"controls.{cid}"
+        check_id(out, base, cid, "control id")
+        for part, mode in (
+            ("sunlit", control.default_sunlit),
+            ("eclipse", control.default_eclipse),
+        ):
+            if mode not in modes:
+                out.add(
+                    "S4",
+                    f"{base}.default.{part}",
+                    f"mode '{mode}' is in no power row and is not 'off'.",
+                )
+        rules = [(rule.id, f"{base}.rules[{rule.id}]") for rule in control.rules]
+        for rule, (_rid, path) in zip(control.rules, rules, strict=True):
+            check_id(out, path, rule.id, "rule id")
+            _check_rule(out, path, rule, graph, modes)
+        check_unique(out, rules, "rule id")
+
+
 def validate_graph(graph: Graph) -> list[Finding]:
     """Static rules on one graph (no environment, no study).
 
@@ -341,8 +421,10 @@ def validate_graph(graph: Graph) -> list[Finding]:
     for cond in graph.conductors:
         check_id(out, f"conductors[{cond.id}]", cond.id, "conductor id")
         space.append((cond.id, f"conductors[{cond.id}]"))
+        _check_conductor_poses(out, cond, graph)
     check_unique(out, space, "id")
     check_conductors(out, graph.conductors, node_ids, graph.materials)
+    _check_controls(out, graph)
     _check_totals(out, graph)
     _check_m3(out, graph)
     used = {s.finish for node in graph.nodes for s in node.surfaces}

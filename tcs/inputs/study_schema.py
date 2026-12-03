@@ -8,8 +8,9 @@ Non-obvious behaviour:
       ``mission_window``.
     - ``mission_window`` holds two ``datetime.date`` values; both days are included.
     - ``guideline_c`` is stored in kelvin as ``Guideline.min_k`` / ``max_k``.
-    - A schedule is one data class with a kind: ``constant`` uses ``mode``;
-      ``noon_window`` uses ``on_mode``, ``off_mode`` (default ``off``) and ``duty``.
+    - A schedule holds one mode all orbit (kind ``constant``, the only kind). Power that
+      changes over the orbit comes from a control scheme of the graph, which a case
+      selects with ``control``.
     - The numerical settings are not here; they are in ``configs/`` (``tcs.settings``).
 
 Classes: Orbit, FluxSet, MissionWindow, Guideline, ScheduleKind, Schedule, Study.
@@ -79,38 +80,27 @@ class Guideline:
 
 
 class ScheduleKind(enum.Enum):
-    """Schedule kinds: ``constant`` and ``noon_window``."""
+    """Schedule kinds: ``constant`` only."""
 
     CONSTANT = "CONSTANT"
-    NOON_WINDOW = "NOON_WINDOW"
 
 
 @dataclass(slots=True, frozen=True)
 class Schedule:
-    """A named power schedule built from the modes of the graph file.
+    """A named power schedule: one mode of the graph file all orbit.
 
-    Inputs:
-        id (str); kind (ScheduleKind);
-        mode (str | None): constant schedules;
-        on_mode, off_mode (str | None), duty (float | None): noon-window schedules;
-        prov (Provenance).
+    Inputs: id (str); kind (ScheduleKind); mode (str): a power mode of the graph or
+        ``off``; prov (Provenance).
     """
 
     id: str
     kind: ScheduleKind
-    mode: str | None
-    on_mode: str | None
-    off_mode: str | None
-    duty: float | None
+    mode: str
     prov: Provenance
 
     def modes(self) -> tuple[str, ...]:
-        """Modes this schedule uses.
-
-        Outputs: tuple[str, ...] in the order mode / on_mode / off_mode.
-        """
-        names = (self.mode, self.on_mode, self.off_mode)
-        return tuple(name for name in names if name is not None)
+        """Modes this schedule uses. Outputs: tuple[str, ...]: the one mode."""
+        return (self.mode,)
 
 
 @dataclass(slots=True, frozen=True)

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from tcs.cases.assemble import Assembler, EnvSetup
@@ -13,10 +14,17 @@ from tcs.cases.outputs import (
     InputFiles,
     copy_inputs,
     findings_md,
+    orbit_history,
     peak_rows,
     write_case_files,
 )
-from tcs.cases.solve_case import CaseSolution, Failed, TransientSolution, solve_case
+from tcs.cases.solve_case import (
+    CaseSolution,
+    Failed,
+    OrbitSolution,
+    TransientSolution,
+    solve_case,
+)
 from tcs.inputs.case_schema import resolve_cases
 from tcs.inputs.load import cases_from_text
 from tcs.inputs.load_config import CONFIG_FILES, DEFAULT_CONFIG_DIR
@@ -26,7 +34,7 @@ from tcs.types import Finding, Severity
 
 PLACE: dict[str, Any] = {"environment": "bench", "pose": "p", "attitude": "XVV_POS"}
 ORBIT: dict[str, Any] = {**PLACE, "id": "o", "kind": "orbit", "beta_deg": 0.0,
-                         "flux": "bench_low", "schedule": "win", "life": "bol"}  # fmt: skip
+                         "flux": "bench_low", "control": "day_night", "life": "bol"}  # fmt: skip
 GRAPH = ("chain", "0" * 64)
 
 
@@ -49,8 +57,9 @@ def _names(folder: Path) -> set[str]:
 
 
 def test_case_files_per_kind(tray_setup: EnvSetup, configs: Configs, tmp_path: Path) -> None:
-    """Orbit: history and state; transient: peaks and state, history on request; bound
-    and failed: nothing."""
+    """Orbit: history and state; transient: peaks and state, history on request; with a
+    control scheme (every case here but the bound) also duty and modes; bound and
+    failed: nothing."""
     sols = _solve(
         tray_setup, configs, ORBIT,
         {**PLACE, "id": "cold", "kind": "bound_cold", "mode": "off"},
@@ -63,14 +72,15 @@ def test_case_files_per_kind(tray_setup: EnvSetup, configs: Configs, tmp_path: P
     for sol in sols.values():
         write_case_files(tmp_path, sol, GRAPH)
     cases = tmp_path / "cases"
-    assert _names(cases / "o") == {"history.csv", "state.json"}
-    assert _names(cases / "d") == {"peaks.csv", "state.json"}
-    assert _names(cases / "h") == {"peaks.csv", "state.json", "history.csv"}
+    duty = {"duty.csv", "modes.csv"}
+    assert _names(cases / "o") == {"history.csv", "state.json", *duty}
+    assert _names(cases / "d") == {"peaks.csv", "state.json", *duty}
+    assert _names(cases / "h") == {"peaks.csv", "state.json", "history.csv", *duty}
     assert not (cases / "cold").exists() and not (cases / "f").exists()
     hist = read_history(cases / "o" / "history.csv")
     assert hist.nodes == ("a", "b", "tray")
     assert hist.rows[0].t_s == 0.0 and hist.rows[0].sunlit and hist.rows[0].mode == "on"
-    period = sols["o"].problem.plan.period_s  # type: ignore[union-attr]
+    period = sols["o"].problem.period_s  # type: ignore[union-attr]
     assert hist.rows[-1].t_s == pytest.approx(period)
     run_hist = read_history(cases / "h" / "history.csv")
     assert run_hist.rows[-1].t_s == pytest.approx(period)
@@ -139,3 +149,44 @@ def test_findings_md() -> None:
         "| E5 | INFO | t.json:cases[a] | cold |",
     ]
     assert findings_md("g / t", []).endswith("No findings.\n")
+
+
+CONTROLLED: dict[str, Any] = {**PLACE, "id": "c", "kind": "orbit", "beta_deg": 0.0,
+                              "flux": "bench_high", "control": "latch", "life": "bol"}  # fmt: skip
+
+
+def test_history_of_a_controlled_case_holds_the_applied_modes(
+    control_setup: EnvSetup, configs: Configs, tmp_path: Path
+) -> None:
+    """history.csv of a controlled orbit and of a controlled transient: the mode of every
+    row is the scheme's name of the mode the solver applied over the step ending there, so
+    it changes exactly where ``series.mode`` changes; the sunlit flag is that of the
+    orbit."""
+    sols = _solve(
+        control_setup, configs, CONTROLLED,
+        {"id": "h", "kind": "transient", "like": "c", "start": {"end_of": "c"},
+         "duration_orbits": 1, "history": True},
+    )  # fmt: skip
+    orbit, tr = sols["c"], sols["h"]
+    assert isinstance(orbit, OrbitSolution) and isinstance(tr, TransientSolution)
+    for sol in sols.values():
+        write_case_files(tmp_path, sol, GRAPH)
+    control = orbit.problem.control
+    assert control is not None
+    series = orbit.result.series
+    assert series.mode is not None
+    hist = read_history(tmp_path / "cases" / "c" / "history.csv")
+    assert len(hist.rows) == series.t_s.size
+    got = [r.mode for r in hist.rows]
+    assert got == [control.mode_names[int(m)] for m in series.mode]
+    assert set(got) == {"on", "low"}
+    changed = [i for i in range(1, len(got)) if got[i] != got[i - 1]]
+    assert changed == (np.flatnonzero(np.diff(series.mode)) + 1).tolist()
+    assert len(changed) >= 6
+    assert hist.rows[0].sunlit and not hist.rows[len(got) // 2].sunlit
+    direct = orbit_history(orbit)
+    assert [r.mode for r in direct.rows] == got
+    run_hist = read_history(tmp_path / "cases" / "h" / "history.csv")
+    h = tr.run.history
+    assert h is not None and h.mode is not None
+    assert [r.mode for r in run_hist.rows] == [control.mode_names[int(m)] for m in h.mode]

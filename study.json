@@ -1,6 +1,6 @@
 {
   "schema": "tcs-study/1",
-  "description": "What is the same for every payload and every environment: the orbit, the solar constant (1361 W/m2, the current measured total solar irradiance) and the mission window from which the solar flux of each side follows, the six flux sets, and the power schedules. The numerical settings are in configs/. Installed as study.json.",
+  "description": "What is the same for every payload and every environment: the orbit, the solar constant (1361 W/m2, the current measured total solar irradiance) and the mission window from which the solar flux of each side follows, the six flux sets, and the power schedules (each one mode all orbit; power that follows the temperatures comes from a control scheme of the graph). The numerical settings are in configs/. Installed as study.json.",
   "orbit": {"altitude_m": 410000.0, "albedo_sza_correction": true, "tag": "VERIFIED", "src": "INPUTS 8A.2"},
   "solar_constant_w_per_m2": 1361.0,
   "mission_window": {"start": "2028-01-01", "end": "2028-07-31", "tag": "GIVEN", "src": "design/thermal_sim_redesign_spec.md 4.2", "note": "both days included; perihelion (about 4 January) and aphelion (about 4 July) are inside, so the high side takes the largest and the low side the smallest daily solar flux of the window"},
@@ -18,6 +18,6 @@
     "off": {"kind": "constant", "mode": "off"},
     "idle": {"kind": "constant", "mode": "idle"},
     "heater": {"kind": "constant", "mode": "heater"},
-    "imaging": {"kind": "noon_window", "on_mode": "imaging", "off_mode": "idle", "duty": 0.5, "note": "one window per orbit centred on orbit noon, duty x period long, clipped to the sunlit arc (no imaging in eclipse, INPUTS 2.2)"}
+    "cameras_on": {"kind": "constant", "mode": "cameras_on"}
   }
 }

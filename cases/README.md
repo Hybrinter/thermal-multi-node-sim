@@ -22,8 +22,8 @@ after you edit it.
 - `bound_cold`: a steady state with Earth infrared only (no direct Sun, no albedo). It is
   solved for each of the three flux sets of the `low` side, with the `low` boundary
   temperatures and the constant power of `mode`. Beta and life have no effect on it.
-- `orbit`: the repeating orbit at one beta, one flux set, one schedule, one duty and one
-  life. Its peaks are the design numbers.
+- `orbit`: the repeating orbit at one beta, one flux set, one schedule or control scheme
+  and one life. Its peaks are the design numbers.
 - `transient`: a run from a start state, orbit by orbit from orbit noon. It stops after a
   set duration, or when it has settled on the peaks of an `orbit` case.
 
@@ -40,8 +40,8 @@ compares them with the orbit and transient cases (see `../README.md`, "Check rul
 | `orientation` | all, free environments | see "Orientation" |
 | `mode` | bounds | a power mode of the graph, or `off` |
 | `beta_search_deg` or `beta_deg` | `bound_hot` | a list of betas, or one beta, deg; write one of the two |
-| `beta_deg`, `flux`, `schedule`, `life` | `orbit`, `transient` | one value each; `flux` names a flux set of `study.json`, `life` is `bol` or `eol` |
-| `duty` | `orbit`, `transient` | optional, 0 to 1; left out, the duty of the schedule. A `constant` schedule takes no duty |
+| `beta_deg`, `flux`, `life` | `orbit`, `transient` | one value each; `flux` names a flux set of `study.json`, `life` is `bol` or `eol` |
+| `schedule` or `control` | `orbit`, `transient` | the power: `schedule` names a schedule of `study.json` (one mode all orbit), `control` a control scheme of the graph (`controls`, `../graphs/README.md`), which chooses the mode from the temperatures. An `orbit` writes exactly one of the two; a transient writes at most one |
 | `like` | `transient` | the id of an `orbit` case of the same file |
 | `start` | `transient` | required; see "Start" |
 | `duration_h`, `duration_orbits` or `until_settled` | `transient` | the stop; write one of the three |
@@ -52,13 +52,33 @@ compares them with the orbit and transient cases (see `../README.md`, "Check rul
 Beta is in [-90, 90] deg. The tool does not compute a beta history: over the mission
 window the largest beta is 51.6 + 23.4 = 75 deg.
 
+Removed keys (2026-12-02): `duty` in a case, and the schedule kind `noon_window` of
+`study.json` (keys `on_mode`, `off_mode`, `duty`). Each is an S2 error whose message
+names `control`. The duty is now an output: `summary.csv` gives the duty that a control
+scheme achieved, `duty.csv` of the case its share per orbit and `modes.csv` each mode
+change (`../README.md`, "Outputs").
+
+## Control
+
+A case with `"control": "<scheme>"` runs the control scheme of that name from the graph.
+The scheme picks the power mode of every time step from the node temperatures; the
+achieved duty is a result. Such a case is in the `operating` regime. The repeating orbit
+of a controlled case is found with two bracket runs and a stop test on windows of
+several orbits (`../README.md`, "Control schemes"); when it does not stop within
+`orbit.max_orbits` the result is still written, with a WARN (rule E9), and cases that
+refer to it are still solved.
+
+To compare two schemes, use one case file per scheme: `margins.csv` pools every `orbit`
+case of a case file.
+
 ## `like`
 
 A transient with `like` takes from that `orbit` case every point field it does not write
-itself: environment, pose, attitude or orientation, beta, flux set, schedule, duty and
-life. A transient with a set duration can write any of these except `environment` (for
-example the schedule `off` for a loss of power). A transient that writes its own
-`schedule` does not take `duty` from its `like` case. A transient with `until_settled`
+itself: environment, pose, attitude or orientation, beta, flux set, schedule, control
+and life. A transient with a set duration can write any of these except `environment`
+(for example the schedule `off` for a loss of power). `schedule` and `control` go
+together: a transient that writes one of them takes neither from its `like` case; one
+that writes neither takes both. A transient with `until_settled`
 writes none of them: its point is the point of the reference. A transient without `like`
 writes every point field.
 
@@ -73,6 +93,9 @@ Write one of these:
   environments.
 - `{"end_of": CASE}`: the end state of an `orbit` or `transient` case of the same file and
   the same environment.
+
+A start gives temperatures only. The latches of a control scheme start cleared in every
+run.
 
 ## Stop
 
@@ -90,7 +113,8 @@ Write one of these:
 
 A reference to a case that does not exist, to a case of another environment, or a cycle
 of references is an ERROR (rule S4); nothing is solved. If a referenced case fails or does
-not converge, the dependent case is not solved (rule E2).
+not converge, the dependent case is not solved (rule E2). A controlled `orbit` that did
+not meet its stop test (rule E9) does not block the cases that refer to it.
 
 ## Orientation
 
@@ -104,6 +128,24 @@ the index 0 to 23 beside the names. `{"x": "ram", "z": "nadir"}` is index 0, the
 The cases of `transfer` and `worksite` in `baseline.json` use it as a placeholder: the
 orientations that govern these two environments are not chosen yet.
 
+## The installed cases
+
+`baseline.json` holds 22 cases: 8 bounds (a hot and a cold bound per environment; on
+the facility one pair operating and one pair stowed without power), 5 orbits without
+power (`tr_off_hot`, `tr_off_cold`, `ws_off_hot`, `ws_off_cold`, `of_off_cold`), the
+transients `tr_cooldown` and `ws_cooldown`, and the 7 on-facility cases below. Since
+2026-12-02 the imaging cases run the control scheme `latch`:
+
+| Case | Kind | Point |
+|---|---|---|
+| `of_imaging_hot` | `orbit` | `latch`, beta 75, `high_combined`, `eol` |
+| `of_imaging_hot_neg` | `orbit` | `latch`, beta -75, `high_combined`, `eol` |
+| `of_imaging_b45_hot` | `orbit` | `latch`, beta 45, `high_combined`, `eol` |
+| `of_imaging_b0_hot` | `orbit` | `latch`, beta 0, `high_combined`, `eol` |
+| `of_imaging_cold` | `orbit` | `latch`, beta 0, `low_olr`, `bol`; replaces the idle orbit `of_idle_cold` |
+| `of_imaging_settle` | `transient` | like `of_imaging_b0_hot`, from 20 C until settled, with history |
+| `of_power_loss` | `transient` | schedule `off` for 72 h from the end of `of_imaging_cold` |
+
 ## Example
 
 ```json
@@ -111,7 +153,7 @@ orientations that govern these two environments are not chosen yet.
   "schema": "tcs-cases/1",
   "name": "example",
   "cases": [
-    {"id": "imaging_b75", "title": "The payload images at beta 75.", "kind": "orbit", "environment": "on_facility", "pose": "operating", "attitude": "XVV_POS", "beta_deg": 75.0, "flux": "high_combined", "schedule": "imaging", "duty": 0.5, "life": "eol"},
+    {"id": "imaging_b75", "title": "The payload images under the latch scheme at beta 75.", "kind": "orbit", "environment": "on_facility", "pose": "operating", "attitude": "XVV_POS", "beta_deg": 75.0, "flux": "high_combined", "control": "latch", "life": "eol"},
     {"id": "imaging_settle", "title": "Imaging starts from 20 C and runs until it settles.", "kind": "transient", "like": "imaging_b75", "start": {"uniform_c": 20.0}, "until_settled": {"reference": "imaging_b75"}}
   ]
 }

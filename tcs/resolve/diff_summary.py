@@ -7,9 +7,15 @@ the groups only in run ``b``; inside a group one item per node.
 
 Compared fields: ``t_max_c``, ``t_min_c``, ``t_mean_c``, ``t_orbit_mean_c``,
 ``margin_cold_k``, ``margin_hot_k`` (``TEMPERATURE_FIELDS``), ``settle_orbit`` and
-``settle_time_h``.
+``settle_time_h`` per node; ``control`` and ``duty`` per case.
 
 Non-obvious behaviour:
+    - ``control`` and ``duty`` are the same on every row of a case, so they are compared
+      once per group, as a first item named ``(case)`` (``CASE_ITEM``) when either
+      moved: ``control`` whenever it differs, ``duty`` when ``|b - a| >= DUTY_FLOOR``
+      (0.01, twice the default ``orbit.settle_duty_tol``, so that the solver's own
+      tolerance does not show as a change) or when it is present on one side only.
+      Duty values are written to 0.001.
     - Temperatures and margins are compared on an absolute floor only: a change is
       reported when ``|b - a| >= SUMMARY_FLOOR_K`` (0.1 K). A percentage of a temperature
       in deg C has no meaning. Values are written in deg C (temperatures) and K (margins
@@ -31,6 +37,8 @@ from ..report.tables import SummaryRow
 from .diff import ABSENT, ChangeKind, FieldChange, Group, ItemChange
 
 SUMMARY_FLOOR_K: float = 0.1
+DUTY_FLOOR: float = 0.01
+CASE_ITEM = "(case)"
 TEMPERATURE_FIELDS: tuple[str, ...] = (
     "t_max_c",
     "t_min_c",
@@ -103,6 +111,27 @@ def _changes(a: SummaryRow, b: SummaryRow) -> tuple[FieldChange, ...]:
     return tuple(f for f in found if f is not None)
 
 
+def _case_changes(a: SummaryRow, b: SummaryRow) -> tuple[FieldChange, ...]:
+    """Changes of the per-case cells of two matched rows: ``control`` whenever it
+    differs, ``duty`` when it moved by ``DUTY_FLOOR`` or more or is present on one side
+    only.
+
+    Inputs: a, b (SummaryRow). Outputs: tuple[FieldChange, ...].
+    """
+    found: list[FieldChange] = []
+    if a.control != b.control:
+        found.append(FieldChange("control", a.control or ABSENT, b.control or ABSENT, ""))
+    if a.duty is not None and b.duty is not None:
+        if abs(b.duty - a.duty) >= DUTY_FLOOR:
+            found.append(FieldChange("duty", f"{a.duty:.3f}", f"{b.duty:.3f}",
+                                     f"{b.duty - a.duty:+.3f}"))  # fmt: skip
+    elif a.duty is not None or b.duty is not None:
+        sa = ABSENT if a.duty is None else f"{a.duty:.3f}"
+        sb = ABSENT if b.duty is None else f"{b.duty:.3f}"
+        found.append(FieldChange("duty", sa, sb, ""))
+    return tuple(found)
+
+
 def _detail(row: SummaryRow) -> str:
     """One-line values of an added or removed row. Outputs: str."""
     return f"t_max_c {row.t_max_c:.3f} C, t_min_c {row.t_min_c:.3f} C"
@@ -132,7 +161,13 @@ def compare_summaries(
     keys: list[RowKey] = list(by_a) + [k for k in by_b if k not in by_a]
     groups: dict[str, list[ItemChange]] = {}
     for key in keys:
-        items = groups.setdefault(_group_name(key), [])
+        title = _group_name(key)
+        if title not in groups and key in by_a and key in by_b:
+            fields = _case_changes(by_a[key], by_b[key])
+            groups[title] = (
+                [ItemChange(ChangeKind.CHANGED, CASE_ITEM, fields, "")] if fields else []
+            )
+        items = groups.setdefault(title, [])
         name = key[3]
         if key not in by_b:
             items.append(ItemChange(ChangeKind.REMOVED, name, (), _detail(by_a[key])))

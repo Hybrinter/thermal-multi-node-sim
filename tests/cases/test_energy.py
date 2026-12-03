@@ -1,12 +1,14 @@
 """Tests of tcs.cases.energy on a hand-made network."""
 
 import numpy as np
+import pytest
 from scipy.integrate import solve_ivp
 
 from tcs.cases.energy import (
     boundary_inflow,
     link_flows,
     max_rate,
+    mode_energy,
     mount_stats,
     series_imbalance,
     steady_imbalance,
@@ -126,3 +128,31 @@ def test_statistics() -> None:
     stats = mount_stats(t, np.array([[1.0], [3.0], [3.0]]), 0)
     assert stats is not None and np.isclose(stats[1], 3.0)
     assert mount_stats(t, np.zeros((3, 1)), None) is None
+
+
+def test_mode_energy_holds_the_power_over_each_step() -> None:
+    """``mode_energy``: the power of the mode of each step times its length, summed over
+    uneven steps, diffusion nodes only; row 0 does not count. In ``series_imbalance`` it
+    counts as input energy: a constant load written as mode energy gives the same E1."""
+    net = Network(
+        (Node("a", 100.0, False, 300.0), Node("b", 50.0, False, 300.0),
+         Node("s", 0.0, True, 250.0)),
+        (Conductor("ab", "a", "b", 1.0, None),), (),
+    )  # fmt: skip
+    power = np.array([[1.0, 2.0, 100.0], [10.0, 0.0, 100.0], [0.0, 0.5, 100.0]])
+    t = np.array([0.0, 1.0, 3.0, 7.0])
+    mode = np.array([2, 0, 2, 1])
+    assert mode_energy(net, power, t, mode) == 1.0 * 3.0 + 2.0 * 0.5 + 4.0 * 10.0
+    assert mode_energy(net, power, t, np.array([1, 0, 2, 1])) == 44.0
+    assert mode_energy(net, power, t[:1], mode[:1]) == 0.0
+    trapezoid = float(np.trapezoid(power[mode] @ [1.0, 1.0, 0.0], t))
+    assert trapezoid != 44.0
+    temps = np.array([[300.0, 250.0], [310.0, 250.0]])
+    q_c, q_r = link_flows(NET, temps, np.zeros((2, 0), dtype=bool))
+    t2 = np.array([0.0, 10.0])
+    load = 120.0
+    loads = np.array([[load, 0.0], [load, 0.0]])
+    plain = series_imbalance(NET, t2, temps, loads, q_c, q_r)
+    held = series_imbalance(NET, t2, temps, np.zeros_like(loads), q_c, q_r, load * 10.0)
+    assert held == pytest.approx(plain, rel=1e-12)
+    assert series_imbalance(NET, t2, temps, np.zeros_like(loads), q_c, q_r) != pytest.approx(plain)
