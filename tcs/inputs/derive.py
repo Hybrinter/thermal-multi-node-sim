@@ -11,7 +11,7 @@ Non-obvious behaviour:
       subtracts the areas of the ``masked_by`` holes (holes are not checked here; rule
       G2 does that later).
     - Functions assume a validated graph; a missing material or value raises ValueError
-      naming the object.
+      naming the object (``shape_bounds_m`` never raises: rule J2 uses it before G1).
 
 Satisfies: spec 5.3 (heat capacity from mass items; conductance from parts).
 """
@@ -180,6 +180,46 @@ def shape_area_m2(shape: Shape) -> float:
     if isinstance(shape, Cylinder):
         return 2.0 * math.pi * shape.radius_m * shape.length_m
     raise ValueError(f"unknown shape {shape!r}")
+
+
+def _coord_bounds(value: Coord) -> tuple[float, float]:
+    """Low and high value of a plane value or span. Inputs: value. Outputs: (lo, hi)."""
+    if isinstance(value, tuple):
+        return min(value), max(value)
+    return value, value
+
+
+def _unit(v: tuple[float, float, float]) -> tuple[float, float, float] | None:
+    """Unit vector, None for a zero vector. Inputs: v (Vec3). Outputs: Vec3 | None."""
+    norm = math.sqrt(sum(c * c for c in v))
+    return None if norm == 0.0 else (v[0] / norm, v[1] / norm, v[2] / norm)
+
+
+def shape_bounds_m(shape: Shape) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """Axis-aligned bounding box of a written shape, in the frame it is written in.
+
+    Inputs: shape (Shape). Outputs: (low corner, high corner), m.
+    Notes: never raises. A disc or cylinder with a zero normal or axis gets the radius
+    on every axis (rule G1 reports the shape).
+    """
+    if isinstance(shape, AlignedRect):
+        spans = [_coord_bounds(c) for c in (shape.x_m, shape.y_m, shape.z_m)]
+        return (spans[0][0], spans[1][0], spans[2][0]), (spans[0][1], spans[1][1], spans[2][1])
+    if isinstance(shape, TiltedRect):
+        c, u, v = shape.corner_m, shape.edge_u_m, shape.edge_v_m
+        pts = [(c[k], c[k] + u[k], c[k] + v[k], c[k] + u[k] + v[k]) for k in range(3)]
+        return (min(pts[0]), min(pts[1]), min(pts[2])), (max(pts[0]), max(pts[1]), max(pts[2]))
+    if isinstance(shape, Disc):
+        n, half = _unit(shape.normal.vector), 0.0
+    else:
+        n, half = _unit(shape.axis.vector), abs(0.5 * shape.length_m)
+    center, r = shape.center_m, abs(shape.radius_m)
+    if n is None:
+        ext = [r + half] * 3
+    else:
+        ext = [abs(n[k]) * half + r * math.sqrt(max(0.0, 1.0 - n[k] ** 2)) for k in range(3)]
+    low = (center[0] - ext[0], center[1] - ext[1], center[2] - ext[2])
+    return low, (center[0] + ext[0], center[1] + ext[1], center[2] + ext[2])
 
 
 def footprint_area_m2(footprint: Footprint) -> float:

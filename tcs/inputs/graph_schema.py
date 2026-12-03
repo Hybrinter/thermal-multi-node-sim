@@ -26,12 +26,14 @@ Satisfies: spec 5.3, 5.5 (thermal tool redesign); closed-loop duty plan, "Contro
 
 import enum
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..types import Life, SwitchSense, ThermalSwitch
 from .shape_schema import Coord, Direction, Shape, Vec3
 
 TAGS: frozenset[str] = frozenset({"GIVEN", "DERIVED", "VERIFIED", "SNIPPET", "ASSUMED", "OPEN"})
+MOUNT = "mount"
+"""The reserved id a graph conductor names as end ``b`` to make a mount leg."""
 
 
 @dataclass(slots=True, frozen=True)
@@ -170,6 +172,10 @@ class ConductorDef:
         prov (Provenance): record-level note/src/tag (optional).
         poses (tuple[str, ...] | None): the graph poses in which the conductor exists;
             None (the key left out) is every pose. Graph files only.
+        origin (str | None): for a conductor made by ``expand_joints``, the path of the
+            record it comes from (``joints[<id>].bolts[<i>]`` or ``joints[<id>]``); None
+            for a written conductor.
+    Notes: in a graph, ``b`` may be the reserved id ``mount`` (a mount leg; ``is_leg``).
     """
 
     id: str
@@ -179,10 +185,16 @@ class ConductorDef:
     switch: SwitchDef | None
     prov: Provenance
     poses: tuple[str, ...] | None = None
+    origin: str | None = None
 
     def in_pose(self, pose: str) -> bool:
         """True when the conductor exists in a pose. Inputs: pose (str). Outputs: bool."""
         return self.poses is None or pose in self.poses
+
+    @property
+    def is_leg(self) -> bool:
+        """True for a mount leg: end ``b`` is the reserved id ``mount``. Outputs: bool."""
+        return self.b == MOUNT
 
 
 @dataclass(slots=True, frozen=True)
@@ -337,10 +349,11 @@ class Footprint:
 class GraphMount:
     """The payload node that is bolted down, and its footprint.
 
-    Inputs: node (str); footprint (Footprint | None).
+    Inputs: node (str | None): None when the graph has mount legs instead (or only a
+        footprint); footprint (Footprint | None).
     """
 
-    node: str
+    node: str | None
     footprint: Footprint | None
 
 
@@ -399,6 +412,11 @@ class GraphNode:
         view_xy (tuple[int, int] | None): cell in the graph drawing;
         mass (tuple[MassItem, ...]); limits (Limits | None);
         surfaces (tuple[Surface, ...]); prov (Provenance): optional note/src/tag.
+        at_m (Vec3 | None): a point of the node in the body frame (``at_m`` of the
+            file); it moves with the node's group like its surfaces. None when not
+            written.
+        origin (str | None): for a node made by ``expand_joints``, the path of the
+            record it comes from (``joints[<id>].bolts[<i>]``); None for a written node.
     """
 
     id: str
@@ -408,6 +426,59 @@ class GraphNode:
     mass: tuple[MassItem, ...]
     limits: Limits | None
     surfaces: tuple[Surface, ...]
+    prov: Provenance
+    at_m: Vec3 | None = None
+    origin: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class Fastener:
+    """One bolt set of the ``fasteners`` table (screw, washers, insert).
+
+    Inputs: id (str); material (str): a material of the graph (its ``cp_j_per_kg_k``
+        gives the heat capacity); mass_kg (float): mass of one bolt set; prov (Provenance).
+    """
+
+    id: str
+    material: str
+    mass_kg: float
+    prov: Provenance
+
+
+@dataclass(slots=True, frozen=True)
+class Bolt:
+    """One bolt of a joint.
+
+    Inputs: at_m (Vec3): position, body frame; a (str): the node the head bears on;
+        b (str): the node it threads into (or ``mount``).
+    """
+
+    at_m: Vec3
+    a: str
+    b: str
+
+
+@dataclass(slots=True, frozen=True)
+class Joint:
+    """A bolted joint as written; ``expand_joints`` turns it into nodes and conductors.
+
+    Inputs:
+        id (str); fastener (str): an id of ``fasteners``;
+        head, thread (tuple[ConductorPart, ...]): series parts from ``a`` to the bolt and
+            from the bolt to ``b``;
+        contact (tuple[ConductorPart, ...] | None): series parts of the plate-to-plate
+            path of one bolt; None when written without (no such path);
+        bolts (tuple[Bolt, ...]); poses (tuple[str, ...] | None): as on a conductor;
+        prov (Provenance).
+    """
+
+    id: str
+    fastener: str
+    head: tuple[ConductorPart, ...]
+    thread: tuple[ConductorPart, ...]
+    contact: tuple[ConductorPart, ...] | None
+    bolts: tuple[Bolt, ...]
+    poses: tuple[str, ...] | None
     prov: Provenance
 
 
@@ -435,6 +506,10 @@ class Graph:
         nodes (tuple[GraphNode, ...]); conductors (tuple[ConductorDef, ...]);
         controls (dict[str, ControlDef]): control schemes by id, empty when the file
         has none.
+        fasteners (dict[str, Fastener]): the ``fasteners`` table, empty when absent.
+        joints (tuple[Joint, ...]): the joints as written, empty when absent. After
+            ``expand_joints`` their bolts are also in ``nodes`` and ``conductors``
+            (records with ``origin`` set); the joints stay for reporting.
     """
 
     source: str
@@ -450,3 +525,5 @@ class Graph:
     nodes: tuple[GraphNode, ...]
     conductors: tuple[ConductorDef, ...]
     controls: dict[str, ControlDef]
+    fasteners: dict[str, Fastener] = field(default_factory=dict)
+    joints: tuple[Joint, ...] = ()
