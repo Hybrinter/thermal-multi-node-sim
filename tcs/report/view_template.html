@@ -229,7 +229,8 @@ function sizeText(g) {
   if (f === 'rect' || f === 'tilted') return mm(vlen(g.edge_u_m)) + ' ' + MUL + ' ' + mm(vlen(g.edge_v_m)) + ' mm';
   if (f === 'tri') return 'triangle, sides ' + [g.edge_u_m, g.edge_v_m, vsub(g.edge_v_m, g.edge_u_m)].map((e) => mm(vlen(e))).join(' / ') + ' mm';
   if (f === 'disc') return 'dia ' + mm(2 * g.radius_m) + ' mm';
-  return 'dia ' + mm(2 * g.radius_m) + ' ' + MUL + ' ' + mm(g.length_m) + ' mm long';
+  if (f === 'cylinder') return 'dia ' + mm(2 * g.radius_m) + ' ' + MUL + ' ' + mm(g.length_m) + ' mm long';
+  throw new Error('unknown shape ' + f);
 }
 /* Box [[lo, hi] x 3] in metres of a placed shape (resolved geometry) or of a shape as written. */
 function shapeBox(g) {
@@ -243,6 +244,7 @@ function shapeBox(g) {
     const c = g.corner_m, ps = [c, vadd(c, g.edge_u_m), vadd(c, g.edge_v_m)];
     return [0, 1, 2].map((k) => [Math.min.apply(null, ps.map((p) => p[k])), Math.max.apply(null, ps.map((p) => p[k]))]);
   }
+  if (f !== 'disc' && f !== 'cylinder') throw new Error('unknown shape ' + f);
   const a = dirVec(f === 'disc' ? g.normal : g.axis), hl = f === 'cylinder' ? g.length_m / 2 : 0;
   return [0, 1, 2].map((k) => { const e = Math.abs(a[k]) * hl + g.radius_m * Math.sqrt(Math.max(0, 1 - a[k] * a[k])); return [g.center_m[k] - e, g.center_m[k] + e]; });
 }
@@ -594,7 +596,7 @@ function addSurface(si, ni, sf) {
       const tm = 2 * Math.PI * (k + 0.5) / N;
       push(r0[k], vsub(r0[(k + 1) % N], r0[k]), vmul(a, g.length_m), vmul(vadd(vmul(e[0], Math.cos(tm)), vmul(e[1], Math.sin(tm))), sg), 0, null);
     }
-  } else return;
+  } else throw new Error('unknown shape ' + g.shape);
   for (const lp of rec.loops) for (const p of lp) rec.pts.push(p);
   G.surfs[si] = rec; G.nodes[ni].surfs.push(si);
 }
@@ -1284,6 +1286,7 @@ function writtenRows(w) {
   const v3 = (a) => '[' + a.map(mm).join(', ') + ']';
   if (w.form === 'tilted' || w.form === 'tri') return [['corner', v3(w.corner_m)], ['edge u', v3(w.edge_u_m)], ['edge v', v3(w.edge_v_m)]];
   if (w.form === 'disc') return [['centre', v3(w.center_m)], ['normal', dirText(w.normal)], ['radius', mm(w.radius_m)]];
+  if (w.form !== 'cylinder') throw new Error('unknown shape ' + w.form);
   return [['centre', v3(w.center_m)], ['axis', dirText(w.axis)], ['radius', mm(w.radius_m)], ['length', mm(w.length_m)], ['side', w.side]];
 }
 function panelSurf(body, r, id) {

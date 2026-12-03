@@ -258,8 +258,9 @@ def tri_reciprocal(tri: Tri) -> tuple[FloatArray, FloatArray]:
     of the plane has the coordinates ``a = (p - corner) . us`` and ``b = (p - corner) .
     vs`` and lies inside when ``a >= 0``, ``b >= 0`` and ``a + b <= 1``.
     Notes: ``us = (edge_v x n) / |edge_u x edge_v|``, ``vs = (n x edge_u) / |edge_u x
-    edge_v|`` with the unit normal n; ``raycast.build_scene`` uses the same expressions
-    on its triangle block.
+    edge_v|`` with the unit normal n. ``raycast.build_scene`` uses the same formulas on
+    its triangle block (row-wise, so the last bit may differ); the kernels take theirs
+    from the scene, not from here.
     """
     w = np.cross(tri.edge_u, tri.edge_v)  # np.ndarray[float64, (3,)]
     area2 = float(np.linalg.norm(w))
