@@ -400,8 +400,9 @@ def shield_node(old, shape):
                "(x 101.6), and the part is as wide as the lock (98.8). So the plate spans x "
                "111.6 to 113.6 (v2 drew 112.3, ASSUMED), y -50.7 to 48.1, and from z 7.762 "
                "(top of the 3 mm flange) to 103.762. It does NOT cover the stowed lens fronts "
-               "to their top (drawn discs reach z 115.0 and 111.0): question for the owner. v2 "
-               "drew it floating, z 45.7 to 141.1")
+               "to their top (drawn discs reach z 115.0 and 111.0), and in the operating pose "
+               "it shades the lens barrels from the ram side less than the v2 drawing did: "
+               "question for the owner. v2 drew it floating, z 45.7 to 141.1")
     else:
         node["mass"] = [{"what": "plate and foot", "material": "al6061", "mass_kg": 0.061,
                          "tag": "DERIVED", "src": SRC_CAD,
@@ -585,6 +586,9 @@ def apply(graph: dict, pad: str = "nom", shield: str = "cad", lock_joint: str = 
             cond = pad_conductor(cid, cond["a"], "SWIR barrel", SWIR_R, SWIR_ARC_DEG, SWIR_LEN,
                                  pad, cond["parts"])
         conductors.append(cond)
+    for need in ("lock_vis", "lock_swir"):
+        if need not in {c["id"] for c in conductors}:
+            raise ValueError(f"conductor '{need}' is not in the graph")
     graph["conductors"] = conductors + new_conductors
 
     graph.setdefault("fasteners", {}).update(copy.deepcopy(FASTENERS))
