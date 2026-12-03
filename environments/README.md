@@ -62,8 +62,8 @@ The keys `cases`, `bars` and `heatflow` of earlier versions are unknown keys (S2
   traced rows, with an unflagged near surface by reciprocity (the traced row of the
   flagged surface gives the row of the unflagged one). Two unflagged near surfaces still
   do not exchange. Rules G5 (back hits) and G7 (map against trace) apply to flagged
-  surfaces. The trace takes longer, about in proportion to the number of surfaces that
-  start rays. Without the key, or with `false`, nothing changes (the geometry cache key
+  surfaces. Each flagged surface adds its rays to the trace (`rays_per_surface`).
+  Without the key, or with `false`, nothing changes (the geometry cache key
   is the same). The flag on a node without surfaces has no effect (T7, INFO).
 
 ## Sky region
