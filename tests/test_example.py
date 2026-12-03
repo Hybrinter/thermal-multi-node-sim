@@ -40,6 +40,8 @@ CONFIG_FILES = tuple(sorted(CONFIGS.glob("*.json")))
 CHECK_PAIRS = {
     ("on_facility", "operating"),
     ("on_facility", "stowed"),
+    ("on_facility_v2", "operating"),
+    ("on_facility_v2", "stowed"),
     ("transfer", "stowed"),
     ("worksite", "stowed"),
 }
@@ -195,7 +197,7 @@ def test_fmt_check_passes(path: Path, fmt_check: subprocess.CompletedProcess[str
 
 
 def test_check_pairs_counts_and_totals(cheap_configs: Path, tmp_path: Path) -> None:
-    """check gives no ERROR, the four (environment, pose) pairs and the example totals."""
+    """check gives no ERROR, the six (environment, pose) pairs and the example totals."""
     done = _thermal(["check", _rel(GRAPH), *_common(cheap_configs, tmp_path)])
     assert done.returncode == 0, done.stdout + done.stderr
     assert "0 ERROR" in done.stdout.splitlines()[0]

@@ -38,12 +38,15 @@ REDUCED = {
     "visibility_points_per_surface": 36,
     "chunk_rays": 4096,
 }
-ALL_PAIRS = {
+# The pairs the baseline cases use.
+CASE_PAIRS = {
     ("on_facility", "operating"),
     ("on_facility", "stowed"),
     ("transfer", "stowed"),
     ("worksite", "stowed"),
 }
+# The pairs of every installed environment (a check without cases and without --env).
+ALL_PAIRS = CASE_PAIRS | {("on_facility_v2", "operating"), ("on_facility_v2", "stowed")}
 
 
 def _config_dir(tmp: Path, geometry: dict[str, int]) -> Path:
@@ -108,14 +111,14 @@ def test_check_end_to_end(
     calls: list[GeometrySettings],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """check writes the pages and four resolved files from three traces; then the cache."""
+    """check writes the pages and six resolved files from five traces; then the cache."""
     out = tmp_path / "runs"
     assert main(_check([], out, reduced_dir)) == 0
     printed = capsys.readouterr().out
     assert re.search(r"check baseline: 0 ERROR, \d+ WARN, \d+ INFO", printed), printed
-    assert _counts(printed) == (3, 0)
+    assert _counts(printed) == (5, 0)
     expected = GeometrySettings(2000, 20261125, 200, 36, 4096)
-    assert calls == [expected] * 3
+    assert calls == [expected] * 5
     run = out / "baseline"
     assert _pairs(run) == ALL_PAIRS
     for env, pose in ALL_PAIRS:
@@ -128,17 +131,17 @@ def test_check_end_to_end(
         csv = (run / env / "resolved" / f"{pose}.view_factors.csv").read_text("utf-8")
         assert csv.startswith("surface,node,")
     md = (run / "validation.md").read_text("utf-8")
-    assert "Environments: on_facility, transfer, worksite." in md
+    assert "Environments: on_facility, on_facility_v2, transfer, worksite." in md
     assert "Coatings (O4)" not in md and "swept" not in md
     assert "## Payload surfaces and their finishes (O1)" in md
     html = (run / "view.html").read_text("utf-8")
     assert "sel-coating" not in html
     calls.clear()
     assert main(_check([], out, reduced_dir)) == 0
-    assert _counts(capsys.readouterr().out) == (0, 3) and calls == []
+    assert _counts(capsys.readouterr().out) == (0, 5) and calls == []
     assert main(_check(["--no-cache"], out, reduced_dir)) == 0
-    assert "geometry: 3 traced, cache not used" in capsys.readouterr().out
-    assert len(calls) == 3
+    assert "geometry: 5 traced, cache not used" in capsys.readouterr().out
+    assert len(calls) == 5
 
 
 def test_check_with_the_baseline_cases(
@@ -148,13 +151,13 @@ def test_check_with_the_baseline_cases(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The baseline cases use every pair; --env narrows the traced pairs only."""
+    """The baseline cases use their four pairs; --env narrows the traced pairs only."""
     monkeypatch.setattr(check_cmd, "CACHE_DIR", shared_cache)
     out = tmp_path / "a"
     assert main(_check(["--cases", str(CASES)], out, reduced_dir)) == 0
     printed = capsys.readouterr().out
     assert "0 ERROR" in printed and sum(_counts(printed)) == 3
-    assert _pairs(out / "baseline") == ALL_PAIRS
+    assert _pairs(out / "baseline") == CASE_PAIRS
     out = tmp_path / "b"
     assert main(_check(["--cases", str(CASES), "--env", "worksite"], out, reduced_dir)) == 0
     printed = capsys.readouterr().out
@@ -197,6 +200,7 @@ def test_pairs_without_cases(reduced_dir: Path) -> None:
     ci = load_check_inputs(GRAPH, ROOT / "study.json", reduced_dir, None, None)
     assert ci.pairs == {
         "on_facility": ("operating", "stowed"),
+        "on_facility_v2": ("operating", "stowed"),
         "transfer": ("stowed",),
         "worksite": ("stowed",),
     }
@@ -306,7 +310,8 @@ def test_hash_ignores_windows_line_ends(tmp_path: Path) -> None:
 def test_env_paths() -> None:
     """--env names map into environments/; the default is every file in name order."""
     every = env_paths(None, TOOL_ROOT)
-    assert [p.name for p in every] == ["on_facility.json", "transfer.json", "worksite.json"]
+    assert [p.name for p in every] == [
+        "on_facility.json", "on_facility_v2.json", "transfer.json", "worksite.json"]  # fmt: skip
     assert env_paths("transfer, x/y.json", TOOL_ROOT) == [
         TOOL_ROOT / "environments" / "transfer.json",
         Path("x/y.json"),

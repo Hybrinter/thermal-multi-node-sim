@@ -324,7 +324,8 @@ def test_full_page_with_inputs(tmp_path: Path) -> None:
     parts = graph["conductors"]["backstop_port"]["parts"]  # type: ignore[call-overload,index]
     assert len(parts) == 3 and parts[0]["tag"] == "ASSUMED" and parts[0]["count"] == 2
     envs = meta["environments"]
-    assert isinstance(envs, dict) and set(envs) == {"on_facility", "transfer", "worksite"}
+    assert isinstance(envs, dict)
+    assert set(envs) == {"on_facility", "on_facility_v2", "transfer", "worksite"}
     sky = envs["on_facility"]["sky"]  # type: ignore[call-overload,index]
     assert [r["shape"] for r in sky] == ["patch", "cap", "patch"]
     scene = data["scenes"][0]  # type: ignore[index]
