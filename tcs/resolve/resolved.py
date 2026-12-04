@@ -17,7 +17,9 @@ Records the spec's example does not show (decided here):
     - ``nodes``: payload nodes and environment nodes (``origin``), boundary nodes with
       ``temp_c`` per side (``high``, ``low``), diffusion environment nodes with
       ``c_j_per_k``. A payload node with ``at_m`` carries it in the site frame (1e-9 m);
-      the key is left out otherwise.
+      the key is left out otherwise. ``power_w`` of an environment node is empty, or
+      per side (``high``, ``low``) when the file gives ``power_w``; ``near_exchange``
+      is written (``true``) only when the environment node sets it.
     - ``conductors``: a switched conductor has ``switch`` instead of ``g_w_per_k``; a
       mount leg has ``"mount": true`` (the key is left out otherwise).
     - ``surfaces``: ``origin`` (payload or near), ``sky`` (share of the view per region),
@@ -79,8 +81,11 @@ class FileRef:
 class ResolvedNode:
     """A node. Fields: id, kind (``diffusion`` | ``boundary``), origin (``payload`` |
     ``environment``) (str); label, group (str | None); mass_kg, c_j_per_k (float | None);
-    area_m2 (float); power_w, limits, temp_c (dict[str, float]); at_m (tuple[float,
-    float, float] | None): the node's ``at_m`` in the site frame, written only when set.
+    area_m2 (float); power_w, limits, temp_c (dict[str, float]): ``power_w`` is keyed by
+    mode for a payload node and by side (``high``, ``low``) for an environment node with
+    ``power_w``; at_m (tuple[float, float, float] | None): the node's ``at_m`` in the
+    site frame, written only when set; near_exchange (bool): the environment node's
+    ``near_exchange``, written (as ``true``) only when set.
     """
 
     id: str
@@ -95,6 +100,7 @@ class ResolvedNode:
     limits: dict[str, float]
     temp_c: dict[str, float]
     at_m: tuple[float, float, float] | None = None
+    near_exchange: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,6 +258,8 @@ def _node(n: ResolvedNode) -> dict[str, JsonValue]:
     out["limits"] = {k: sig(v) for k, v in n.limits.items()}
     if n.temp_c:
         out["temp_c"] = {k: sig(v) for k, v in n.temp_c.items()}
+    if n.near_exchange:
+        out["near_exchange"] = True
     return out
 
 

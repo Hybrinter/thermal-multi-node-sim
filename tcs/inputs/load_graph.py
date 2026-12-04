@@ -1,8 +1,8 @@
 """Read a parsed graph file into ``Graph``; also the readers shared with environments.
 
 Non-obvious behaviour:
-    - A surface without ``shape`` is an aligned rectangle; ``"rect"``, ``"disc"`` and
-      ``"cylinder"`` select the other forms. The allowed keys follow from the form.
+    - A surface without ``shape`` is an aligned rectangle; ``"rect"``, ``"tri"``,
+      ``"disc"`` and ``"cylinder"`` select the other forms. The allowed keys follow from the form.
     - A pose is either "as written" (only note/src/tag), one rotation written at its
       top level (``group``, ``axis``, ``pivot_m``, ``angle_deg``), or ``moves``.
     - A conductor needs exactly one of ``parts`` and ``switch``; a part needs either
@@ -62,6 +62,7 @@ from .shape_schema import (
     Disc,
     Shape,
     TiltedRect,
+    Triangle,
     Vec3,
 )
 
@@ -95,6 +96,8 @@ def read_shape(f: Fields) -> Shape:
         return AlignedRect(normal, f.coord("x_m"), f.coord("y_m"), f.coord("z_m"))
     if word == "rect":
         return TiltedRect(f.vec3("corner_m"), f.vec3("edge_u_m"), f.vec3("edge_v_m"))
+    if word == "tri":
+        return Triangle(f.vec3("corner_m"), f.vec3("edge_u_m"), f.vec3("edge_v_m"))
     if word == "disc":
         normal = f.direction("normal") or _PLUS_Z
         return Disc(f.vec3("center_m"), normal, f.number("radius_m"))
@@ -105,7 +108,7 @@ def read_shape(f: Fields) -> Shape:
         length = f.number("length_m")
         side = f.word("side", SIDES) or CylinderSide.OUT
         return Cylinder(center, axis, radius, length, side)
-    f.bad("shape", "'rect', 'disc' or 'cylinder' (leave it out for an aligned rectangle)")
+    f.bad("shape", "'rect', 'tri', 'disc' or 'cylinder' (leave it out for an aligned rectangle)")
     return AlignedRect(_PLUS_Z, 0.0, 0.0, 0.0)
 
 

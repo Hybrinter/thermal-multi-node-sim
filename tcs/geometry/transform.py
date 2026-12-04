@@ -17,7 +17,7 @@ import math
 import numpy as np
 
 from ..types import FloatArray
-from .shapes import Cylinder, Disc, FlatShape, Rect, Shape, ShapeKind, Surface, unit_vector
+from .shapes import Cylinder, Disc, FlatShape, Rect, Shape, ShapeKind, Surface, Tri, unit_vector
 
 _ROT_TOL: float = 1e-9
 
@@ -71,15 +71,19 @@ def _move_shape(shape: Shape, r: FloatArray, t: FloatArray) -> Shape:
     """
     if shape.kind is ShapeKind.RECT:
         return Rect(corner=r @ shape.corner + t, edge_u=r @ shape.edge_u, edge_v=r @ shape.edge_v)
+    if shape.kind is ShapeKind.TRI:
+        return Tri(corner=r @ shape.corner + t, edge_u=r @ shape.edge_u, edge_v=r @ shape.edge_v)
     if shape.kind is ShapeKind.DISC:
         return Disc(center=r @ shape.center + t, normal=r @ shape.normal, radius_m=shape.radius_m)
-    return Cylinder(
-        center=r @ shape.center + t,
-        axis=r @ shape.axis,
-        radius_m=shape.radius_m,
-        length_m=shape.length_m,
-        side=shape.side,
-    )
+    if shape.kind is ShapeKind.CYLINDER:
+        return Cylinder(
+            center=r @ shape.center + t,
+            axis=r @ shape.axis,
+            radius_m=shape.radius_m,
+            length_m=shape.length_m,
+            side=shape.side,
+        )
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def transform_shape(shape: Shape, rotation: FloatArray, translation: FloatArray) -> Shape:
@@ -106,8 +110,8 @@ def transform_surface(surface: Surface, rotation: FloatArray, translation: Float
     holes: list[FlatShape] = []
     for h in surface.holes:
         moved = _move_shape(h, r, t)
-        if moved.kind is ShapeKind.CYLINDER:
-            raise ValueError(f"surface {surface.id}: a hole cannot be a cylinder")
+        if moved.kind is not ShapeKind.RECT and moved.kind is not ShapeKind.DISC:
+            raise ValueError(f"surface {surface.id}: a hole must be a rectangle or a disc")
         holes.append(moved)
     return Surface(
         id=surface.id,

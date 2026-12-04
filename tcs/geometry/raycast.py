@@ -1,10 +1,12 @@
-"""Vectorised first-hit ray casting against rectangles, discs and cylinders with holes.
+"""Vectorised first-hit ray casting against rectangles, triangles, discs and cylinders.
 
 Classes
 -------
 Scene
     The placed surfaces packed into per-kind numpy arrays (one block for rectangles, one
-    for discs, one for cylinders) plus the holes and the distance tolerance ``t_min``.
+    for discs, one for cylinders, one for triangles) plus the holes and the distance
+    tolerance ``t_min``. A triangle block holds the corner, the unit normal and the
+    reciprocal edges (``us``, ``vs``; see ``shapes.tri_reciprocal``), computed once here.
 
 Functions
 ---------
@@ -12,7 +14,7 @@ build_scene
     Packs surfaces into a Scene. ``t_min`` is 1e-9 times the largest shape size.
 hit_distances
     For M rays and all S surfaces: the hit distance (inf for no hit) and whether the ray
-    strikes the back side. Rectangle and disc tests use one plane intersection; the
+    strikes the back side. Rectangle, triangle and disc tests use one plane intersection; the
     cylinder test solves the quadratic in the stable form ``q = -(b + sign(b) sqrt(D))``
     and keeps the nearer root inside the length. A hit strictly inside a hole of the
     struck surface is removed, so a part set into the hole is what the ray meets there.
@@ -68,6 +70,11 @@ class Scene:
     cyl_r2: FloatArray  # np.ndarray[float64, (Kc,)]
     cyl_half: FloatArray  # np.ndarray[float64, (Kc,)]
     cyl_inner: BoolArray  # np.ndarray[bool, (Kc,)]
+    tri_idx: IntArray  # np.ndarray[int64, (Kt,)]
+    tri_corner: FloatArray  # np.ndarray[float64, (Kt, 3)]
+    tri_us: FloatArray  # np.ndarray[float64, (Kt, 3)]
+    tri_vs: FloatArray  # np.ndarray[float64, (Kt, 3)]
+    tri_n: FloatArray  # np.ndarray[float64, (Kt, 3)]
     holes: tuple[FlatShape, ...]
     hole_owner: IntArray  # np.ndarray[int64, (H,)]
 
@@ -106,6 +113,10 @@ def build_scene(surfaces: tuple[Surface, ...]) -> Scene:
     c_r: list[float] = []
     c_l: list[float] = []
     c_in: list[bool] = []
+    t_idx: list[int] = []
+    t_c: list[FloatArray] = []
+    t_u: list[FloatArray] = []
+    t_v: list[FloatArray] = []
     holes: list[FlatShape] = []
     owners: list[int] = []
     for i, s in enumerate(surfaces):
@@ -120,13 +131,20 @@ def build_scene(surfaces: tuple[Surface, ...]) -> Scene:
             d_c.append(sh.center)
             d_n.append(sh.normal)
             d_r.append(sh.radius_m)
-        else:
+        elif sh.kind is ShapeKind.CYLINDER:
             c_idx.append(i)
             c_c.append(sh.center)
             c_a.append(sh.axis)
             c_r.append(sh.radius_m)
             c_l.append(sh.length_m)
             c_in.append(sh.side is CylinderSide.IN)
+        elif sh.kind is ShapeKind.TRI:
+            t_idx.append(i)
+            t_c.append(sh.corner)
+            t_u.append(sh.edge_u)
+            t_v.append(sh.edge_v)
+        else:
+            raise ValueError(f"surface {s.id}: unknown shape kind {sh.kind}")
         for h in s.holes:
             holes.append(h)
             owners.append(i)
@@ -135,6 +153,12 @@ def build_scene(surfaces: tuple[Surface, ...]) -> Scene:
     rect_n = np.cross(rect_u, rect_v)  # np.ndarray[float64, (Kr, 3)]
     if rect_n.shape[0]:
         rect_n = rect_n / np.linalg.norm(rect_n, axis=1, keepdims=True)
+    tri_u, tri_v = _stack(t_u), _stack(t_v)
+    tri_w = np.cross(tri_u, tri_v)  # np.ndarray[float64, (Kt, 3)]
+    tri_a2 = np.linalg.norm(tri_w, axis=1, keepdims=True)  # np.ndarray[float64, (Kt, 1)]
+    tri_n = tri_w / tri_a2  # np.ndarray[float64, (Kt, 3)]
+    tri_us = np.cross(tri_v, tri_n) / tri_a2  # np.ndarray[float64, (Kt, 3)]
+    tri_vs = np.cross(tri_n, tri_u) / tri_a2  # np.ndarray[float64, (Kt, 3)]
     self_hit = np.zeros(len(surfaces), dtype=np.bool_)  # np.ndarray[bool, (S,)]
     for i, inner in zip(c_idx, c_in, strict=True):
         self_hit[i] = inner
@@ -158,6 +182,11 @@ def build_scene(surfaces: tuple[Surface, ...]) -> Scene:
         cyl_r2=np.array(c_r, dtype=np.float64) ** 2,
         cyl_half=0.5 * np.array(c_l, dtype=np.float64),
         cyl_inner=np.array(c_in, dtype=np.bool_),
+        tri_idx=np.array(t_idx, dtype=np.int64),
+        tri_corner=_stack(t_c),
+        tri_us=tri_us,
+        tri_vs=tri_vs,
+        tri_n=tri_n,
         holes=tuple(holes),
         hole_owner=np.array(owners, dtype=np.int64),
     )
@@ -197,6 +226,28 @@ def _rect_hits(scene: Scene, points: FloatArray, dirs: FloatArray) -> tuple[Floa
     sv = (points @ v.T - np.sum(c * v, axis=1) + tz * (dirs @ v.T)) / vv  # (M, Kr)
     lo, hi = -_EDGE_SLACK, 1.0 + _EDGE_SLACK
     inside = fin & (su >= lo) & (su <= hi) & (sv >= lo) & (sv <= hi)
+    return np.where(inside, t, np.inf), denom > 0.0
+
+
+def _tri_hits(scene: Scene, points: FloatArray, dirs: FloatArray) -> tuple[FloatArray, BoolArray]:
+    """Hit distances and back flags against the triangle block.
+
+    Inputs: scene (Scene); points, dirs (FloatArray, (M, 3)).
+    Outputs: (t, back): FloatArray (M, Kt) with inf for no hit, BoolArray (M, Kt).
+    Notes: the coordinates ``a``, ``b`` along the reciprocal edges are formed as the
+    rectangle's edge coordinates without the division (the reciprocal edges carry it);
+    inside is ``a >= -1e-12``, ``b >= -1e-12`` and ``a + b <= 1 + 1e-12``, so two
+    triangles that tile a rectangle both accept a hit on their shared diagonal (the
+    nearer, or of equal keys the lower index, is the first hit) and no ray slips through.
+    """
+    c, us, vs = scene.tri_corner, scene.tri_us, scene.tri_vs
+    t, denom = _plane_t(points, dirs, c, scene.tri_n, scene.t_min)
+    fin = np.isfinite(t)  # np.ndarray[bool, (M, Kt)]
+    tz = np.where(fin, t, 0.0)  # np.ndarray[float64, (M, Kt)]
+    a = points @ us.T - np.sum(c * us, axis=1) + tz * (dirs @ us.T)  # (M, Kt)
+    b = points @ vs.T - np.sum(c * vs, axis=1) + tz * (dirs @ vs.T)  # (M, Kt)
+    lo, hi = -_EDGE_SLACK, 1.0 + _EDGE_SLACK
+    inside = fin & (a >= lo) & (b >= lo) & (a + b <= hi)
     return np.where(inside, t, np.inf), denom > 0.0
 
 
@@ -278,6 +329,8 @@ def hit_distances(
             t[:, scene.disc_idx], back[:, scene.disc_idx] = _disc_hits(scene, points, dirs)
         if scene.cyl_idx.size:
             t[:, scene.cyl_idx], back[:, scene.cyl_idx] = _cyl_hits(scene, points, dirs)
+        if scene.tri_idx.size:
+            t[:, scene.tri_idx], back[:, scene.tri_idx] = _tri_hits(scene, points, dirs)
     for hole, owner in zip(scene.holes, scene.hole_owner, strict=True):
         col = t[:, owner]  # np.ndarray[float64, (M,)]
         rows = np.flatnonzero(np.isfinite(col))  # np.ndarray[int64, (R,)]

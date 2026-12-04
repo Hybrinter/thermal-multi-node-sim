@@ -7,6 +7,13 @@ frame, so a later move turns about a fixed body-frame pivot), then the environme
 placement (its rotations in order, each about its pivot, then the shift to ``origin_m``).
 Near surfaces of the environment are already in the site frame and are not moved.
 
+Receive-only. A near surface is receive-only (no rays start on it; ``Surface.receive_only``)
+unless its node sets ``near_exchange``: then it is placed with ``receive_only`` False and
+its row is traced and closed like a payload row, so it exchanges with every surface,
+near surfaces of other nodes included. Its kind stays ``NEAR`` (an environment surface,
+``origin`` near in the resolved graph); ``receive_only`` alone says whether it emits.
+A file without ``near_exchange`` places exactly as before, so its cache keys are unchanged.
+
 Holes. ``masked_by`` names surfaces (or ``mount_footprint``) whose placed shapes become the
 holes of the surface: a payload masking surface moves with its own node; the mount
 footprint moves with the placement only (it belongs to no group); a near masking surface
@@ -16,7 +23,8 @@ axis of its plane (the hole test accepts either facing).
 Classes
 -------
 SurfaceKind
-    PAYLOAD (emits, cast rays) or NEAR (an environment surface, receive only).
+    PAYLOAD (a surface of the graph) or NEAR (a surface of the environment; receive only
+    unless its node sets ``near_exchange``).
 PlacedSurface
     The kernel ``Surface`` with its node, kind, finish id and the object id used in
     findings.
@@ -50,7 +58,17 @@ import numpy as np
 from ..inputs.env_schema import Environment, Placement, SkyCap
 from ..inputs.graph_schema import Footprint, Graph, Rotation
 from ..inputs.graph_schema import Surface as WrittenSurface
-from ..inputs.shape_schema import AlignedRect, Coord, CylinderSide, Disc, Shape, TiltedRect, Vec3
+from ..inputs.shape_schema import (
+    AlignedRect,
+    Coord,
+    Cylinder,
+    CylinderSide,
+    Disc,
+    Shape,
+    TiltedRect,
+    Triangle,
+    Vec3,
+)
 from ..types import FloatArray
 from .shapes import CylinderSide as KernelSide
 from .shapes import (
@@ -61,6 +79,7 @@ from .shapes import (
     make_cylinder,
     make_disc,
     make_rect,
+    make_tri,
 )
 from .shapes import Shape as KernelShape
 from .sky import SkyRegion, make_cap, make_patch
@@ -73,7 +92,11 @@ Move = tuple[FloatArray, FloatArray]
 
 
 class SurfaceKind(enum.Enum):
-    """Payload surface (emits) or near surface of the environment (receives only)."""
+    """Payload surface (of the graph) or near surface (of the environment).
+
+    Notes: the kind says where a surface comes from, not whether it emits: a near
+    surface of a node with ``near_exchange`` emits (``Surface.receive_only`` False).
+    """
 
     PAYLOAD = "PAYLOAD"
     NEAR = "NEAR"
@@ -128,7 +151,7 @@ def kernel_shape(shape: Shape) -> KernelShape:
     """Turn a written shape into a kernel shape (body or site frame, as written).
 
     Inputs: shape (Shape): the written form.
-    Outputs: kernel Shape (Rect, Disc or Cylinder).
+    Outputs: kernel Shape (Rect, Tri, Disc or Cylinder).
     Notes: raises ValueError for anything rule G1 rejects (degenerate sizes, an aligned
     rectangle without an axis-name normal, unordered spans, a zero vector). A written
     normal or axis vector is normalised here; G1 reports one that is not unit length.
@@ -139,12 +162,16 @@ def kernel_shape(shape: Shape) -> KernelShape:
         return make_axis_rect(shape.normal.axis, shape.x_m, shape.y_m, shape.z_m)
     if isinstance(shape, TiltedRect):
         return make_rect(_vec(shape.corner_m), _vec(shape.edge_u_m), _vec(shape.edge_v_m))
+    if isinstance(shape, Triangle):
+        return make_tri(_vec(shape.corner_m), _vec(shape.edge_u_m), _vec(shape.edge_v_m))
     if isinstance(shape, Disc):
         return make_disc(_vec(shape.center_m), _vec(shape.normal.vector), shape.radius_m)
-    side = KernelSide.OUT if shape.side is CylinderSide.OUT else KernelSide.IN
-    return make_cylinder(
-        _vec(shape.center_m), _vec(shape.axis.vector), shape.radius_m, shape.length_m, side
-    )
+    if isinstance(shape, Cylinder):
+        side = KernelSide.OUT if shape.side is CylinderSide.OUT else KernelSide.IN
+        return make_cylinder(
+            _vec(shape.center_m), _vec(shape.axis.vector), shape.radius_m, shape.length_m, side
+        )
+    raise ValueError(f"unknown shape {shape!r}")
 
 
 def footprint_rect(footprint: Footprint) -> FlatShape:
@@ -237,11 +264,17 @@ def _flat(shape: KernelShape, owner: str, hole: str) -> FlatShape:
     """Narrow a hole shape to a flat shape.
 
     Inputs: shape; owner (str), hole (str): ids for the message. Outputs: FlatShape.
-    Notes: raises ValueError for a cylinder (rule G2 reports it).
+    Notes: raises ValueError for a cylinder or a triangle (rule G2 reports both).
     """
     if shape.kind is ShapeKind.CYLINDER:
         raise ValueError(f"surface '{owner}': hole '{hole}' is a cylinder; holes must be flat")
-    return shape
+    if shape.kind is ShapeKind.TRI:
+        raise ValueError(
+            f"surface '{owner}': hole '{hole}' is a triangle; a hole must be a rectangle or a disc"
+        )
+    if shape.kind is ShapeKind.RECT or shape.kind is ShapeKind.DISC:
+        return shape
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def placed_shapes(graph: Graph, env: Environment, pose_id: str) -> dict[str, KernelShape]:
@@ -267,21 +300,27 @@ def placed_shapes(graph: Graph, env: Environment, pose_id: str) -> dict[str, Ker
     return shapes
 
 
-def _surface(written: WrittenSurface, shapes: dict[str, KernelShape], near: bool) -> Surface:
-    """Kernel surface with holes. Inputs: written; shapes; near (bool). Outputs: Surface."""
+def _surface(
+    written: WrittenSurface, shapes: dict[str, KernelShape], receive_only: bool
+) -> Surface:
+    """Kernel surface with holes.
+
+    Inputs: written; shapes; receive_only (bool): no rays start on it. Outputs: Surface.
+    """
     holes: list[FlatShape] = []
     for hole in written.masked_by:
         if hole not in shapes:
             raise ValueError(f"surface '{written.id}': hole '{hole}' does not exist")
         holes.append(_flat(shapes[hole], written.id, hole))
-    return Surface(written.id, shapes[written.id], tuple(holes), near)
+    return Surface(written.id, shapes[written.id], tuple(holes), receive_only)
 
 
 def place(graph: Graph, env: Environment, pose_id: str) -> PlacedGeometry:
     """Place a graph in an environment in one pose (site frame).
 
     Inputs: graph (Graph); env (Environment); pose_id (str).
-    Outputs: PlacedGeometry: payload surfaces (emitting) then near surfaces (receive only).
+    Outputs: PlacedGeometry: payload surfaces (emitting) then near surfaces (receive only,
+        or emitting when their node sets ``near_exchange``).
     Notes: raises ValueError for anything G1 or G2 reports; it does not check that holes
     fit (rule G2 does).
     """
@@ -296,11 +335,12 @@ def place(graph: Graph, env: Environment, pose_id: str) -> PlacedGeometry:
                 )
             )
     for env_node in env.nodes:
+        receive_only = not env_node.near_exchange
         for s in env_node.surfaces:
             obj = f"{env.source}:nodes[{env_node.id}].surfaces[{s.id}]"
             out.append(
                 PlacedSurface(
-                    _surface(s, shapes, True), env_node.id, SurfaceKind.NEAR, s.finish, obj
+                    _surface(s, shapes, receive_only), env_node.id, SurfaceKind.NEAR, s.finish, obj
                 )
             )
     return PlacedGeometry(pose_id, tuple(out))

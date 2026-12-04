@@ -30,7 +30,7 @@ from .graph_schema import (
     Material,
     Surface,
 )
-from .shape_schema import AlignedRect, Coord, Cylinder, Disc, Shape, TiltedRect
+from .shape_schema import AlignedRect, Coord, Cylinder, Disc, Shape, TiltedRect, Triangle
 
 
 @dataclass(slots=True, frozen=True)
@@ -175,6 +175,8 @@ def shape_area_m2(shape: Shape) -> float:
         return math.prod(aligned_spans_m(shape.x_m, shape.y_m, shape.z_m))
     if isinstance(shape, TiltedRect):
         return _cross(shape.edge_u_m, shape.edge_v_m)
+    if isinstance(shape, Triangle):
+        return 0.5 * _cross(shape.edge_u_m, shape.edge_v_m)
     if isinstance(shape, Disc):
         return math.pi * shape.radius_m**2
     if isinstance(shape, Cylinder):
@@ -199,8 +201,8 @@ def shape_bounds_m(shape: Shape) -> tuple[tuple[float, float, float], tuple[floa
     """Axis-aligned bounding box of a written shape, in the frame it is written in.
 
     Inputs: shape (Shape). Outputs: (low corner, high corner), m.
-    Notes: never raises. A disc or cylinder with a zero normal or axis gets the radius
-    on every axis (rule G1 reports the shape).
+    Notes: never raises for a known shape. A disc or cylinder with a zero normal or axis
+    gets the radius on every axis (rule G1 reports the shape).
     """
     if isinstance(shape, AlignedRect):
         spans = [_coord_bounds(c) for c in (shape.x_m, shape.y_m, shape.z_m)]
@@ -209,10 +211,17 @@ def shape_bounds_m(shape: Shape) -> tuple[tuple[float, float, float], tuple[floa
         c, u, v = shape.corner_m, shape.edge_u_m, shape.edge_v_m
         pts = [(c[k], c[k] + u[k], c[k] + v[k], c[k] + u[k] + v[k]) for k in range(3)]
         return (min(pts[0]), min(pts[1]), min(pts[2])), (max(pts[0]), max(pts[1]), max(pts[2]))
+    if isinstance(shape, Triangle):
+        c, u, v = shape.corner_m, shape.edge_u_m, shape.edge_v_m
+        vert = [(c[k], c[k] + u[k], c[k] + v[k]) for k in range(3)]
+        low = (min(vert[0]), min(vert[1]), min(vert[2]))
+        return low, (max(vert[0]), max(vert[1]), max(vert[2]))
     if isinstance(shape, Disc):
         n, half = _unit(shape.normal.vector), 0.0
-    else:
+    elif isinstance(shape, Cylinder):
         n, half = _unit(shape.axis.vector), abs(0.5 * shape.length_m)
+    else:
+        raise ValueError(f"unknown shape {shape!r}")
     center, r = shape.center_m, abs(shape.radius_m)
     if n is None:
         ext = [r + half] * 3

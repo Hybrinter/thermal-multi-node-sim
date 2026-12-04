@@ -58,12 +58,13 @@ equal to `name`. `baseline.json` is the example.
 
 ## Surface
 
-Every surface emits from the side its normal points to. Four forms:
+Every surface emits from the side its normal points to. Five forms:
 
 | Form | Keys |
 |---|---|
 | Aligned rectangle | `"normal": "+y", "x_m": [lo, hi], "y_m": value, "z_m": [lo, hi]` (one number, two spans) |
 | Tilted rectangle | `"shape": "rect", "corner_m", "edge_u_m", "edge_v_m"` (normal = u x v) |
+| Triangle | `"shape": "tri", "corner_m", "edge_u_m", "edge_v_m"` (vertices corner, corner + u, corner + v; normal = u x v) |
 | Disc | `"shape": "disc", "center_m", "normal", "radius_m"` |
 | Cylinder | `"shape": "cylinder", "center_m", "axis", "radius_m", "length_m", "side": "out" or "in"` |
 
@@ -81,6 +82,13 @@ fitting and the face of the stage rotor name finishes of their own.
 A cylinder is the curved surface only. A barrel (`"side": "out"`) without end caps
 shows its inside through the open ends, and the trace reports back hits (rule G5).
 Close the ends with disc surfaces. Holes in a cylinder are not supported.
+
+A triangle emits on one side, like a rectangle: order the edges so that u x v points
+out of the body. The edges need not be perpendicular; its area is |u x v| / 2. Two
+triangles that share an edge tile without a gap or an overlap, so a sloped or
+stepped outline is a rectangle plus triangles. A triangle may have holes (rectangles or
+discs inside it, in its plane). A triangle cannot be a hole (rule G2). Parallel or zero
+edges and numbers that are not finite are rule G1.
 
 ## Conductor
 

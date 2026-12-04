@@ -516,6 +516,8 @@ Inputs (every command that loads files):
 | T3 | A diffusion node does not reach space or a boundary node through links that carry heat | ERROR |
 | T4 | Node with no surface (the bolt nodes of a joint: once per joint); node tied to the rest by radiation only | INFO |
 | T5 | The graph has mount legs: the environment's `mount.g_w_per_k` is not used | INFO |
+| T6 | `power_w` on a boundary node of an environment | ERROR |
+| T7 | `near_exchange` on an environment node without surfaces | INFO |
 | J1 | Joint: unknown fastener or node, `a` equal to `b`, `mount` as `a`, empty `head`, `thread`, `contact` or `bolts` | ERROR |
 | J2 | A bolt's `at_m` more than 5 mm outside the bounding box of the surfaces of its node `a` | WARN |
 | J3 | A node or conductor id made from a joint equals a written id | ERROR |
@@ -534,8 +536,8 @@ Geometry (`check`, and `run` before the solve):
 
 | Id | Rule | Severity |
 |---|---|---|
-| G1 | A shape does not build (plane, spans, edges, radius, unit normal) | ERROR |
-| G2 | A hole is not in the plane of its surface and inside it, in every pose used; holes of one surface overlap | ERROR |
+| G1 | A shape does not build (plane, spans, edges, radius, unit normal; a triangle with a zero, parallel or non-finite edge) | ERROR |
+| G2 | A hole is not a rectangle or a disc, or not in the plane of its surface and inside it, in every pose used; holes of one surface overlap | ERROR |
 | G3 | Two surfaces in one plane, facing the same way, overlap after holes | ERROR |
 | G4 | Payload coordinate beyond +/- 5 m; area below 1e-6 m^2 (ERROR at 0 or less) | WARN |
 | K4 | A near surface farther than 5 m from the payload | WARN |
@@ -802,9 +804,11 @@ Physics:
   The Sun and Earth directions use the nearest map direction.
 - Objects farther than about 1 m are treated as directions (view error 0.05 at 1 m,
   0.013 at 4 m). A near surface farther than 5 m gives a warning (rule K4).
-- Near surfaces of an environment only receive. They do not exchange heat with each
-  other. A near surface that another near surface blocks therefore counts that view as
-  escaped. For this reason rule G7 is applied to payload surfaces only.
+- Near surfaces of an environment only receive, unless their node sets
+  `"near_exchange": true` (see `environments/README.md`). Two near surfaces without the
+  flag do not exchange heat with each other. A near surface without the flag that
+  another near surface blocks therefore counts that view as escaped. For this reason
+  rules G5 and G7 are applied to payload surfaces and flagged near surfaces only.
 - Cylinders are the curved surface only, without end caps and without holes. A cylinder
   uses 12 flux facets around its axis; its Sun load is within about -2.3 to +1.2 percent
   of the exact value. With more than 36 visibility points, the points of a facet lie on
@@ -812,8 +816,10 @@ Physics:
   inside of the cylinder, so the visibility of a cylinder near its horizon depends on
   what is inside it (at most about 0.6 percent of its Sun load). Close an open barrel with
   disc surfaces, or the trace reports back hits (rule G5).
-- Shapes are rectangles, discs and cylinders. Holes are written in the file (`masked_by`);
-  there is no automatic contact detection. Rules G3 and G5 find most mistakes.
+- Shapes are rectangles, triangles, discs and cylinders. A curved or sloped outline is
+  approximated by these (a stepped outline as rectangles plus triangles). Holes are
+  written in the file (`masked_by`), as rectangles or discs; there is no automatic
+  contact detection. Rules G3 and G5 find most mistakes.
 
 Sky regions:
 
@@ -890,7 +896,8 @@ Inputs of the example:
   extremes. Aegis cannot share the station thermal model and gives no carrier
   temperature. The -46 to +50 C in the Aegis reply is a range for the design of the
   experiment, not a carrier temperature; the model does not use it. The schema allows a
-  floating carrier (a `diffusion` node and a conductor) if the values become known.
+  floating carrier (a `diffusion` node and a conductor, with an optional `power_w` and
+  `near_exchange`) if the values become known.
 - The orientations that govern `transfer` and `worksite` are not chosen. The installed
   cases use `{"x": "ram", "z": "nadir"}` (index 0) as a placeholder.
 - The albedo 0.30 of the flux set `low_olr` is a doubtful digit of a scanned table

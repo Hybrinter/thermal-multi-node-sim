@@ -3,11 +3,13 @@
 Static rules (``static_checks``, per environment and every pose used):
     - G1 (ERROR): every written shape builds (``place.kernel_shape``): an aligned rectangle
       with a signed axis-name normal, one plane value and two ordered spans; a tilted
-      rectangle with non-zero perpendicular edges; a disc or cylinder with a positive
+      rectangle with non-zero perpendicular edges; a triangle with finite, non-zero,
+      non-parallel edges (``shapes.TRI_MIN_SINE``); a disc or cylinder with a positive
       radius (and length) and a written normal or axis of unit length (to 1e-6); a mount
       footprint with one plane value; a pose or placement axis that is not zero. With any
       G1 finding the other rules are skipped (nothing can be placed).
-    - G2 (ERROR): a hole is flat, its parent is flat, and it lies in the parent's plane
+    - G2 (ERROR): a hole is a rectangle or a disc (a cylinder or a triangle is not), its
+      parent is flat (a triangle may have holes), and it lies in the parent's plane
       and inside it (``holes.hole_problem``) in every pose used; holes of one surface do
       not overlap. One finding per problem, listing the poses where it occurs.
     - G3 (ERROR): two flat surfaces in one plane facing the same way overlap after holes.
@@ -24,13 +26,18 @@ Overlap areas and the coplanar test are in ``overlap.py``.
 Traced rules (``traced_checks``, per environment over the poses used):
     - G5 (ERROR): the back-hit fraction of an emitting surface above ``max_back_hit``,
       naming the surface whose back is struck most.
+    - Emitting means not ``receive_only``: the payload surfaces and the near surfaces of
+      a node with ``near_exchange``. G5 and G7 test those; the near-row test of G6
+      tests the receive-only rows (the only ones built by reciprocity).
     - G6 (ERROR): a row sum or reciprocity error above 1e-9, or a near-surface row that
       needs an escaped share below -1e-6; (WARN) the closure moved a factor by more than
       ``move_tol`` (``geometry_check_tol`` of ``configs/checks.json``), naming the row
       and column.
     - G7 (WARN): emitting surfaces only (R29): escaped fraction from the map and from the
       trace differ by more than ``g7_tol``.
-    - K5 (INFO): a near surface that no payload surface sees with 0.001 or more in any pose.
+    - K5 (INFO): a near surface that no payload surface sees with 0.001 or more in any pose
+      (its message says that a ``near_exchange`` surface still exchanges with the other
+      near surfaces).
 
 Satisfies: spec 5.14 rules G1 to G7, K4, K5; notes R29, R30.
 """
@@ -174,6 +181,10 @@ def _pose_problems(
             if hole.kind is ShapeKind.CYLINDER:
                 out.append(("G2", objs[s.id], f"hole '{hid}' is a cylinder; a hole must be flat"))
                 continue
+            if hole.kind is ShapeKind.TRI:
+                message = f"hole '{hid}' is a triangle; a hole must be a rectangle or a disc"
+                out.append(("G2", objs[s.id], message))
+                continue
             problem = hole_problem(shapes[s.id], hole)
             if problem is not None:
                 out.append(("G2", objs[s.id], f"hole '{hid}': {problem}"))
@@ -276,7 +287,7 @@ def _g5(placed: PlacedGeometry, geo: GeometryResult, max_back_hit: float) -> lis
     out: list[Finding] = []
     tr = geo.trace
     for i, p in enumerate(placed.surfaces):
-        if p.kind is SurfaceKind.NEAR or float(tr.back_hit[i]) <= max_back_hit:
+        if p.surface.receive_only or float(tr.back_hit[i]) <= max_back_hit:
             continue
         j = int(tr.worst_back_hit[i])
         other = placed.surfaces[j].surface.id if j >= 0 else "(unknown)"
@@ -304,7 +315,7 @@ def _g6(
         out.append(_finding("G6", Severity.ERROR, env_obj, message))
     for i, p in enumerate(placed.surfaces):
         value = float(tr.near_escape_raw[i])
-        if p.kind is SurfaceKind.NEAR and value < -NEAR_NEG_TOL:
+        if p.surface.receive_only and value < -NEAR_NEG_TOL:
             message = (
                 f"its view of the payload in pose '{pose}' sums above 1 (escaped share "
                 f"{value:.2e}); the payload surfaces facing it overlap or are too large."
@@ -329,7 +340,7 @@ def _g7(placed: PlacedGeometry, geo: GeometryResult, g7_tol: float) -> list[Find
     n_s = len(placed.surfaces)
     diff = map_escaped_fraction(geo.visibility) - geo.trace.final[:, n_s]  # (S,)
     for i, p in enumerate(placed.surfaces):
-        if p.kind is SurfaceKind.PAYLOAD and abs(float(diff[i])) > g7_tol:
+        if not p.surface.receive_only and abs(float(diff[i])) > g7_tol:
             message = (
                 f"escaped fraction from the visibility map and from the trace differ by "
                 f"{diff[i]:+.4f} in pose '{placed.pose}' (above {g7_tol}); raise "
@@ -346,7 +357,7 @@ def sky_agreement(placed: PlacedGeometry, geo: GeometryResult) -> float:
     """
     n_s = len(placed.surfaces)
     diff = np.abs(map_escaped_fraction(geo.visibility) - geo.trace.final[:, n_s])  # (S,)
-    emitting = np.array([p.kind is SurfaceKind.PAYLOAD for p in placed.surfaces])
+    emitting = np.array([not p.surface.receive_only for p in placed.surfaces])
     return float(np.max(diff[emitting])) if bool(np.any(emitting)) else 0.0
 
 
@@ -367,6 +378,7 @@ def traced_checks(
     env_obj = f"{env.source}:(geometry)"
     seen_by: dict[str, float] = {}
     near_obj: dict[str, str] = {}
+    flagged: set[str] = set()
     for placed, geo in traced:
         out += _g5(placed, geo, max_back_hit)
         out += _g6(placed, geo, env_obj, move_tol)
@@ -378,11 +390,16 @@ def traced_checks(
                 best = float(np.max(final[payload, j])) if payload else 0.0
                 seen_by[p.surface.id] = max(seen_by.get(p.surface.id, 0.0), best)
                 near_obj[p.surface.id] = p.obj
+                if not p.surface.receive_only:
+                    flagged.add(p.surface.id)
     for sid, best in seen_by.items():
         if best < SEE_MIN:
+            others = "space and the sky"
+            if sid in flagged:
+                others = "space, the sky and the other near surfaces"
             message = (
                 f"no payload surface sees it (largest view {best:.4f} in any pose); "
-                "it only exchanges with space and the sky for its own node; check its "
+                f"it only exchanges with {others} for its own node; check its "
                 "position, or remove it if its node does not need it."
             )
             out.append(_finding("K5", Severity.INFO, near_obj[sid], message))

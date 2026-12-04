@@ -77,6 +77,14 @@ def _side_temps_c(temps_k: dict[Side, float]) -> dict[str, float]:
     return {s.value.lower(): k_to_c(temps_k[s]) for s in (Side.HIGH, Side.LOW) if s in temps_k}
 
 
+def _side_power_w(power_w: dict[Side, float]) -> dict[str, float]:
+    """Environment power by side word, ``high`` before ``low``.
+
+    Inputs: power_w (dict[Side, float]): W by side. Outputs: dict[str, float].
+    """
+    return {s.value.lower(): power_w[s] for s in (Side.HIGH, Side.LOW) if s in power_w}
+
+
 def node_records(graph: Graph, env: Environment, placed: PlacedGeometry) -> list[ResolvedNode]:
     """Payload nodes, then environment nodes.
 
@@ -106,6 +114,7 @@ def node_records(graph: Graph, env: Environment, placed: PlacedGeometry) -> list
     for e in env.nodes:
         boundary = e.kind is EnvNodeKind.BOUNDARY
         temps = {} if e.temp is None else _side_temps_c(e.temp.temps_k)
+        power = {} if e.power is None else _side_power_w(e.power.w)
         out.append(
             ResolvedNode(
                 id=e.id,
@@ -116,9 +125,10 @@ def node_records(graph: Graph, env: Environment, placed: PlacedGeometry) -> list
                 mass_kg=None,
                 c_j_per_k=None if boundary else e.heat_capacity_j_per_k,
                 area_m2=areas.get(e.id, 0.0),
-                power_w={},
+                power_w=power,
                 limits={},
                 temp_c=temps,
+                near_exchange=e.near_exchange,
             )
         )
     return out
@@ -184,12 +194,16 @@ def totals_record(graph: Graph, placed: PlacedGeometry) -> dict[str, JsonValue]:
 
 
 def shape_word(shape: KernelShape) -> str:
-    """``rect``, ``disc`` or ``cylinder``. Inputs: shape. Outputs: str."""
+    """``rect``, ``tri``, ``disc`` or ``cylinder``. Inputs: shape. Outputs: str."""
     if shape.kind is ShapeKind.RECT:
         return "rect"
+    if shape.kind is ShapeKind.TRI:
+        return "tri"
     if shape.kind is ShapeKind.DISC:
         return "disc"
-    return "cylinder"
+    if shape.kind is ShapeKind.CYLINDER:
+        return "cylinder"
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def _v(values: FloatArray) -> JsonValue:
@@ -206,6 +220,13 @@ def shape_record(shape: KernelShape) -> dict[str, JsonValue]:
             "edge_u_m": _v(shape.edge_u),
             "edge_v_m": _v(shape.edge_v),
         }
+    if shape.kind is ShapeKind.TRI:
+        return {
+            "shape": "tri",
+            "corner_m": _v(shape.corner),
+            "edge_u_m": _v(shape.edge_u),
+            "edge_v_m": _v(shape.edge_v),
+        }
     if shape.kind is ShapeKind.DISC:
         return {
             "shape": "disc",
@@ -213,14 +234,16 @@ def shape_record(shape: KernelShape) -> dict[str, JsonValue]:
             "normal": _v(shape.normal),
             "radius_m": coord(shape.radius_m),
         }
-    return {
-        "shape": "cylinder",
-        "center_m": _v(shape.center),
-        "axis": _v(shape.axis),
-        "radius_m": coord(shape.radius_m),
-        "length_m": coord(shape.length_m),
-        "side": "out" if shape.side is CylinderSide.OUT else "in",
-    }
+    if shape.kind is ShapeKind.CYLINDER:
+        return {
+            "shape": "cylinder",
+            "center_m": _v(shape.center),
+            "axis": _v(shape.axis),
+            "radius_m": coord(shape.radius_m),
+            "length_m": coord(shape.length_m),
+            "side": "out" if shape.side is CylinderSide.OUT else "in",
+        }
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def surface_geometry(surface: Surface) -> dict[str, JsonValue]:

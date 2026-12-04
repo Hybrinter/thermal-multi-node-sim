@@ -1,8 +1,8 @@
-"""Data classes of the four written surface shapes and of directions (spec 5.5).
+"""Data classes of the five written surface shapes and of directions (spec 5.5).
 
 Non-obvious behaviour:
     - Surfaces keep the shape exactly as written. ``Shape`` is a tagged union of
-      ``AlignedRect``, ``TiltedRect``, ``Disc`` and ``Cylinder``; each has a ``kind``
+      ``AlignedRect``, ``TiltedRect``, ``Triangle``, ``Disc`` and ``Cylinder``; each has a ``kind``
       property (``ShapeKind``) so a consumer can branch with ``if / elif`` on the enum.
     - A ``Direction`` keeps the axis name as written (``"+y"``, or ``"y"`` for a pose
       axis) and the vector it stands for. A written vector is kept as written, not
@@ -36,10 +36,11 @@ class Direction:
 
 
 class ShapeKind(enum.Enum):
-    """The four written forms of a surface (spec 5.5)."""
+    """The five written forms of a surface (spec 5.5, plus the triangle)."""
 
     ALIGNED_RECT = "ALIGNED_RECT"
     TILTED_RECT = "TILTED_RECT"
+    TRIANGLE = "TRIANGLE"
     DISC = "DISC"
     CYLINDER = "CYLINDER"
 
@@ -91,6 +92,27 @@ class TiltedRect:
 
 
 @dataclass(slots=True, frozen=True)
+class Triangle:
+    """Triangle at any orientation.
+
+    Inputs:
+        corner_m (Vec3): one vertex.
+        edge_u_m, edge_v_m (Vec3): the two edges from that vertex; the other vertices are
+            corner + u and corner + v, and normal = u x v. u and v need not be
+            perpendicular.
+    """
+
+    corner_m: Vec3
+    edge_u_m: Vec3
+    edge_v_m: Vec3
+
+    @property
+    def kind(self) -> ShapeKind:
+        """Shape kind. Outputs: ShapeKind.TRIANGLE."""
+        return ShapeKind.TRIANGLE
+
+
+@dataclass(slots=True, frozen=True)
 class Disc:
     """Flat disc.
 
@@ -130,4 +152,4 @@ class Cylinder:
         return ShapeKind.CYLINDER
 
 
-Shape = AlignedRect | TiltedRect | Disc | Cylinder
+Shape = AlignedRect | TiltedRect | Triangle | Disc | Cylinder
