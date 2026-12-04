@@ -1,4 +1,4 @@
-"""Builds design/v3_drafts/integration/v3_chain.json: the v3 assemblies chained on graphs/v2.json.
+"""Builds graphs/v3.json: the v3 assemblies chained on graphs/v2.json.
 
 The chain is the assembly-1 graph (design/v3_drafts/a1_plates/build_v3_a1.py, `build_graph()`)
 followed by the transforms of the other assemblies in the fixed order of CHAIN, each an
@@ -13,8 +13,10 @@ default in a builder cannot change the chain silently.
 
 Usage (from the repository root):
     python design/v3_drafts/integration/build_v3.py [case file ...]
-The script writes v3_chain.json in the canonical format of `thermal.py fmt` and prints the
-counts and the mass reconciliation that the hand-over quotes. Every case file named on the
+The script writes graphs/v3.json in the canonical format of `thermal.py fmt` and prints the
+counts and the mass reconciliation that the hand-over quotes. (The draft output of this
+script before the final graph, design/v3_drafts/integration/v3_chain.json, is gone: graphs/v3.json
+is the same graph under the name v3.) Every case file named on the
 command line is searched for the ids that the chain removed.
 
 `build_graph()` reads graphs/v2.json (through assembly 1) and the build scripts, writes nothing
@@ -301,6 +303,34 @@ def check_chain(graph: dict, gone: set[str]) -> None:
 
 
 # -------------------------------------------------------------------------------- build
+DESCRIPTION = (
+    "v3: the high-fidelity model of PACT on its pallet carrier, built by "
+    "design/v3_drafts/integration/build_v3.py from graphs/v2.json. Every bolted joint of v2 "
+    "that was one lumped conductor is resolved: every bolt is its own node (head leg, thread "
+    "leg and its share of the clamped contact), isolators and pads are explicit parts, and "
+    "parts are split into zones where bolt or heat-source position matters. Assemblies, in "
+    "the order applied (design/v3_drafts/): 1 a1_plates (mounting plate, kickplates and "
+    "backstop in zones, their bolted joints, the nine #8-32 deck bolts on G10 washers and the "
+    "gap-radiation mount legs to the Alodine carrier deck); 2 a2_motor (motor housing, its "
+    "lid, the stator of the XRT-U-60 stage, the XD-C controller); 3 a3_imaging (camera "
+    "fixture by part, cameras, lenses, copper end fitting, stage rotor, strap end block on "
+    "the backstop); 4 a4_housing (the radiator plate in zones with its walls, the Jetson "
+    "carrier, module clamp and EPS board bolted into it, isolated feet; sloped end walls as "
+    "a rectangle and a triangle per face); 5 a5_lock (launch lock and lens blocking plate); "
+    "then the integrator's fixes (the strap mass, the deck holes under the lock screws). "
+    "Owner decisions of 2026-12-03 held here: the motor controller PCB contacts the lid (one "
+    "node, two clamp screws and face contact; a two-board model is an option of the "
+    "assembly-2 builder for a sensitivity run); the lengthened motor-housing lid with its "
+    "foot screws; the camera seats on the fixture are plain 6061-T6; the launch lock CAD is "
+    "under revision and both lenses are modelled in contact with it; the lock screws are "
+    "what fits the lock's holes (M4), with area contact on the plate; the radiative plate "
+    "keeps its walls, there is no separate EPS housing, and the Jetson carrier and the EPS "
+    "board bolt straight into the radiative plate; nine deck bolts; the payload is on its "
+    "pallet carrier in every environment (on_spirit_n1, transfer_pc, worksite_pc); sloped "
+    "walls use the triangle shape. The lens survival limit stays -20 C and nothing is "
+    "optimised toward it. Values without a source are tagged ASSUMED and their notes give "
+    "the reason and the arithmetic")
+
 def removed_ids(graph: dict, seen: set[str]) -> set[str]:
     """The ids in `seen` (every id some step of the chain had) that `graph` no longer has."""
     return seen - record_ids(graph)
@@ -328,13 +358,8 @@ def build_steps() -> tuple[dict, list[tuple[str, float]], set[str]]:
         "assemblies are theirs on the assembly-1 graph alone); the strap item on zone "
         "bstop_y2z1 is cut to the ropes (integration fix fix_strap_mass), so the copper end "
         "block of assembly 3 is counted once")
-    applied = ", ".join(label for label, _, _ in CHAIN)
-    graph["name"] = "v3_chain"
-    graph["description"] = (
-        "DRAFT, v3 chain: the assembly-1 graph with the transforms of the assemblies "
-        f"{applied} applied in that order and the integrator's fixes "
-        "(design/v3_drafts/integration/build_v3.py). The assemblies' own descriptions follow. "
-        + graph["description"])
+    graph["name"] = "v3"
+    graph["description"] = DESCRIPTION
     gone = removed_ids(graph, seen)
     check_chain(graph, gone)
     return graph, steps, gone
@@ -367,7 +392,7 @@ def counts(graph: dict) -> dict:
 
 def main() -> None:
     graph, steps, gone = build_steps()
-    out = HERE / "v3_chain.json"
+    out = ROOT / "graphs" / "v3.json"
     out.write_text(canonical(graph), encoding="utf-8", newline="\n")
     print(f"wrote {out}")
     print("counts:", counts(graph), f"mass {graph['totals']['mass_kg']} kg")
