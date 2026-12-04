@@ -27,6 +27,12 @@ All numbers that are not v2 values are computed here, so the arithmetic in the n
 graph file is the arithmetic that ran. Lengths in metres unless a name ends in _mm. Board and
 hole dimensions come from the owner's CAD (EPS PCB.STEP, P3766-P3768SKU4-P3767ENVELOPE.stp);
 the CAD and the code that read it are not in the repository.
+
+Changed by the integrator (v3 chain, design/v3_drafts/integration/build_v3.py): the clearances
+of the feet in the note of joint hsg_foot are computed from the deck and kickplate bolts of the
+graph it is applied to (the first draft quoted the deck rows of an earlier assembly-1 draft),
+and each face of the two end walls is one rectangle and one triangle (end_wall_surfaces) in
+place of the 12 stair-stepped strips of v2.
 """
 
 import copy
@@ -388,15 +394,57 @@ def wall_nodes(v2_surfaces: dict):
                      r(Z_TOP + (H_INB + H_OUTB) / 4)],
             "mass": [{"what": "end wall, trapezoid 183.4 x (25 to 91.8) x 2",
                       "material": "al6061", "mass_kg": 0.057813325, "tag": "DERIVED",
-                      "note": "as v2: true trapezoid area 0.010706 m^2 x 2 mm x 2700 kg/m3 (the "
-                              "drawn strips are 4.8 percent larger)"},
+                      "note": "as v2: true trapezoid area 0.010706 m^2 x 2 mm x 2700 kg/m3; "
+                              "the drawn faces (a rectangle and a triangle) have this area"},
                      boss_item(5, 0, 1)],
-            "surfaces": take(f"wall_end_{end}_",
-                             ". v3 assembly 4: the stair-stepped outline of v2 is kept as "
-                             "drawn (a new end-wall shape is coming) and regrouped on this "
-                             "panel node"),
+            "surfaces": end_wall_surfaces(end, sign, v2_surfaces),
         })
     return nodes
+
+
+def end_wall_surfaces(end: str, sign: int, v2_surfaces: dict) -> list[dict]:
+    """The trapezoid end wall at x = sign * 114.3 mm as one rectangle and one triangle per face.
+
+    The rectangle runs from the plate top to the roof's low edge (z Z_TOP to Z_ROOF_LOW) over
+    the whole depth y Y_HIGH to Y_LOW; the triangle stands on it with its vertical edge at the
+    inboard (high) wall and its sloping edge on the roof line (vertices (Y_HIGH, Z_ROOF_LOW),
+    (Y_LOW, Z_ROOF_LOW), (Y_HIGH, Z_ROOF_HIGH)). Finish and tag are those of the v2 strips they
+    replace (wall_end_<end>_out_* and wall_end_<end>_in_*), which are checked to agree.
+    (Integration, v3 chain: the 12 stair-stepped strips of v2 per face are replaced by this.)
+    """
+    x = r(sign * X_HALF)
+    dy, dz = r(Y_LOW - Y_HIGH), r(Z_ROOF_HIGH - Z_ROOF_LOW)
+    rect_area = (Y_LOW - Y_HIGH) * (Z_ROOF_LOW - Z_TOP)
+    tri_area = (Y_LOW - Y_HIGH) * (Z_ROOF_HIGH - Z_ROOF_LOW) / 2
+    out = []
+    for side in ("out", "in"):
+        strips = [s for sid, s in v2_surfaces.items() if sid.startswith(f"wall_end_{end}_{side}_")]
+        if len(strips) != 12:
+            raise ValueError(f"assembly 4: {len(strips)} v2 strips wall_end_{end}_{side}_*")
+        finish, tag, normal = strips[0]["finish"], strips[0]["tag"], strips[0]["normal"]
+        if any((s["finish"], s["tag"], s["normal"]) != (finish, tag, normal) for s in strips):
+            raise ValueError(f"assembly 4: the v2 strips wall_end_{end}_{side}_* differ")
+        steps = sum((s["y_m"][1] - s["y_m"][0]) * (s["z_m"][1] - s["z_m"][0]) for s in strips)
+        along_y, up = [0.0, dy, 0.0], [0.0, 0.0, dz]
+        # u x v is the normal: along_y x up = +x
+        u, v = (along_y, up) if normal == "+x" else (up, along_y)
+        what = ("outer face, AZ-93 (finish ASSUMED, decision 2026-12-03, not an owner value)"
+                if side == "out" else "inner face, AZ-93 (high emittance inside)")
+        common = (f"End wall of the enclosure at x {mm(x)} mm (walls: owner 2026-12-03), {what}. "
+                  "The trapezoid wall (25 mm high outboard, 91.8 mm inboard) is drawn as this "
+                  "rectangle (plate top to the roof's low edge) and a triangle on it up to the "
+                  f"roof line: {rect_area:.6f} + {tri_area:.6f} = {rect_area + tri_area:.6f} "
+                  f"m^2, the true area (v2 and the first draft of assembly 4: 12 stair-stepped "
+                  f"strips per face, {steps:.6f} m^2, which stood up to 5.6 mm above the roof "
+                  "line). Rewritten by the integrator with the triangle shape of the tool")
+        out.append({"id": f"wall_end_{end}_{side}_rect", "normal": normal, "x_m": x,
+                    "y_m": [Y_HIGH, Y_LOW], "z_m": [Z_TOP, Z_ROOF_LOW], "finish": finish,
+                    "tag": tag, "note": common})
+        out.append({"id": f"wall_end_{end}_{side}_tri", "shape": "tri",
+                    "corner_m": [x, Y_HIGH, Z_ROOF_LOW], "edge_u_m": u, "edge_v_m": v,
+                    "finish": finish, "tag": tag,
+                    "note": f"triangle of the end wall over wall_end_{end}_{side}_rect; see there"})
+    return out
 
 
 # ------------------------------------------------------------------- in-plane conductors
