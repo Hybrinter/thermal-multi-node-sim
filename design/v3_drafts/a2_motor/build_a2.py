@@ -5,12 +5,20 @@ and the Xeryon XD-C controller board. ``apply(graph)`` takes the assembly-1 grap
 and returns a copy in which only the records of this assembly are replaced or added:
 
     nodes       motor_housing (body without the lid), mh_lid (new), motor_stator,
-                motor_controller
+                motor_controller (the upper board of the controller, which carries the heat
+                sinks and the 5 W), mc_lower (new: the lower board, which lies on the lid)
     conductors  stator_housing, controller_housing, housing_plate_aft, housing_plate_fwd
-                are removed (the joints replace them)
-    joints      mhp_base, mh_stage, mh_lid_foot, mh_lid_top, mc_standoff (added)
+                are removed (the joints replace them); mc_face (the face of the lower board
+                on the lid) and mc_stack (between the two boards) are added
+    joints      mhp_base, mh_stage, mh_lid_foot, mh_lid_top, mc_clamp (added)
     fasteners   m5x16_fh_a2, m3x35_shcs_a2, m3x10_shcs_a2, m3x8_shcs_a2, m2x8_shcs_a2 (added)
     totals      mass_kg recomputed from the graph, one sentence added to the note
+
+Owner's answers of 2026-12-03 that are built in: the controller board is in contact with the
+lid ("assume the PCB contacts the lid for now"), and the lengthening of the lid by 10 mm with
+its four M3 screws is approved. H_REST is the one number that carries the uncertainty of the
+board contact: 100 W/m2/K is the nominal, 0 (only the two clamped zones bear) the low end and
+1000 (the whole face bears like a clamped joint) the high end.
 
 It does not depend on the order of the other assemblies' transforms: it reads nothing but its
 own records, the plate zone ids (frozen) and the surface id rotor_face (assembly 3), and it
@@ -48,8 +56,15 @@ H_AL_AL = 7000.0  # bare Al on Al inside the clamped zone, about 40 MPa (range 3
 H_STEEL = 5000.0  # steel on Al or steel on steel under a head or washer (range 3000 to 10000)
 H_THREAD = 5000.0  # loaded thread flanks, screw to insert and insert to parent
 H_POLY = 1000.0  # glass-epoxy laminate on metal (range 300 to 3000)
+# The face of the controller board OUTSIDE its two clamped zones, resting dry on the pad of
+# the lid in vacuum (ASSUMED, no source: see the note of conductor mc_face). 0 removes the
+# conductor (low end: only the clamped zones bear); 1000 is the high end (the whole face
+# bears like a clamped laminate joint).
+H_REST = 100.0
+K_Z_BOARD = 0.3  # W/m/K, glass-epoxy laminate through its thickness, vias not counted
 
 SILVER = "silver_teflon_10mil"
+SRC_OWNER = "owner 2026-12-03"
 SRC_CAD = "INPUTS 13.2"
 SRC_BOLT = "research/pc_mount_and_deck.md 3"
 SRC_HOUSING = "CAD motor housing.STEP; INPUTS 13.2"
@@ -90,7 +105,7 @@ Z_POCKET_FLOOR = 0.072262 - 0.01475  # top of the solid lower block, 57.512
 T_LID = 0.0035
 LID_W = 0.0871  # width of the lid at its seat (CAD groove)
 LID_W_OPEN = 0.0821  # width between the lips of the groove (CAD), the visible face
-LID_FOOT = 0.010  # design change: the lid and its groove run 10 mm further down
+LID_FOOT = 0.010  # approved design change: the lid and its groove run 10 mm further down
 LID_Z = (Z_POCKET_FLOOR - LID_FOOT, HZ[1])  # 47.512 to 139.762
 LID_X = (X_AXIS - LID_W_OPEN / 2, X_AXIS + LID_W_OPEN / 2)
 Z_LID_C = (LID_Z[0] + LID_Z[1]) / 2
@@ -105,14 +120,24 @@ Z_FOOT_ROW = Z_POCKET_FLOOR - LID_FOOT / 2  # 52.512
 FOOT_X = [X_AXIS + dx for dx in (-0.036, -0.012, 0.012, 0.036)]
 Z_TOP_ROW = HZ[1] - T_WALL / 2  # middle of the 6.75 mm top wall, 136.387
 TOP_X = [X_AXIS + dx for dx in (-0.028, 0.0, 0.028)]
-# controller board: 50 x 50 x 27.5 stack, centred on the stage axis (ASSUMED)
+# controller: 50 x 50 x 27.5 stack of two boards, centred on the stage axis (ASSUMED). The
+# drawn box is the v2 box, 1 mm off the lid face (INPUTS 13.5); it is cut in two at the
+# bottom face of the upper board.
 MC_X = (0.0053, 0.0553)  # as v2
 MC_Y = (-0.117763, -0.090263)  # as v2
 MC_Z = (Z_AXIS - 0.025, Z_AXIS + 0.025)
-BOSS_H = 0.003  # standoff bosses of the lid under the board
-BOSS_D = 0.007
+T_BOARD = 0.0016
+PAD_H = 0.003  # pad of the lid under the lower board
+Y_BOARD = HY[0] - PAD_H  # solder side of the lower board = top of the pad
+Y_UPPER = Y_BOARD - 0.014  # bottom face of the upper board (CAD: 12.4 mm between the boards)
 MC_HOLE = [(X_AXIS - 0.021, Z_AXIS + 0.021), (X_AXIS + 0.021, Z_AXIS - 0.021)]
 KT_BOARD = 385.0 * 91e-6 + 0.3 * 0.0015  # W/K, in-plane sheet conductance of the board
+ZONE_D = 0.0075  # clamped zone of an M3, 2.5 d
+BOARD_FACE = 0.049 * 0.050  # lower board (CAD)
+RELIEF = 110e-6  # relief slots of the pad under the four groups of lead ends
+OPEN_HOLES = 18e-6  # two 3.05 mm and two 1.5 mm holes of the board that hold nothing
+A_NET = BOARD_FACE - RELIEF - OPEN_HOLES  # face of the board that has pad under it
+A_REST = A_NET - 2 * math.pi / 4 * ZONE_D**2  # the same without the two clamped zones
 
 
 def r(v: float, n: int = 9) -> float:
@@ -387,9 +412,14 @@ def joint_lid_foot():
     share = LID_W / len(FOOT_X)
     length = Z_LID_C - Z_FOOT_ROW
     return {
-        "id": "mh_lid_foot", "fastener": "m3x10_shcs_a2", "tag": "ASSUMED", "src": SRC_HOUSING,
-        "note": LID_COMMON + "Design change of this assembly (ASSUMED, question for the owner): "
-                "the lid and its groove run 10 mm further down, over the face of the solid "
+        "id": "mh_lid_foot", "fastener": "m3x10_shcs_a2", "tag": "ASSUMED",
+        "src": f"{SRC_HOUSING}; {SRC_OWNER}",
+        "note": LID_COMMON + "Design change approved by the owner 2026-12-03 (\"Motor housing "
+                "lid adjustment is good with me\"): the lengthening of the lid and a row of "
+                "four M3 screws through its foot. The tag stays ASSUMED because the positions "
+                "in the row, the screw length, the washers, the inserts and every contact "
+                "conductance below are still the choice of this assembly, not the owner's. "
+                "The lid and its groove run 10 mm further down, over the face of the solid "
                 f"lower block (lid z {mm(LID_Z[0])} to {mm(LID_Z[1])} instead of "
                 f"{mm(Z_POCKET_FLOOR)} to {mm(LID_Z[1])}), and four M3 x 10 socket heads (ISO "
                 "4762, A2-70) with flat washers go through the lid foot into locking helical "
@@ -464,79 +494,196 @@ def joint_lid_top():
     }
 
 
-def joint_standoff():
-    """Controller board on two standoff bosses of the lid: 2 x M3 at the maker's holes."""
+BOARD_COMMON = (
+    "The controller (XD-C) in the CAD is a stack of two boards. The lower board, 49 x 50 x "
+    "1.6 mm, carries the connectors, a 10 x 12.5 mm capacitor and a 9 x 13 x 11 mm block; "
+    "its underside is the solder side: no part bodies, only the ends of through-hole leads "
+    "in four small groups, up to 1.85 mm long. The upper board, 50 x 45 x 1.6 mm, carries "
+    "the three 14 x 14 mm heat sinks; it is 12.4 mm above the lower board and has its own "
+    "two 3.2 mm holes, which are not above the holes of the lower board. So only the lower "
+    "board can touch the lid. ")
+
+
+def joint_clamp():
+    """Lower controller board clamped on the pad of the lid: 2 x M3 at the maker's holes."""
     s = SCREW["m3"]
-    grip = s["w_t"] + 0.0016
+    grip = s["w_t"] + T_BOARD
     half = (grip + s["engage"] / 2) / 2
     why = (f"half of the conduction length {mm(2 * half)} mm = 0.5 washer + 1.6 board + half "
            "of the 4.5 mm engagement")
     head = washer_head("m3", "the top face of the lower board", H_POLY, half, why,
                        ", laminate or solder mask on metal; 300 / 1000 / 3000")
-    thread = thread_leg("m3", half, "the other half", "the boss of the lid")
-    a_boss = math.pi / 4 * (BOSS_D**2 - 0.0032**2)
-    a_bulk = math.pi / 4 * (BOSS_D**2 - 0.0039**2)
-    pitch = math.hypot(0.042, 0.042)
+    thread = thread_leg("m3", half, "the other half", "the pad of the lid")
+    a_zone = math.pi / 4 * (ZONE_D**2 - 0.0032**2)
+    force = 0.85 / (0.2 * s["d"])
     contact = [
-        gpart("contact, bottom face of the lower board on the boss", H_POLY * a_boss, "ASSUMED",
+        gpart("contact, solder side of the lower board on the pad, clamped zone",
+              H_POLY * a_zone, "ASSUMED",
               f"h {H_POLY:g} W/m2/K (ASSUMED, laminate or solder mask on aluminium; 300 / 1000 "
-              f"/ 3000; a bare plated pad would give 5 times this) x {mm2(a_boss)} mm2 (annulus "
-              "7 / 3.2)", "research/pc_mount_and_deck.md 4"),
-        gpart("standoff boss of the lid, 7 mm diameter x 3 mm, through its height",
-              K_AL * a_bulk / BOSS_H, "DERIVED",
-              f"k A / L: 167 W/m/K x {mm2(a_bulk)} mm2 (7 mm outside, 3.9 mm insert hole) / "
-              "3 mm"),
-        sheet_constr("constriction in the lid under the boss", T_LID, pitch, 2, BOSS_D / 2),
+              f"/ 3000) x {mm2(a_zone)} mm2 (annulus {mm(ZONE_D)} mm = 2.5 d outside, 3.2 mm "
+              f"hole inside); 0.85 N m gives {force / 1000:.2f} kN and "
+              f"{force / a_zone / 1e6:.0f} MPa in the zone if the laminate takes it (the "
+              "torque for a screw on a board is not set: ASSUMED)",
+              "research/pc_mount_and_deck.md 4"),
+        half_space("constriction into the pad and the lid under it", ZONE_D / 2),
     ]
     # in-plane spreading of the board to one corner hole, in series with BOTH branches (the
-    # head and the boss sit on the two faces of the same hole). A joint has no common series
+    # head and the pad sit on the two faces of the same hole). A joint has no common series
     # part, so the spreading conductance is divided between the two branches in proportion
     # to their conductances; the sum of the two branches is then exactly spreading in series
     # with (bolt path parallel to contact).
-    g_spread = (math.pi / 2) * KT_BOARD / math.log(0.0297 / (BOSS_D / 2))
+    g_spread = (math.pi / 2) * KT_BOARD / math.log(0.0297 / (ZONE_D / 2))
     g_bolt = 1.0 / (1.0 / series(head) + 1.0 / series(thread))
     g_cont = series(contact)
     text = ("in-plane spreading of the board to one corner hole: (pi / 2) k t / ln(R / r) = "
-            f"1.571 x {KT_BOARD:.4f} W/K / ln(29.7 / 3.5) = {g_spread:.4f} W/K (quarter plane; R "
-            "from the hole to the middle of the board, r the boss). k t ASSUMED: 91 um of "
-            "copper in all (two 35 um planes at 90 percent and two outer layers at 40 percent) "
-            "in 1.6 mm of laminate; the stack-up is not published, range 0.01 to 0.07 W/K. It "
-            "is in series with both the bolt path and the boss contact, so it is divided "
-            "between them in proportion to their conductances "
+            f"1.571 x {KT_BOARD:.4f} W/K / ln(29.7 / {mm(ZONE_D / 2)}) = {g_spread:.4f} W/K "
+            "(quarter plane; R from the hole to the middle of the board, r the clamped zone). "
+            "k t ASSUMED: 91 um of copper in all (two 35 um planes at 90 percent and two outer "
+            "layers at 40 percent) in 1.6 mm of laminate; the stack-up is not published, range "
+            "0.01 to 0.07 W/K. It is in series with both the bolt path and the zone contact, "
+            "so it is divided between them in proportion to their conductances "
             f"({g_bolt:.4f} and {g_cont:.4f} W/K): this part is the share of ")
     head = [gpart("lower board, in-plane spreading to the hole (share of the bolt path)",
                   g_spread * g_bolt / (g_bolt + g_cont), "ASSUMED", text + "the bolt path")] + head
-    contact = [gpart("lower board, in-plane spreading to the hole (share of the boss contact)",
+    contact = [gpart("lower board, in-plane spreading to the hole (share of the zone contact)",
                      g_spread * g_cont / (g_bolt + g_cont), "ASSUMED",
-                     text + "the boss contact")] + contact
-    y_board = HY[0] - BOSS_H
+                     text + "the zone contact")] + contact
     return {
-        "id": "mc_standoff", "fastener": "m3x8_shcs_a2", "tag": "ASSUMED", "src": SRC_BOARD,
-        "note": "Controller board (XD-C) on the lid; replaces the conductor controller_housing "
-                "(v2: 4 x M3 standoffs, 0.5 W/K). The maker's holes (CAD of the board): the "
-                "lower board, 49 x 50 x 1.6 mm, has two 3.2 mm holes on one diagonal, 42 x 42 "
-                "mm apart (3.6 and 4.0 mm from the corners), not four; its two 3.05 mm holes 25 "
-                "mm apart on one edge are taken as the jack-screw holes of a D-sub connector "
-                "(ASSUMED). The upper board (the three heat sinks) hangs on two 5-pin headers "
-                "12.4 mm above. Standoffs: aluminium, as two bosses 7 mm in diameter and 3 mm "
-                "high machined on the outer face of the lid (the parts under the board are 1.85 "
-                "mm high; v2 drew the stack 1 mm off the lid), each with a locking helical "
-                "insert (4.5 mm = 1.5 d in 6.5 mm); M3 x 8 socket head with a flat washer on "
-                "the board. Aluminium, not steel or plastic, and no isolator: the board "
-                "dissipates 5 W and has no other conduction path. The standoff is not what "
-                "limits it: the bottleneck is the in-plane spreading of the board to two corner "
-                "holes and the laminate contacts (ASSUMED parts below), so the truthful value "
-                "is far below the 0.5 W/K of v2 and the board is cooled mostly by radiation. "
-                "The pin headers between the two boards (about 0.03 W/K) are not modelled: the "
-                "stack is one node, as in v2. Which diagonal the holes are on and the position "
-                "of the board on the lid are ASSUMED (centred on the stage axis)",
+        "id": "mc_clamp", "fastener": "m3x8_shcs_a2", "tag": "ASSUMED",
+        "src": f"{SRC_BOARD}; {SRC_OWNER}",
+        "note": "The two screws that clamp the controller on the lid; with conductor mc_face "
+                "(the rest of the board face) it replaces the conductor controller_housing "
+                "(v2: 4 x M3 standoffs, 0.5 W/K). GIVEN by the owner 2026-12-03: \"The Motor "
+                "controller board is connected to the lid, assume the PCB contacts the lid for "
+                "now\". Everything else here is ASSUMED. " + BOARD_COMMON + "The maker's holes "
+                "(CAD): the lower board has two 3.2 mm holes on one diagonal, 42 x 42 mm apart "
+                "(3.6 and 4.0 mm from the corners), not four; its two 3.05 mm and two 1.5 mm "
+                "holes in a line along one edge hold nothing in the CAD (the footprint of a "
+                "connector that is not fitted, ASSUMED). What the board lies on (design of "
+                f"this assembly, ASSUMED): a flat pad {mm(PAD_H)} mm high machined on the "
+                "outer face of the lid under the whole board, with relief slots under the four "
+                "groups of lead ends, bare or conversion coated. A pad and not the plain lid "
+                "face because (1) the 3.5 mm lid is thinner than the 4.5 mm insert of an M3 "
+                "and the stage stands directly behind it: pad and lid give 6.5 mm, (2) the "
+                "slots for the 1.85 mm lead ends then do not thin the lid. It replaces the two "
+                "7 x 3 mm standoff bosses of the first draft, so the board has not moved. "
+                "M3 x 8 socket head with a flat washer on the top face of the board, into a "
+                "locking helical insert. No isolator. Only the clamped zone of each screw is "
+                "in this joint (the screw loads the laminate around the hole, and a 1.6 mm "
+                "board cannot carry that load across its face). The bare solder side on bare "
+                "aluminium is an electrical risk that this model does not settle (question "
+                "for the owner; an insulating film of 25 um would change these numbers "
+                "little). Which diagonal the holes are on, which way the board is turned and "
+                "its position on the lid are ASSUMED (centred on the stage axis). Bolt at_m is "
+                "on the faying plane (the top of the pad)",
         "head": head, "thread": thread, "contact": contact,
-        "bolts": [{"at_m": [r(x), r(y_board), r(z)], "a": "motor_controller", "b": "mh_lid"}
+        "bolts": [{"at_m": [r(x), r(Y_BOARD), r(z)], "a": "mc_lower", "b": "mh_lid"}
                   for x, z in MC_HOLE],
     }
 
 
-JOINTS = [joint_base, joint_stage, joint_lid_foot, joint_lid_top, joint_standoff]
+JOINTS = [joint_base, joint_stage, joint_lid_foot, joint_lid_top, joint_clamp]
+
+
+# ---------------------------------------------------------------------- plain conductors
+def face_conductor():
+    """Face of the lower board resting on the pad of the lid, outside the clamped zones."""
+    through = K_Z_BOARD * A_REST / T_BOARD
+    high = 1.0 / (1.0 / through + 1.0 / (1000.0 * A_REST))
+    return {
+        "id": "mc_face", "a": "mc_lower", "b": "mh_lid", "tag": "GIVEN", "src": SRC_OWNER,
+        "note": "GIVEN is the fact of contact only: \"The Motor controller board is connected "
+                "to the lid, assume the PCB contacts the lid for now\" (owner 2026-12-03). "
+                "Every number in the parts is ASSUMED. What touches: the solder side of the "
+                "lower board on the pad of the lid (joint mc_clamp says why a pad). Area: 49 x "
+                f"50 mm = {mm2(BOARD_FACE)} mm2, less {mm2(RELIEF)} mm2 of relief slots (four "
+                "groups of lead ends with 1 mm clearance: 2.5 x 5.4, 13.6 x 5.2 at the edge, "
+                f"2.5 x 6.2 and two round pockets of 2.6 mm), less {mm2(OPEN_HOLES)} mm2 of "
+                f"open holes, less the two clamped zones of {mm(ZONE_D)} mm that are in joint "
+                f"mc_clamp: {mm2(A_REST)} mm2. If it were the component side that faced the "
+                "lid, nothing but the tallest parts could touch; the CAD shows the solder side "
+                "is free, so that side is taken. This conductor and joint mc_clamp are two "
+                "paths between the same two nodes (rule S7 warns): a joint has one contact "
+                "list per bolt, and this face belongs to no bolt. The range of this conductor "
+                f"is 0 (H_REST 0: it does not exist) to {high:.3f} W/K (H_REST 1000)",
+        "parts": [
+            gpart("lower board through its thickness, over the resting face", through,
+                  "ASSUMED",
+                  f"k A / t: {K_Z_BOARD:g} W/m/K (laminate across the glass, ASSUMED; the "
+                  "copper planes spread the heat in the plane, the vias are not counted and "
+                  f"would raise it) x {mm2(A_REST)} mm2 / {mm(T_BOARD)} mm. This part caps the "
+                  "conductor: it is why the high end of the contact gains little"),
+            gpart("contact, solder side of the lower board resting on the pad", H_REST * A_REST,
+                  "ASSUMED",
+                  f"h {H_REST:g} W/m2/K x {mm2(A_REST)} mm2. ASSUMED, a judgment and not a "
+                  "measured or handbook value: a tenth of the clamped laminate value (1000). "
+                  "Reasoning: the two screws load only the zones around them; the rest of the "
+                  "face is held at no nominal gap and carries no load. In vacuum there is no "
+                  "gas in the gap, so heat crosses only where the two faces really touch "
+                  "(radiation across the gap is about 0.5 W/m2/K). How much touches depends on "
+                  "the bow of the board (the usual limit is 0.75 percent, 0.4 mm over this "
+                  "diagonal) against the flatness of the pad, and nobody has measured it. "
+                  "Bracket by physics: low 0 (the board bows off the pad between the screws, "
+                  "only the clamped zones bear: joint mc_clamp alone), high 1000 (the whole "
+                  "face bears like a clamped joint, which would take more screws or a "
+                  "compliant sheet under the board; neither is assumed). If contact "
+                  "conductance goes with pressure, as taken for the foot of the stage, a face "
+                  "without load adds nothing and the low end is the truthful one"),
+            gpart(f"pad of the lid, through its {mm(PAD_H)} mm", K_AL * A_REST / PAD_H,
+                  "DERIVED",
+                  f"k A / L: 167 W/m/K x {mm2(A_REST)} mm2 / {mm(PAD_H)} mm; the lid is one "
+                  "node and the board is at its middle, so no spreading in the lid is added"),
+        ],
+    }
+
+
+def stack_conductor():
+    """Upper board (heat sinks, 5 W) to the lower board: spacers, pins and radiation."""
+    a_pin = 4 * 0.00045**2
+    g_pin = 110.0 * a_pin / 0.0124
+    a_spacer = math.pi / 4 * (0.006**2 - 0.0025**2)
+    g_bulk = 50.0 * a_spacer / 0.0124
+    g_spread = math.pi * KT_BOARD / math.log(0.020 / 0.003)
+    g_spacer = 1.0 / (2.0 / g_spread + 1.0 / g_bulk)
+    a_rad = 0.050 * 0.0449
+    h_rad = 4 * 5.670e-8 * 320.0**3 / (2 / 0.85 - 1)
+    g_rad = h_rad * a_rad
+    total = 2 * g_spacer + g_pin + g_rad
+    high = 2.0 / (1.0 / g_spread + 1.0 / (110.0 * a_spacer / 0.0124)) + g_pin + g_rad
+    return {
+        "id": "mc_stack", "a": "motor_controller", "b": "mc_lower", "tag": "ASSUMED",
+        "src": SRC_BOARD,
+        "note": BOARD_COMMON + "Why the stack is two nodes: the 5 W is taken in the upper "
+                "board (ASSUMED: the heat sinks mark the parts that dissipate; the split "
+                "between the boards is not published, question for the owner), and the upper "
+                "board does not touch the lid. As one node the model would give the heat-sunk "
+                "board the whole benefit of the contact of the lower one. What joins the "
+                "boards in the CAD: one 4-pin connector (pins 0.45 mm square at 1.27 mm). The "
+                "CAD draws nothing in the two 3.2 mm holes of the upper board; something must "
+                "hold it, and the lower board has no hole under them, so two spacers soldered "
+                "on the lower board are ASSUMED. The three paths are in parallel and a "
+                "conductor is a series list, so their sum is one part",
+        "parts": [
+            gpart("two spacers, the 4-pin connector and radiation between the boards, in "
+                  "parallel", total, "ASSUMED",
+                  f"sum of three: (1) two spacers, {2 * g_spacer:.4f} W/K: each a steel sleeve "
+                  f"6 / 2.5 mm x 12.4 mm (50 W/m/K x {mm2(a_spacer)} mm2 / 12.4 mm = "
+                  f"{g_bulk:.4f} W/K) in series with the in-plane spreading of each board to "
+                  f"its foot (pi k t / ln(R / r) = 3.142 x {KT_BOARD:.4f} / ln(20 / 3) = "
+                  f"{g_spread:.4f} W/K, half plane: the holes are 3 mm from an edge), "
+                  f"{g_spacer:.4f} W/K each; the boards, not the sleeve, set it. (2) four "
+                  f"pins, {g_pin:.4f} W/K: brass 110 W/m/K x {mm2(a_pin)} mm2 / 12.4 mm. (3) "
+                  f"radiation between the facing boards, {g_rad:.4f} W/K: 4 sigma T^3 at 320 K "
+                  f"= 7.43 W/m2/K x 0.739 (two faces of emittance 0.85) x {mm2(a_rad)} mm2, "
+                  "linearised. Range of the sum: "
+                  f"{g_pin + g_rad:.3f} W/K with plastic spacers to {high:.3f} W/K with brass "
+                  "spacers and twice the copper in the boards"),
+        ],
+    }
+
+
+CONDUCTORS = [face_conductor, stack_conductor]
+ADDED_CONDUCTORS = {"mc_face", "mc_stack"}
 
 FASTENERS = {
     "m5x16_fh_a2": {"material": "a2_70", "mass_kg": 0.0026, "tag": "ASSUMED",
@@ -551,8 +698,8 @@ FASTENERS = {
                               "in the block); about 0.9 g"},
     "m3x8_shcs_a2": {"material": "a2_70", "mass_kg": 0.0008, "tag": "ASSUMED",
                      "note": "assembly 2: M3 x 8 socket head ISO 4762, A2-70, with one flat "
-                             "washer 6 / 3.2 x 0.5 (board on its bosses: 0.5 + 1.6 mm under the "
-                             "head, 5.9 mm in the 6.5 mm of boss and lid); about 0.8 g"},
+                             "washer 6 / 3.2 x 0.5 (board on the pad of the lid: 0.5 + 1.6 mm "
+                             "under the head, 5.9 mm in the 6.5 mm of pad and lid); about 0.8 g"},
     "m2x8_shcs_a2": {"material": "a2_70", "mass_kg": 0.0003, "tag": "ASSUMED",
                      "note": "assembly 2: M2 x 8 socket head ISO 4762, A2-70, with one flat "
                              "washer 4.5 / 2.2 x 0.3; about 0.3 g"},
@@ -560,9 +707,11 @@ FASTENERS = {
 
 REMOVED_CONDUCTORS = {"stator_housing", "controller_housing", "housing_plate_aft",
                       "housing_plate_fwd"}
-OWNED_NODES = {"motor_housing", "motor_stator", "motor_controller", "mh_lid"}
+OWNED_NODES = {"motor_housing", "motor_stator", "motor_controller", "mh_lid", "mc_lower"}
 M_FOOT = LID_W * LID_FOOT * T_LID * RHO_AL  # the 10 mm lid foot, taken out of the block
-M_BOSS = (4 * math.pi / 4 * 0.008**2 * 0.0015 + 2 * math.pi / 4 * BOSS_D**2 * BOSS_H) * RHO_AL
+M_BOSS = 4 * math.pi / 4 * 0.008**2 * 0.0015 * RHO_AL  # bosses for the stage inserts
+M_PAD = A_NET * PAD_H * RHO_AL  # pad under the controller board
+M_BOARD = 0.04  # the two-board stack (v2, ASSUMED), half to each board
 
 
 # ------------------------------------------------------------------------------- nodes
@@ -575,8 +724,9 @@ def housing_node(old: dict) -> dict:
         "material": "al6061", "mass_kg": r(0.7562 - M_FOOT, 4), "tag": "DERIVED",
         "src": SRC_CAD,
         "note": f"CAD mass 0.7562 kg at 2700 kg/m3 (v2) less {M_FOOT:.4f} kg: the lid groove "
-                "runs 10 mm further down (87.1 x 10 x 3.5 mm, design change of joint "
-                "mh_lid_foot). One node: the lower block is solid (95 x 42 x 52.7 mm, 12.6 W/K "
+                "runs 10 mm further down (87.1 x 10 x 3.5 mm, the design change of joint "
+                "mh_lid_foot, approved by the owner 2026-12-03). One node: the lower block is "
+                "solid (95 x 42 x 52.7 mm, 12.6 W/K "
                 "along z) and the pocket walls above it carry only the heat of the top lid row "
                 "(their 1.10 W/K is in series in joint mh_lid_top); the walls radiate at the "
                 "temperature of the block (accepted, a few kelvin)"}]
@@ -600,19 +750,25 @@ def lid_node() -> dict:
              "tag": "DERIVED", "src": SRC_CAD,
              "note": "CAD mass of v2 (lid.SLDPRT, not readable here; the plain plate would be "
                      "0.0677 kg, so it has openings that are not known)"},
-            {"what": "lid foot 87.1 x 10 x 3.5 and six bosses", "material": "al6061",
-             "mass_kg": r(M_FOOT + M_BOSS, 4), "tag": "ASSUMED",
-             "note": f"design changes of this assembly: the foot over the block ({M_FOOT:.4f} "
-                     "kg, taken out of the housing, joint mh_lid_foot), four bosses 8 x 1.5 mm "
-                     "for the inserts of the stage screws and two standoff bosses 7 x 3 mm for "
-                     f"the board ({M_BOSS:.4f} kg)"},
+            {"what": "lid foot 87.1 x 10 x 3.5", "material": "al6061",
+             "mass_kg": r(M_FOOT, 4), "tag": "DERIVED", "src": SRC_OWNER,
+             "note": "the foot over the block, taken out of the housing (joint mh_lid_foot): "
+                     "design change approved by the owner 2026-12-03; 87.1 x 10 x 3.5 mm at "
+                     "2700 kg/m3"},
+            {"what": "four bosses and the pad under the controller board", "material": "al6061",
+             "mass_kg": r(M_BOSS + M_PAD, 4), "tag": "ASSUMED",
+             "note": "design of this assembly, not yet seen by the owner: four bosses 8 x 1.5 "
+                     f"mm for the inserts of the stage screws ({M_BOSS:.4f} kg) and the pad "
+                     f"under the controller board, {mm2(A_NET)} mm2 x {mm(PAD_H)} mm "
+                     f"({M_PAD:.4f} kg; joint mc_clamp). The pad is taken solid; a lighter one "
+                     "is not designed here"},
         ],
         "surfaces": [
             rect("mh_lid_outer", "-y", LID_X, HY[0], LID_Z, SILVER, "DERIVED", SRC_HOUSING,
                  "outer face of the lid between the lips of the groove (82.1 mm wide), flush "
                  "with the housing face as in v2; lengthened 10 mm down (joint mh_lid_foot); "
-                 "the bosses, screw heads and washers are not drawn; the controller board "
-                 "stands in front of it"),
+                 "the bosses, the pad under the controller board, screw heads and washers are "
+                 "not drawn; the controller stands in front of it"),
         ],
     }
 
@@ -627,30 +783,83 @@ def stator_node(old: dict) -> dict:
     return out
 
 
-def controller_node(old: dict) -> dict:
-    node = copy.deepcopy(old)
-    out = {}
-    for key, val in node.items():
-        out[key] = val
+def controller_nodes(old: dict) -> list[dict]:
+    """The v2 controller node as two: the upper board (keeps the id and the 5 W) and the lower."""
+    old = copy.deepcopy(old)
+    x_mid = r((MC_X[0] + MC_X[1]) / 2)
+    side_ids = {"mc_xm", "mc_xp", "mc_zm", "mc_zp"}
+    assert {s["id"] for s in old["surfaces"]} == side_ids | {"mc_ym", "mc_yp"}
+    assert abs(sum(m["mass_kg"] for m in old["mass"]) - M_BOARD) < 1e-9
+    stack_note = ("stack mass not published (0.04 kg ASSUMED in v2); the split between the two "
+                  "boards is ASSUMED equal")
+
+    upper = {}
+    for key, val in old.items():
+        upper[key] = val
         if key == "view_xy":
-            out["at_m"] = [r((MC_X[0] + MC_X[1]) / 2), r((MC_Y[0] + MC_Y[1]) / 2), Z_AXIS]
-    for surface in out["surfaces"]:
+            upper["at_m"] = [x_mid, r(Y_UPPER - T_BOARD / 2), Z_AXIS]
+    upper["label"] = "Stage controller (Xeryon XD-C), upper board with the three heat sinks"
+    upper["mass"] = [{"what": "upper board with three heat sinks, half of the two-board stack",
+                      "material": "electronics", "mass_kg": M_BOARD / 2, "tag": "ASSUMED",
+                      "note": stack_note}]
+    lower = {
+        "id": "mc_lower",
+        "label": "Stage controller (Xeryon XD-C), lower board, on the pad of the lid",
+        "group": old["group"],
+        "view_xy": [0, 4],
+        "at_m": [x_mid, r(Y_BOARD - T_BOARD / 2), Z_AXIS],
+        "mass": [{"what": "lower board with its connectors, half of the two-board stack",
+                  "material": "electronics", "mass_kg": M_BOARD / 2, "tag": "ASSUMED",
+                  "note": stack_note}],
+        "limits": dict(old["limits"]),
+        "surfaces": [],
+    }
+    lower["limits"]["note"] = (old["limits"]["note"] + "; the range is for the controller, so "
+                               "it is put on both of its boards; this board has no power in "
+                               "the model (the 5 W is taken in the upper board, ASSUMED)")
+
+    upper["surfaces"] = []
+    for surface in old["surfaces"]:
         if isinstance(surface["z_m"], list):
             surface["z_m"] = [r(MC_Z[0]), r(MC_Z[1])]
         else:
             surface["z_m"] = r(MC_Z[0] if surface["normal"] == "-z" else MC_Z[1])
         if surface["id"] == "mc_ym":
             surface["note"] = (
-                "50 x 50 x 27.5 stack on the lid. v3 assembly 2: moved from z 43 to 93 (v2, "
-                "position ASSUMED) to z 70.262 to 120.262, centred on the stage axis: the CAD "
-                "puts the lid at z 57.5 to 139.8, so at the v2 position the board hung 14.5 mm "
-                "below the lid and one of its two mounting holes was over the housing block. "
-                "Position still ASSUMED (the CAD part has one mate)")
-        if surface["id"] == "mc_yp":
-            surface["note"] = ("faces the lid across a 1 mm gap (INPUTS 13.5); the lower board "
-                               "is 3 mm off the lid on its standoff bosses and the parts under "
-                               "it are 1.85 mm high")
-    return out
+                "outer face of the stack: the upper board with its three heat sinks, drawn "
+                "flat. 50 x 50 x 27.5 stack on the lid. v3 assembly 2: moved from z 43 to 93 "
+                "(v2, position ASSUMED) to z 70.262 to 120.262, centred on the stage axis: the "
+                "CAD puts the lid at z 57.5 to 139.8, so at the v2 position the board hung 14.5 "
+                "mm below the lid and one of its two mounting holes was over the housing block. "
+                "Position still ASSUMED (the CAD part has one mate). Not moved again when the "
+                "lower board was put in contact with the lid: the pad is as high as the "
+                "standoff bosses of the first draft")
+            upper["surfaces"].append(surface)
+        elif surface["id"] == "mc_yp":
+            surface["id"] = "mcl_yp"
+            surface["note"] = (
+                "solder side of the lower board. Drawn 1 mm off the lid face, the convention of "
+                "INPUTS 13.5 (two faces in one plane cannot be drawn); in the design it lies on "
+                "the pad of the lid (joint mc_clamp, conductor mc_face). The drawn pair "
+                "exchanges about 0.01 W/K by radiation, which stands for nothing real: small "
+                "beside the contact at nominal, a third of the clamped zones alone")
+            lower["surfaces"].append(surface)
+        else:
+            assert surface["y_m"] == [r(MC_Y[0]), r(MC_Y[1])], surface["id"]
+            low = copy.deepcopy(surface)
+            low["id"] = "mcl_" + surface["id"][3:]
+            low["y_m"] = [r(Y_UPPER), r(MC_Y[1])]
+            surface["y_m"] = [r(MC_Y[0]), r(Y_UPPER)]
+            if surface["id"] == "mc_xm":
+                surface["note"] = (f"side of the v2 box from the bottom face of the upper board "
+                                   f"(y {mm(Y_UPPER)}) outward: the upper board and its heat "
+                                   "sinks; the same for mc_xp, mc_zm and mc_zp")
+                low["note"] = ("side of the v2 box between the lid and the bottom face of the "
+                               f"upper board (y {mm(Y_UPPER)}): the lower board, its tall "
+                               "parts and the pad; the same for mcl_xp, mcl_zm and mcl_zp")
+            upper["surfaces"].append(surface)
+            lower["surfaces"].append(low)
+    return [upper, lower]
 
 
 # ------------------------------------------------------------------------------- apply
@@ -690,7 +899,7 @@ def apply(graph: dict) -> dict:
         elif node["id"] == "motor_stator":
             nodes.append(stator_node(node))
         elif node["id"] == "motor_controller":
-            nodes.append(controller_node(node))
+            nodes += controller_nodes(node)
         else:
             nodes.append(node)
     out["nodes"] = nodes
@@ -698,7 +907,12 @@ def apply(graph: dict) -> dict:
     found = {c["id"] for c in out["conductors"]} & REMOVED_CONDUCTORS
     if found != REMOVED_CONDUCTORS:
         raise ValueError(f"conductors missing: {sorted(REMOVED_CONDUCTORS - found)}")
+    if {c["id"] for c in out["conductors"]} & ADDED_CONDUCTORS:
+        raise ValueError("a conductor of assembly 2 exists already")
     out["conductors"] = [c for c in out["conductors"] if c["id"] not in REMOVED_CONDUCTORS]
+    # H_REST 0 is the low end of the board contact: the face conductor does not exist
+    out["conductors"] += [make() for make in CONDUCTORS
+                          if not (make is face_conductor and H_REST == 0)]
 
     fasteners = out.setdefault("fasteners", {})
     for fid, fastener in FASTENERS.items():
@@ -717,7 +931,8 @@ def apply(graph: dict) -> dict:
     total = graph_mass(out)
     out["totals"]["mass_kg"] = round(total, 3)
     out["totals"]["note"] += (
-        f". v3 assembly 2: + {M_BOSS:.4f} kg for six bosses on the lid of the motor housing and "
+        f". v3 assembly 2: + {M_BOSS + M_PAD:.4f} kg for four bosses and the pad under the "
+        "controller board on the lid of the motor housing and "
         f"+ {bolt_mass:.4f} kg for the {sum(len(j['bolts']) for j in new_joints)} screws of its "
         "joints (the v2 nodes of this assembly held no lump of fasteners to take them from)")
 
@@ -728,7 +943,7 @@ def apply(graph: dict) -> dict:
         assert out[key] == before[key], key
     assert [n for n in out["nodes"] if n["id"] not in OWNED_NODES] == \
         [n for n in before["nodes"] if n["id"] not in OWNED_NODES]
-    assert out["conductors"] == \
+    assert [c for c in out["conductors"] if c["id"] not in ADDED_CONDUCTORS] == \
         [c for c in before["conductors"] if c["id"] not in REMOVED_CONDUCTORS]
     assert out["joints"][:len(before.get("joints", []))] == before.get("joints", [])
     assert all(out["fasteners"][k] == v for k, v in before.get("fasteners", {}).items())
@@ -744,20 +959,26 @@ def main() -> None:
     graph["name"] = "v3_a2"
     graph["description"] = (
         "DRAFT, v3 assembly 2 (motor housing, its lid, the stator of the XRT-U-60 stage and the "
-        "XD-C controller board), applied to the assembly-1 graph by "
+        "XD-C controller), applied to the assembly-1 graph by "
         "design/v3_drafts/a2_motor/build_a2.py. The housing is two nodes: motor_housing (the "
-        "body) and mh_lid (the lid, which carries the stage and the board). Every screw is a "
+        "body) and mh_lid (the lid, which carries the stage and the controller). The "
+        "controller is two nodes: motor_controller (the upper board with the heat sinks, where "
+        "the 5 W is taken) and mc_lower (the lower board, in contact with the lid: owner "
+        "2026-12-03), joined by conductor mc_stack. Every screw is a "
         "node: joints mhp_base (2 x M5 at the CAD bores, housing to plate zones plate_y1x2 and "
         "plate_y1x3, bare), mh_stage (4 x M3, the maker's pattern, stator to lid), mh_lid_foot "
-        "(4 x M3, lid to the housing block), mh_lid_top (3 x M2, lid to the top wall) and "
-        "mc_standoff (2 x M3 at the two holes of the board, board to lid). The v2 conductors "
+        "(4 x M3, lid to the housing block, the lengthened lid approved by the owner "
+        "2026-12-03), mh_lid_top (3 x M2, lid to the top wall) and mc_clamp (2 x M3 at the two "
+        "holes of the lower board, board to lid); conductor mc_face is the rest of the board "
+        "face on the lid. The v2 conductors "
         "stator_housing, controller_housing, housing_plate_aft and housing_plate_fwd are "
-        "replaced by these joints. The controller box is moved up onto the CAD lid. Parent "
+        "replaced by these. The controller box is moved up onto the CAD lid. Parent "
         "description: " + graph["description"])
     out = HERE / "v3_a2.json"
     out.write_text(json.dumps(graph, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {out}")
-    print(f"mass {graph_mass(graph):.4f} kg; lid foot {M_FOOT:.4f} kg; bosses {M_BOSS:.4f} kg")
+    print(f"mass {graph_mass(graph):.4f} kg; lid foot {M_FOOT:.4f} kg; bosses {M_BOSS:.4f} kg; "
+          f"board pad {M_PAD:.4f} kg")
     report(graph)
 
 
@@ -768,7 +989,7 @@ def report(graph: dict) -> None:
           "mh_stage": ("stator_housing", 1.0),
           "mh_lid_foot": ("none (lid lumped in motor_housing)", None),
           "mh_lid_top": ("none (lid lumped in motor_housing)", None),
-          "mc_standoff": ("controller_housing", 0.5)}
+          "mc_clamp": ("controller_housing", 0.5)}
     totals = {}
     print("\njoint, bolts, head, thread, bolt path, contact per bolt, per bolt, total (W/K), v2")
     for j in graph["joints"]:
@@ -788,8 +1009,17 @@ def report(graph: dict) -> None:
     chain = 1.0 / (1.0 / totals["mh_stage"] + 1.0 / lid)
     print(f"stator to housing body (stage joint in series with the lid joint): {chain:.4f} W/K"
           "   v2 1.0000 W/K")
-    chain = 1.0 / (1.0 / totals["mc_standoff"] + 1.0 / lid)
-    print(f"controller to housing body: {chain:.4f} W/K   v2 0.5000 W/K")
+    plain = {c["id"]: series(c["parts"]) for c in graph["conductors"]
+             if c["id"] in ADDED_CONDUCTORS}
+    for cid, g in plain.items():
+        print(f"conductor {cid}: {g:.4f} W/K")
+    board = totals["mc_clamp"] + plain.get("mc_face", 0.0)
+    print(f"lower board to lid (mc_clamp + mc_face): {board:.4f} W/K   v2 0.5000 W/K "
+          "(controller_housing, to the housing)")
+    chain = 1.0 / (1.0 / plain["mc_stack"] + 1.0 / board)
+    print(f"upper board (5 W) to lid: {chain:.4f} W/K")
+    chain = 1.0 / (1.0 / chain + 1.0 / lid)
+    print(f"upper board (5 W) to housing body: {chain:.4f} W/K   v2 0.5000 W/K")
 
 
 if __name__ == "__main__":
