@@ -7,7 +7,10 @@ files (`cases/README.md`). A run solves each environment on its own. The file na
 without `.json` must be equal to `name`. The examples are `on_facility.json`,
 `transfer.json` and `worksite.json`. `on_spirit_n1.json` is slot N1 of the TAMU-SPIRIT
 facility with its surroundings drawn from the Aegis briefing and the ELC-3 Site 3 polar
-plot (`cases/v3.json` uses it).
+plot (`cases/v3.json` uses it). `transfer_pc.json` and `worksite_pc.json` are
+`transfer.json` and `worksite.json` with the payload on its pallet carrier: the floating
+`pallet_carrier` node of `on_spirit_n1.json` stands between the payload and the tray, held
+on the tray by an assumed conductor (`cases/v3.json` uses them).
 
 The rules for ids, units, tags and layout are the same as for graph files (see
 `graphs/README.md`). Every assumed value is tagged ASSUMED, and the validation report
