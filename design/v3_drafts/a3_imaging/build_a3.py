@@ -53,6 +53,14 @@ HARD_OXIDE = 3.0e9  # Pa
 SPREAD_OXIDE = 3.5  # spreading in the film, middle of the 2 to 5 of the research note
 NUT = 0.2  # nut factor
 
+# The fixture is the owner's part; the cameras' own mating faces are the makers'.
+SRC_OWNER = "owner 2026-12-03"
+OWNER_SEAT = ("Fixture side of the seat: bare 6061-T6, finish GIVEN for now (owner 2026-12-03: "
+              "\"I don't think we're going to be anodizing the camera seats, just regular "
+              "6061-t6 for that part.\"). ")
+# camera_face of build_joints and apply: the finish of the bought part's own mating face
+CAMERA_FACES = {"anodized": 1.0, "painted": 0.3, "bare": None}  # factor on the film part
+
 SILVER = "silver_teflon_10mil"
 SRC_FIX = "CAD: imaging+thermalendfitting.STEP"
 SRC_BOLT = "research/pc_mount_and_deck.md 3"
@@ -152,17 +160,27 @@ def zone_part(s, hole, pair, h=H_AL_AL, clip_mm2=0.0, extra=""):
                  "as not in contact" + extra, SRC_BOLT)
 
 
-def film_part(s, whose):
+def film_parts(s, whose, camera_face):
+    """The film on the bought part's own mating face: a list of one part, or none if bare."""
+    factor = CAMERA_FACES[camera_face]
+    if factor is None:
+        return []
     force = preload_n(s)
     real = force / HARD_OXIDE
-    g = K_OXIDE * real / T_OXIDE * SPREAD_OXIDE
-    return gpart(f"anodize film of {whose} in the clamped zone", g, "ASSUMED",
-                 f"k A_r / t x spreading: {K_OXIDE:g} W/m/K x {real * 1e6:.3f} mm2 (real contact "
-                 f"area = {force:.0f} N / {HARD_OXIDE / 1e9:g} GPa oxide hardness) / "
-                 f"{T_OXIDE * 1e6:g} um x {SPREAD_OXIDE:g} (spreading in the film, 2 to 5). "
-                 "The finish of the bought part is not published (anodize or paint); a bare "
-                 "face would leave this part out, a paint film is worse (range of this part "
-                 "about 0.3 to 3 times)", SRC_BOLT)
+    g = K_OXIDE * real / T_OXIDE * SPREAD_OXIDE * factor
+    bracket = "" if factor == 1.0 else f" x {factor:g} (BRACKET CASE '{camera_face}', not nominal)"
+    return [gpart(f"anodize film of {whose} in the clamped zone", g, "ASSUMED",
+                  f"k A_r / t x spreading: {K_OXIDE:g} W/m/K x {real * 1e6:.3f} mm2 (real "
+                  f"contact area = {force:.0f} N / {HARD_OXIDE / 1e9:g} GPa oxide hardness) / "
+                  f"{T_OXIDE * 1e6:g} um x {SPREAD_OXIDE:g} (spreading in the film, 2 to 5)"
+                  f"{bracket}. This is the one film of the seat and it is on the maker's face "
+                  f"({whose}); the fixture face against it is bare (owner 2026-12-03), which "
+                  "is the pairing of the research note (one face anodized, the other bare; "
+                  "oxide hardness whatever the counterface). The finish of the bought part's "
+                  "mating face is not published (ASSUMED anodized, as its housing): a bare "
+                  "face leaves this part out, a paint film is worse (range of this part about "
+                  "0.3 to 3 times; the top of it also covers a real contact area set by the "
+                  "softer bare 6061-T6 face, about 1 GPa)", SRC_BOLT)]
 
 
 def constr_part(what, k, radius_mm):
@@ -172,8 +190,14 @@ def constr_part(what, k, radius_mm):
 
 
 # --------------------------------------------------------------------------------- joints
-def build_joints():
+def build_joints(camera_face: str = "anodized"):
+    """The joints of the assembly; camera_face is a key of CAMERA_FACES (nominal: anodized)."""
     joints = []
+    face_note = ("Camera side of the seat: the maker's own face, finish not published; taken "
+                 "as anodized (ASSUMED; owner question), which is the film part of the contact "
+                 "list and most of its resistance. ")
+    if camera_face != "anodized":
+        face_note = f"BRACKET CASE, camera face {camera_face}: not the nominal graph. "
     m16, m2, m25, n2 = SCREWS["m1p6"], SCREWS["m2"], SCREWS["m2p5"], SCREWS["n2"]
     no_iso = ("No isolator: every path of the head should carry camera heat to the end "
               "fitting and the strap. Strength not analysed. ")
@@ -182,14 +206,16 @@ def build_joints():
     under, engage = 6.0 - 2.5, 2.91
     length = under + engage / 2
     joints.append({
-        "id": "a3_vis_cam", "fastener": "m2x6_shcs_a3", "tag": "ASSUMED", "src": SRC_FIX,
+        "id": "a3_vis_cam", "fastener": "m2x6_shcs_a3", "tag": "ASSUMED",
+        "src": SRC_FIX + "; " + SRC_OWNER,
         "note": "Visible camera on the floor plate of the fixture: 4 x M2 x 6 socket head "
                 "(316, as drawn in the CAD) from outside through the 6 mm floor (counterbore "
                 "4.4 x 2.5 mm, hole 2.4 mm) into the M2 holes of the camera base (JAI pattern "
                 "12 x 22 mm, read from the camera STEP: the fixture's four holes match it; the "
                 "camera's three M3 holes are not used). The camera base lies on the bare floor; "
                 "no pad between them in the CAD. Replaces the v2 conductor vis_camera_mount "
-                "(0.4 W/K). " + no_iso + "Bolts at the CAD holes: the CAD bay is centred at y "
+                "(0.4 W/K). " + OWNER_SEAT + face_note + no_iso
+                + "Bolts at the CAD holes: the CAD bay is centred at y "
                 "-23.19 mm, the v2 camera surface at y -21.57 mm (surfaces kept as v2)",
         "head": [head_part(m2, 2.4, "the floor of the counterbore"),
                  shank_part(m2, "head to bolt node", length,
@@ -200,7 +226,7 @@ def build_joints():
                    thread_part(m2, engage, "the tapped hole of the camera housing")],
         "contact": [constr_part("constriction into the 6 mm floor plate", K_AL, 2.5),
                     zone_part(m2, 2.4, "camera base on the bare floor"),
-                    film_part(m2, "the camera base")],
+                    *film_parts(m2, "the camera base", camera_face)],
         "bolts": [{"at_m": [X_FLOOR_TOP, y, z], "a": "a3_fix_floor", "b": "vis_camera"}
                   for y in (-0.02914, -0.01714) for z in (0.064264, 0.086264)],
     })
@@ -210,7 +236,8 @@ def build_joints():
     length = under + engage / 2
     clip = 0.89  # the 5.46 mm zone runs 0.44 mm over the edge of the 7.2 mm adapter face
     joints.append({
-        "id": "a3_swir_cam", "fastener": "n2x1_2_shcs_a3", "tag": "ASSUMED", "src": SRC_FIX,
+        "id": "a3_swir_cam", "fastener": "n2x1_2_shcs_a3", "tag": "ASSUMED",
+        "src": SRC_FIX + "; " + SRC_OWNER,
         "note": "SWIR camera on the middle wall of the fixture: 2 x #2-56 x 1/2 in socket "
                 "head (316, the screw of the CAD; the fixture has two holes 15 mm apart, the "
                 "CAD draws one screw) from the visible bay through the 14.5 mm wall "
@@ -220,7 +247,7 @@ def build_joints():
                 "adapter lies in a 1.75 mm pocket of the wall; the adapter clears the floor by "
                 "0.25 mm and the far wall by 0.5 mm, so this face is the only seat. The node "
                 "swir_camera is the core with its adapter plate (one lump, as v2). Replaces the "
-                "v2 conductor swir_camera_mount (0.4 W/K). " + no_iso,
+                "v2 conductor swir_camera_mount (0.4 W/K). " + OWNER_SEAT + face_note + no_iso,
         "head": [head_part(n2, 2.59, "the floor of the counterbore"),
                  shank_part(n2, "head to bolt node", length,
                             f"{under:g} wall under the head + {engage / 2:.3f} (half of the "
@@ -232,7 +259,7 @@ def build_joints():
                                 2.5 * n2["d"] / 2),
                     zone_part(n2, 2.59, "adapter side face on the bare pocket of the wall",
                               clip_mm2=clip),
-                    film_part(n2, "the adapter plate")],
+                    *film_parts(n2, "the adapter plate", camera_face)],
         "bolts": [{"at_m": [x, 0.004112, 0.087764], "a": "a3_fix_wall_mid", "b": "swir_camera"}
                   for x in (0.039524, 0.024524)],
     })
@@ -250,7 +277,9 @@ def build_joints():
                 "4.4 mm deep holes; ASSUMED length). The fitting does not rest on the rotor "
                 "wall. The CAD has 4 "
                 "screws; INPUTS 13.3 says 5 (v2: 5 x 0.16 W/K). Replaces the v2 conductor "
-                "mount_end_fitting (0.8 W/K). Faying faces bare copper on bare aluminium. "
+                "mount_end_fitting (0.8 W/K). Faying faces bare copper on bare aluminium (no "
+                "film in this joint; the owner's statement of 2026-12-03 on the camera seats "
+                "is read as the whole fixture being plain 6061-T6). "
                 + no_iso + "at_m is the middle of the grip in the copper",
         "head": [head_part(m25, 2.55, "the outer face of the copper", "pan head"),
                  shank_part(m25, "head to bolt node", length,
@@ -284,7 +313,9 @@ def build_joints():
                 "M1.6 x 8 socket head (316) from outside through the floor (counterbore 3.2 x "
                 "1.6 mm, hole 1.8 mm) into the foot of the wall, engagement 3.6 mm. The CAD "
                 "draws the holes in the walls at 1.8 mm; they are taken as tapped M1.6 "
-                "(ASSUMED). Faying faces bare aluminium. v2 had the fixture as one node, so "
+                "(ASSUMED). Faying faces bare aluminium (no film in this joint; the owner's "
+                "statement of 2026-12-03 on the camera seats is read as the whole fixture "
+                "being plain 6061-T6). v2 had the fixture as one node, so "
                 "these joints have no v2 conductor. If the fixture is machined from one piece "
                 "instead, these three joints become solid metal (owner question). " + no_iso,
         "head": [head_part(m16, 1.8, "the floor of the counterbore"),
@@ -320,7 +351,9 @@ def build_joints():
                     "a3_rotor_m2p5; owner question). v2 had fixture and rotor as one node, so "
                     "this joint has "
                     "no v2 conductor; it is in series with the bearing (motor_path, 0.02 W/K), "
-                    "which governs. No isolator: the bearing already is one. Strength of "
+                    "which governs. Faces bare aluminium on bare stainless (no film; fixture "
+                    "plain 6061-T6 as read from the owner's statement of 2026-12-03). No "
+                    "isolator: the bearing already is one. Strength of "
                     "these small screws under launch loads not analysed. ")
     rotor_constr = gpart("constriction into the stainless rotor flange", 4 * K_SS * 2.0e-3,
                          "DERIVED", f"4 k a = 4 x {K_SS:g} W/m/K x 2 mm (stainless 304 / 316 by "
@@ -709,12 +742,15 @@ def graph_mass_kg(graph) -> float:
 
 
 # ---------------------------------------------------------------------------------- apply
-def apply(graph: dict) -> dict:
+def apply(graph: dict, camera_face: str = "anodized") -> dict:
     """The graph with the imaging head of v3 assembly 3 (see the module notes).
 
     Inputs: graph (dict): the assembly-1 graph as read from JSON, with or without the
-        transforms of other assemblies. Outputs: dict: a deep copy with this assembly's
-        nodes, conductors, joints, fasteners and materials replaced or added.
+        transforms of other assemblies; camera_face (str): finish of the cameras' own mating
+        faces, a key of CAMERA_FACES. "anodized" is the nominal graph; "bare" and "painted"
+        are bracket cases for sensitivity runs and are never written by main().
+        Outputs: dict: a deep copy with this assembly's nodes, conductors, joints, fasteners
+        and materials replaced or added.
     """
     graph = copy.deepcopy(graph)
     ids = [n["id"] for n in graph["nodes"]]
@@ -723,7 +759,7 @@ def apply(graph: dict) -> dict:
         assert need in ids, f"node {need} is not in the graph"
     mass_before = graph_mass_kg(graph)
 
-    joints = build_joints()
+    joints = build_joints(camera_face)
     head_bolts = sum(FASTENERS[j["fastener"]]["mass_kg"] * len(j["bolts"])
                      for j in joints if j["id"] != "a3_strap_bstop")
     assert sum(len(j["bolts"]) for j in joints if j["id"] != "a3_strap_bstop") == 21
@@ -826,18 +862,26 @@ def main() -> None:
           f"{sum(len(n.get('surfaces', [])) for n in graph['nodes'])}; bolts "
           f"{sum(len(j['bolts']) for j in graph['joints'])}")
     report([j for j in graph["joints"] if j["id"].startswith("a3_")])
+    print("\nbracket on the finish of the cameras' own mating faces (fixture side bare):")
+    for face in CAMERA_FACES:
+        report([j for j in build_joints(face) if j["id"] in ("a3_vis_cam", "a3_swir_cam")],
+               head=f"camera face {face}")
 
 
-def report(joints) -> None:
+def report(joints, head: str = "") -> None:
     """Per-joint table: one bolt's branches and the joint total."""
-    print("\njoint, bolts, head, thread, bolt path, contact per bolt, per bolt, total (W/K)")
+    print(f"\n{head or 'joint'}, bolts, head, thread, bolt path, contact per bolt, per bolt, "
+          "total (W/K)")
     for j in joints:
         n = len(j["bolts"])
-        head, thread, contact = series(j["head"]), series(j["thread"]), series(j["contact"])
-        path = 1.0 / (1.0 / head + 1.0 / thread)
-        print(f"{j['id']:16s} {n:2d}  {head:.5f}  {thread:.5f}  {path:.5f}  {contact:.5f}  "
+        head_g, thread, contact = series(j["head"]), series(j["thread"]), series(j["contact"])
+        path = 1.0 / (1.0 / head_g + 1.0 / thread)
+        film = [p for p in j["contact"] if p["what"].startswith("anodize film")]
+        share = (f"   film {1 / film[0]['g_w_per_k'] * contact * 100:.0f} % of the contact "
+                 "resistance" if film else "")
+        print(f"{j['id']:16s} {n:2d}  {head_g:.5f}  {thread:.5f}  {path:.5f}  {contact:.5f}  "
               f"{path + contact:.5f}  {n * (path + contact):.4f}   bolt share "
-              f"{path / (path + contact) * 100:.1f} %")
+              f"{path / (path + contact) * 100:.1f} %{share}")
 
 
 if __name__ == "__main__":
