@@ -7,7 +7,9 @@ integrator's fixes (`integration_fixes`) for what no single assembly owns. `tota
 recomputed once at the end from the mass items of the nodes and the screws of the joints, so
 the order of the transforms cannot change it.
 
-To add an assembly, add its line to CHAIN (assembly 4 is the commented line there).
+Every keyword argument of an assembly's apply() is written out in CHAIN with the value of the
+design graph (the owner's decisions of 2026-12-03 where they bind it), so that a changed
+default in a builder cannot change the chain silently.
 
 Usage (from the repository root):
     python design/v3_drafts/integration/build_v3.py [case file ...]
@@ -22,6 +24,7 @@ and prints nothing, and returns a fresh dict on every call.
 import copy
 import importlib.util
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -34,11 +37,20 @@ ROOT = HERE.parents[2]
 A1 = "a1_plates/build_v3_a1.py"  # build_graph() -> the assembly-1 graph
 # (assembly, script under design/v3_drafts, keyword arguments of its apply)
 CHAIN = [
-    ("a2", "a2_motor/build_a2.py", {}),
-    ("a3", "a3_imaging/build_a3.py", {}),
-    # ("a4", "a4_housing/build_a4.py", {}),
-    ("a5", "a5_lock/build_a5.py", {"pad": "nom", "shield": "cad", "lock_joint": "bare"}),
+    # controller "one": the PCB contacts the lid (owner); "two" is a sensitivity run only
+    ("a2", "a2_motor/build_a2.py", {"controller": "one"}),
+    # camera_face "anodized": the nominal finish of the cameras' own mating faces
+    ("a3", "a3_imaging/build_a3.py", {"camera_face": "anodized"}),
+    ("a4", "a4_housing/build_a4.py", {}),
+    # nominal liner, the CAD shield, the lock bare on the plate with area contact (owner)
+    ("a5", "a5_lock/build_a5.py", {"pad": "nom", "shield": "cad", "lock_joint": "bare",
+                                   "area": "nom"}),
 ]
+
+# the deck holes under the mounting plate (assembly 1, joint plate_deck: site x 0, +/-50.8,
+# +/-101.6 mm; body y of the rows from build_v3_a1.DECK_ROWS)
+DECK_HOLE_X = [-0.1016, -0.0508, 0.0, 0.0508, 0.1016]
+MIN_BOLT_GAP = 0.006  # m: two bolts on the plate closer than this cannot both be drilled
 
 RHO_CU = 8960.0  # kg/m3, as assembly 3 uses for the strap block
 ROPES = 27  # sockets of the camera end fitting (assembly 3, from the CAD)
@@ -108,9 +120,110 @@ def fix_strap_mass(graph: dict) -> None:
     node["note"] = (node["note"] + ". " + hole_note) if node.get("note") else hole_note
 
 
+def bolts_of(graph: dict, joint_id: str) -> list[dict]:
+    """The bolts of one joint of the graph."""
+    return next(j["bolts"] for j in graph["joints"] if j["id"] == joint_id)
+
+
+def fix_deck_holes(graph: dict) -> None:
+    """Record on plate_deck that two empty deck holes sit under the lock screws of assembly 5."""
+    ids = {j["id"] for j in graph["joints"]}
+    if "a5_shield_foot" not in ids:
+        return
+    deck = [(b["at_m"][0], b["at_m"][1]) for b in bolts_of(graph, "plate_deck")]
+    lock = [(b["at_m"][0], b["at_m"][1]) for b in bolts_of(graph, "a5_shield_foot")]
+    texts = []
+    for x, y in lock:
+        hx, hy = min(((hx, hy) for hx in DECK_HOLE_X for hy in deck_rows()),
+                     key=lambda h: math.hypot(h[0] - x, h[1] - y))
+        if (hx, hy) in deck:
+            raise ValueError(f"a deck bolt at ({hx}, {hy}) is under a lock screw of assembly 5")
+        texts.append(f"lock screw at ({x * 1000:.1f}, {y * 1000:.1f}) mm is "
+                     f"{math.hypot(hx - x, hy - y) * 1000:.1f} mm from the empty deck hole "
+                     f"({hx * 1000:.1f}, {hy * 1000:.1f}) mm")
+    joint = next(j for j in graph["joints"] if j["id"] == "plate_deck")
+    joint["note"] += (
+        ". Integration (v3 chain): the two forward M4 screws of the launch lock and the "
+        "blocking plate (joint a5_shield_foot, assembly 5) go into helical inserts of the "
+        "mounting plate over two of the deck holes this joint leaves empty: " + "; ".join(texts)
+        + ". The lock screws and these two deck holes coexist only while the deck holes stay "
+        "empty: a deck bolt at either place needs the lock screws moved first")
+
+
+def deck_rows() -> list[float]:
+    """Body y of the deck-hole rows under the plate, from the assembly-1 builder."""
+    return list(load(A1).DECK_ROWS)
+
+
 def integration_fixes(graph: dict) -> None:
     """Changes that no single assembly owns; each one is a function named after its subject."""
     fix_strap_mass(graph)
+    fix_deck_holes(graph)
+
+
+def plate_bolt_clearances(graph: dict) -> list[str]:
+    """Bolts in the mounting plate closer than 20 mm to a bolt of another joint or to an empty
+    deck hole, as lines of text; raises when two bolts are closer than MIN_BOLT_GAP.
+
+    A bolt is in the plate when one of its ends is a plate zone (plate_y*x*). Distances are
+    centre to centre in the plane of the plate (x, y).
+    """
+    found = []
+    for joint in graph["joints"]:
+        for n, bolt in enumerate(joint["bolts"]):
+            if any(str(e).startswith("plate_y") for e in (bolt["a"], bolt["b"])):
+                found.append((joint["id"], n, bolt["at_m"][0], bolt["at_m"][1]))
+    lines = []
+    for i, (ja, na, xa, ya) in enumerate(found):
+        for jb, nb, xb, yb in found[i + 1:]:
+            if ja == jb:
+                continue
+            d = math.hypot(xa - xb, ya - yb)
+            if d < MIN_BOLT_GAP:
+                raise ValueError(f"bolts {ja}[{na}] and {jb}[{nb}] are {d * 1000:.1f} mm apart")
+            if d < 0.020:
+                lines.append(f"{ja}[{na}] ({xa * 1000:.1f}, {ya * 1000:.1f}) to {jb}[{nb}] "
+                             f"({xb * 1000:.1f}, {yb * 1000:.1f}): {d * 1000:.1f} mm")
+    deck = {(round(b["at_m"][0], 4), round(b["at_m"][1], 4)) for b in bolts_of(graph, "plate_deck")}
+    for hx in DECK_HOLE_X:
+        for hy in deck_rows():
+            if (round(hx, 4), round(hy, 4)) in deck:
+                continue
+            for j, n, x, y in found:
+                d = math.hypot(hx - x, hy - y)
+                if d < 0.020 and j != "plate_deck":
+                    lines.append(f"empty deck hole ({hx * 1000:.1f}, {hy * 1000:.1f}) to {j}[{n}] "
+                                 f"({x * 1000:.1f}, {y * 1000:.1f}): {d * 1000:.1f} mm")
+    return lines
+
+
+PLAIN_WORDS = {"plate", "backstop"}  # removed v2 ids that are also ordinary words of the notes
+
+
+def text_mentions(graph: dict, gone: set[str]) -> list[str]:
+    """Text fields (notes, labels, descriptions) that name an id in `gone`, for review.
+
+    The ids in PLAIN_WORDS are left out: as words they are in almost every note.
+    """
+    gone = gone - PLAIN_WORDS
+    found = []
+
+    def walk(obj, trail):
+        if isinstance(obj, dict):
+            for key, val in obj.items():
+                if key in TEXT_KEYS and isinstance(val, str):
+                    hit = sorted(gone.intersection(WORD.findall(val)))
+                    if hit:
+                        found.append(f"{trail}/{key}: {', '.join(hit)}")
+                else:
+                    walk(val, f"{trail}/{key}")
+        elif isinstance(obj, list):
+            for n, val in enumerate(obj):
+                tag = val.get("id", n) if isinstance(val, dict) else n
+                walk(val, f"{trail}[{tag}]")
+
+    walk(graph, "")
+    return found
 
 
 # ------------------------------------------------------------------------------- checks
@@ -213,15 +326,15 @@ def build_steps() -> tuple[dict, list[tuple[str, float]], set[str]]:
         f". v3 chain: {total:.3f} kg, recomputed once after all transforms from the mass items "
         "of the nodes and the screws of the joints (the sums quoted above by the single "
         "assemblies are theirs on the assembly-1 graph alone); the strap item on zone "
-        "bstop_y2z1 is cut to the ropes, which ends the double count named by assembly 3")
+        "bstop_y2z1 is cut to the ropes (integration fix fix_strap_mass), so the copper end "
+        "block of assembly 3 is counted once")
     applied = ", ".join(label for label, _, _ in CHAIN)
     graph["name"] = "v3_chain"
     graph["description"] = (
         "DRAFT, v3 chain: the assembly-1 graph with the transforms of the assemblies "
         f"{applied} applied in that order and the integrator's fixes "
-        "(design/v3_drafts/integration/build_v3.py). Assembly 4 (Jetson and EPS housing) is "
-        "not in the chain yet: its nodes and conductors are those of v2, re-attached to the "
-        "plate zones by assembly 1. Not the final graph. Assembly 1: " + graph["description"])
+        "(design/v3_drafts/integration/build_v3.py). The assemblies' own descriptions follow. "
+        + graph["description"])
     gone = removed_ids(graph, seen)
     check_chain(graph, gone)
     return graph, steps, gone
@@ -264,6 +377,15 @@ def main() -> None:
         data = json.loads(Path(cases).read_text(encoding="utf-8"))
         left = references_to(data, gone)
         print(f"  {cases}: " + ("; ".join(left) if left else "names none of them"))
+    mentions = text_mentions(graph, gone)
+    print(f"text fields that name a removed id ({len(mentions)}), for review:")
+    for line in mentions:
+        print("  " + line)
+    lines = plate_bolt_clearances(graph)
+    print(f"bolts in the mounting plate within 20 mm of another joint's bolt or an empty deck "
+          f"hole ({len(lines)}; none closer than {MIN_BOLT_GAP * 1000:g} mm between bolts):")
+    for line in lines:
+        print("  " + line)
     print("mass after each step, kg (step, mass, change):")
     last = None
     for label, mass in steps:

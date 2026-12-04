@@ -675,11 +675,13 @@ def strap_block_node():
                   "material": "copper", "mass_kg": r((stem + flange) * 8.96e-6, 4),
                   "tag": "ASSUMED",
                   "note": f"{(stem + flange) / 1000:.2f} cm3 x 8960 kg/m3; design of v3 "
-                          "assembly 3 (see joint a3_strap_bstop). Zone bstop_y2z1 of assembly 1 "
-                          "still carries 0.145 kg for 'strap copper and the backstop end "
-                          "fitting' (frozen, not edited here): the block is counted twice "
-                          "until that item is cut to the ropes alone (27 ropes x 125 mm x "
-                          "about 2.4 mm2 of copper: 0.07 kg)"}],
+                          "assembly 3 (see joint a3_strap_bstop). The 0.145 kg item 'strap "
+                          "copper and the backstop end fitting' of zone bstop_y2z1 (assembly 1, "
+                          "not edited here) is cut to the ropes alone (27 ropes x 125 mm x "
+                          "about 2.4 mm2 of copper: 0.07 kg) by the integrator's fix "
+                          "fix_strap_mass in design/v3_drafts/integration/build_v3.py, so in "
+                          "the v3 chain this block is counted once (on the assembly-1 graph "
+                          "alone the item is not cut)"}],
         "surfaces": [],
     }
 
@@ -828,8 +830,10 @@ def apply(graph: dict, camera_face: str = "anodized") -> dict:
     graph["totals"]["mass_kg"] = round(mass_after, 3)
     graph["totals"]["note"] += (
         f". v3 assembly 3: +{mass_after - mass_before:.3f} kg for the copper end block of the "
-        "strap on the backstop and its two M4 screws (the block is counted twice until the "
-        "0.145 kg strap item on zone bstop_y2z1 is cut to the ropes); fixture, rotor and the "
+        "strap on the backstop and its two M4 screws (in the v3 chain the 0.145 kg strap item "
+        "on zone bstop_y2z1 is cut to the ropes by the integrator's fix fix_strap_mass of "
+        "design/v3_drafts/integration/build_v3.py; on the assembly-1 graph alone it is not); "
+        "fixture, rotor and the "
         "0.010 kg of head screws are the v2 masses, redistributed")
     return graph
 

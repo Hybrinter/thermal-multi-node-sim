@@ -511,7 +511,38 @@ def roof_wall_joint(jid, note, bolts, pitch, skin_len, web_len, wall):
             "contact": contact, "bolts": bolts}
 
 
-def build_joints():
+def plate_bolts(graph: dict, joint_id: str) -> list[tuple[float, float]]:
+    """Body (x, y) of the bolts of one joint of the graph (empty if the joint is absent)."""
+    for joint in graph.get("joints", []):
+        if joint["id"] == joint_id:
+            return [(b["at_m"][0], b["at_m"][1]) for b in joint["bolts"]]
+    return []
+
+
+def nearest_mm(x: float, y: float, points) -> float:
+    """Distance in mm from (x, y) to the nearest of the points, in the plane of the plate."""
+    return min(math.hypot(x - px, y - py) for px, py in points) * 1000
+
+
+def foot_clearance(graph: dict, feet) -> str:
+    """Sentence: distances of the feet to the deck bolts and to the starboard kickplate bolts,
+    computed from the joints plate_deck and plate_kstbd of the graph this is applied to."""
+    deck = plate_bolts(graph, "plate_deck")
+    kick = plate_bolts(graph, "plate_kstbd")
+    if not deck or not kick:
+        raise ValueError("assembly 4: joints plate_deck and plate_kstbd of assembly 1 are needed")
+    rows = sorted({round(y * 1000, 2) for _, y in deck})
+    parts = [f"({mm(x)}, {mm(y)}): deck bolt {nearest_mm(x, y, deck):.1f} mm, kickplate foot "
+             f"bolt {nearest_mm(x, y, kick):.1f} mm" for x, y, _ in feet]
+    return ("Clearances, computed from the joints plate_deck and plate_kstbd of the graph this "
+            "joint was applied to (deck-bolt rows at body y " + ", ".join(f"{v:g}" for v in rows)
+            + " mm), centre to centre in the plane of the plate: " + "; ".join(parts) + ". The "
+            "end-wall feet at y 155.56 were placed midway between the deck-bolt rows of an "
+            "earlier assembly-1 draft (117.46 and 193.66); they were not moved when the rows "
+            "moved to the deck holes. ")
+
+
+def build_joints(graph: dict):
     joints = []
     common = ("Roof to wall. The roof must come off (it carries both boards, and the four deck "
               "bolts under the enclosure floor are driven from above with it removed), so it "
@@ -626,10 +657,8 @@ def build_joints():
                 "slit is not drawn (the walls are drawn from the plate top, as v2). 6 feet "
                 "(v2 assumed 8): one under the centre of each half of the long walls (x "
                 "+/-57.15, 4.5 mm inside the wall face) and one under each end wall at y "
-                "155.56, midway between the deck-bolt rows. Nearest deck bolts (x +/-101.6; y "
-                "117.46 and 193.66 in assembly 1, 114.3 and 190.5 in the brief): 39 mm and 36 "
-                "mm from the end-wall feet; nearest foot bolt of the starboard kickplate 21 "
-                "mm. The wall and plate metal in series with a foot (under 2 percent of its "
+                "155.56. " + foot_clearance(graph, feet) + "The wall and plate metal in series "
+                "with a foot (under 2 percent of its "
                 "resistance) is neglected. Strength and launch loads not analysed",
         "head": [
             gpart("contact, foot lug to the G10 shoulder washer", g_face, "ASSUMED", face_note,
@@ -1021,7 +1050,7 @@ def apply(graph: dict) -> dict:
     g["conductors"] = conductors
 
     # fasteners, joints, materials: merged, never overwritten
-    joints = build_joints()
+    joints = build_joints(g)
     g.setdefault("fasteners", {})
     for fid, fastener in FASTENERS.items():
         if fid in g["fasteners"]:
