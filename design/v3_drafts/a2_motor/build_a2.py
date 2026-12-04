@@ -5,11 +5,10 @@ and the Xeryon XD-C controller board. ``apply(graph)`` takes the assembly-1 grap
 and returns a copy in which only the records of this assembly are replaced or added:
 
     nodes       motor_housing (body without the lid), mh_lid (new), motor_stator,
-                motor_controller (the upper board of the controller, which carries the heat
-                sinks and the 5 W), mc_lower (new: the lower board, which lies on the lid)
+                motor_controller (the controller, one node with the 5 W and the v2 limits)
     conductors  stator_housing, controller_housing, housing_plate_aft, housing_plate_fwd
-                are removed (the joints replace them); mc_face (the face of the lower board
-                on the lid) and mc_stack (between the two boards) are added
+                are removed (the joints replace them); mc_face (the face of the board on the
+                lid, outside the clamped zones) is added
     joints      mhp_base, mh_stage, mh_lid_foot, mh_lid_top, mc_clamp (added)
     fasteners   m5x16_fh_a2, m3x35_shcs_a2, m3x10_shcs_a2, m3x8_shcs_a2, m2x8_shcs_a2 (added)
     totals      mass_kg recomputed from the graph, one sentence added to the note
@@ -19,6 +18,18 @@ lid ("assume the PCB contacts the lid for now"), and the lengthening of the lid 
 its four M3 screws is approved. H_REST is the one number that carries the uncertainty of the
 board contact: 100 W/m2/K is the nominal, 0 (only the two clamped zones bear) the low end and
 1000 (the whole face bears like a clamped joint) the high end.
+
+The controller model is the argument `controller` of apply():
+    "one"  (default, the owner's instruction as written): motor_controller is ONE node, the
+           5 W and the limits as v2, in area contact with the lid through joint mc_clamp
+           (the maker's two M3) and conductor mc_face. This gives the 5 W the whole benefit
+           of the contact of the board with the lid: the favourable end.
+    "two"  (sensitivity only): the stack as two boards, motor_controller (upper board with
+           the heat sinks and the 5 W) and mc_lower (lower board, on the lid), joined by
+           conductor mc_stack. All 5 W behind the stack: the unfavourable end.
+Where on the two boards the 5 W is dissipated is not known (not published by the maker).
+(Integration, v3 chain: the default was "two" in the draft of this assembly; it was made
+"one" by the integrator because the owner's instruction is that the PCB contacts the lid.)
 
 It does not depend on the order of the other assemblies' transforms: it reads nothing but its
 own records, the plate zone ids (frozen) and the surface id rotor_face (assembly 3), and it
@@ -503,8 +514,33 @@ BOARD_COMMON = (
     "two 3.2 mm holes, which are not above the holes of the lower board. So only the lower "
     "board can touch the lid. ")
 
+CONTROLLER_MODELS = ("one", "two")
+ONE_NODE = (
+    "In this graph the controller is ONE node, motor_controller, with the 5 W and the limits "
+    "of v2 (the owner's instruction as written, 2026-12-03: the PCB contacts the lid): the "
+    "two boards are taken at one temperature, so the 5 W gets the whole benefit of the "
+    "contact of the lower board with the lid, the favourable end. Where on the two boards "
+    "the 5 W is dissipated is not known (the maker does not publish it; the heat sinks on "
+    "the upper board suggest there). The other end is the two-board model of "
+    "design/v3_drafts/a2_motor/build_a2.py (apply(graph, controller=\"two\"), for a "
+    "sensitivity run): all 5 W in the upper board, which reaches the lower board only "
+    "through two spacers, a 4-pin connector and radiation (about 0.064 W/K). ")
 
-def joint_clamp():
+
+def board_text(controller: str) -> str:
+    """The sentence that says which controller model a record belongs to."""
+    if controller == "one":
+        return ONE_NODE
+    return ("Two-board model (sensitivity run, not the default): the 5 W is taken in the "
+            "upper board motor_controller, the lower board is mc_lower. ")
+
+
+def board_node(controller: str) -> str:
+    """The node of the board that lies on the lid."""
+    return "motor_controller" if controller == "one" else "mc_lower"
+
+
+def joint_clamp(controller: str = "one"):
     """Lower controller board clamped on the pad of the lid: 2 x M3 at the maker's holes."""
     s = SCREW["m3"]
     grip = s["w_t"] + T_BOARD
@@ -555,7 +591,8 @@ def joint_clamp():
                 "(the rest of the board face) it replaces the conductor controller_housing "
                 "(v2: 4 x M3 standoffs, 0.5 W/K). GIVEN by the owner 2026-12-03: \"The Motor "
                 "controller board is connected to the lid, assume the PCB contacts the lid for "
-                "now\". Everything else here is ASSUMED. " + BOARD_COMMON + "The maker's holes "
+                "now\". Everything else here is ASSUMED. " + BOARD_COMMON
+                + board_text(controller) + "The maker's holes "
                 "(CAD): the lower board has two 3.2 mm holes on one diagonal, 42 x 42 mm apart "
                 "(3.6 and 4.0 mm from the corners), not four; its two 3.05 mm and two 1.5 mm "
                 "holes in a line along one edge hold nothing in the CAD (the footprint of a "
@@ -577,24 +614,26 @@ def joint_clamp():
                 "its position on the lid are ASSUMED (centred on the stage axis). Bolt at_m is "
                 "on the faying plane (the top of the pad)",
         "head": head, "thread": thread, "contact": contact,
-        "bolts": [{"at_m": [r(x), r(Y_BOARD), r(z)], "a": "mc_lower", "b": "mh_lid"}
+        "bolts": [{"at_m": [r(x), r(Y_BOARD), r(z)], "a": board_node(controller), "b": "mh_lid"}
                   for x, z in MC_HOLE],
     }
 
 
-JOINTS = [joint_base, joint_stage, joint_lid_foot, joint_lid_top, joint_clamp]
+JOINTS = [joint_base, joint_stage, joint_lid_foot, joint_lid_top]  # and joint_clamp(controller)
 
 
 # ---------------------------------------------------------------------- plain conductors
-def face_conductor():
+def face_conductor(controller: str = "one"):
     """Face of the lower board resting on the pad of the lid, outside the clamped zones."""
     through = K_Z_BOARD * A_REST / T_BOARD
     high = 1.0 / (1.0 / through + 1.0 / (1000.0 * A_REST))
     return {
-        "id": "mc_face", "a": "mc_lower", "b": "mh_lid", "tag": "GIVEN", "src": SRC_OWNER,
+        "id": "mc_face", "a": board_node(controller), "b": "mh_lid", "tag": "GIVEN",
+        "src": SRC_OWNER,
         "note": "GIVEN is the fact of contact only: \"The Motor controller board is connected "
                 "to the lid, assume the PCB contacts the lid for now\" (owner 2026-12-03). "
-                "Every number in the parts is ASSUMED. What touches: the solder side of the "
+                "Every number in the parts is ASSUMED. " + board_text(controller)
+                + "What touches: the solder side of the "
                 "lower board on the pad of the lid (joint mc_clamp says why a pad). Area: 49 x "
                 f"50 mm = {mm2(BOARD_FACE)} mm2, less {mm2(RELIEF)} mm2 of relief slots (four "
                 "groups of lead ends with 1 mm clearance: 2.5 x 5.4, 13.6 x 5.2 at the edge, "
@@ -682,8 +721,15 @@ def stack_conductor():
     }
 
 
-CONDUCTORS = [face_conductor, stack_conductor]
-ADDED_CONDUCTORS = {"mc_face", "mc_stack"}
+def added_conductors(controller: str) -> set[str]:
+    """Ids of the conductors this assembly adds under a controller model."""
+    return {"mc_face", "mc_stack"} if controller == "two" else {"mc_face"}
+
+
+def owned_nodes(controller: str) -> set[str]:
+    """Ids of the nodes this assembly writes under a controller model."""
+    base = {"motor_housing", "motor_stator", "motor_controller", "mh_lid"}
+    return base | {"mc_lower"} if controller == "two" else base
 
 FASTENERS = {
     "m5x16_fh_a2": {"material": "a2_70", "mass_kg": 0.0026, "tag": "ASSUMED",
@@ -707,7 +753,6 @@ FASTENERS = {
 
 REMOVED_CONDUCTORS = {"stator_housing", "controller_housing", "housing_plate_aft",
                       "housing_plate_fwd"}
-OWNED_NODES = {"motor_housing", "motor_stator", "motor_controller", "mh_lid", "mc_lower"}
 M_FOOT = LID_W * LID_FOOT * T_LID * RHO_AL  # the 10 mm lid foot, taken out of the block
 M_BOSS = 4 * math.pi / 4 * 0.008**2 * 0.0015 * RHO_AL  # bosses for the stage inserts
 M_PAD = A_NET * PAD_H * RHO_AL  # pad under the controller board
@@ -783,8 +828,50 @@ def stator_node(old: dict) -> dict:
     return out
 
 
+def controller_one(old: dict) -> list[dict]:
+    """The v2 controller node kept as one node (id, mass, limits, finishes), moved onto the lid."""
+    old = copy.deepcopy(old)
+    assert {s["id"] for s in old["surfaces"]} == {"mc_xm", "mc_xp", "mc_ym", "mc_yp", "mc_zm",
+                                                  "mc_zp"}
+    assert abs(sum(m["mass_kg"] for m in old["mass"]) - M_BOARD) < 1e-9
+    node = {}
+    for key, val in old.items():
+        node[key] = val
+        if key == "view_xy":
+            node["at_m"] = [r((MC_X[0] + MC_X[1]) / 2), r((MC_Y[0] + MC_Y[1]) / 2), Z_AXIS]
+    node["label"] = "Stage controller (Xeryon XD-C), both boards, on the pad of the lid"
+    node["note"] = ("v3 assembly 2: " + BOARD_COMMON + ONE_NODE + "In contact with the lid "
+                    "through joint mc_clamp (the maker's two M3) and conductor mc_face (the rest "
+                    "of the board face); the v2 standoffs (conductor controller_housing) are "
+                    "gone. at_m is the middle of the drawn 50 x 50 x 27.5 box")
+    for surface in node["surfaces"]:
+        if isinstance(surface["z_m"], list):
+            surface["z_m"] = [r(MC_Z[0]), r(MC_Z[1])]
+        else:
+            surface["z_m"] = r(MC_Z[0] if surface["normal"] == "-z" else MC_Z[1])
+        if surface["id"] == "mc_ym":
+            surface["note"] = (
+                "outer face of the stack: the upper board with its three heat sinks, drawn "
+                "flat. 50 x 50 x 27.5 stack on the lid. v3 assembly 2: moved from z 43 to 93 "
+                "(v2, position ASSUMED) to z 70.262 to 120.262, centred on the stage axis: the "
+                "CAD puts the lid at z 57.5 to 139.8, so at the v2 position the board hung 14.5 "
+                "mm below the lid and one of its two mounting holes was over the housing block. "
+                "Position still ASSUMED (the CAD part has one mate)")
+        elif surface["id"] == "mc_yp":
+            surface["note"] = (
+                "solder side of the lower board. Drawn 1 mm off the lid face, the convention of "
+                "INPUTS 13.5 (two faces in one plane cannot be drawn); in the design it lies on "
+                "the 3 mm pad of the lid (joint mc_clamp, conductor mc_face), which is not "
+                "drawn. The drawn pair exchanges about 0.01 W/K by radiation, which stands for "
+                "nothing real and is small beside the contact")
+    return [node]
+
+
 def controller_nodes(old: dict) -> list[dict]:
-    """The v2 controller node as two: the upper board (keeps the id and the 5 W) and the lower."""
+    """The v2 controller node as two: the upper board (keeps the id and the 5 W) and the lower.
+
+    Used by apply(graph, controller="two") only, for a sensitivity run.
+    """
     old = copy.deepcopy(old)
     x_mid = r((MC_X[0] + MC_X[1]) / 2)
     side_ids = {"mc_xm", "mc_xp", "mc_zm", "mc_zp"}
@@ -877,8 +964,16 @@ def graph_mass(graph: dict) -> float:
     return total
 
 
-def apply(graph: dict) -> dict:
-    """The assembly-1 graph (or one with other assemblies applied) with assembly 2 replaced."""
+def apply(graph: dict, controller: str = "one") -> dict:
+    """The assembly-1 graph (or one with other assemblies applied) with assembly 2 replaced.
+
+    controller: "one" (default: the controller is one node in contact with the lid) or "two"
+    (the two-board model, a sensitivity run); see the module notes.
+    """
+    if controller not in CONTROLLER_MODELS:
+        raise ValueError(f"controller: one of {CONTROLLER_MODELS}")
+    added = added_conductors(controller)
+    owned = owned_nodes(controller)
     before = copy.deepcopy(graph)
     out = copy.deepcopy(graph)
 
@@ -899,7 +994,7 @@ def apply(graph: dict) -> dict:
         elif node["id"] == "motor_stator":
             nodes.append(stator_node(node))
         elif node["id"] == "motor_controller":
-            nodes += controller_nodes(node)
+            nodes += controller_one(node) if controller == "one" else controller_nodes(node)
         else:
             nodes.append(node)
     out["nodes"] = nodes
@@ -907,12 +1002,14 @@ def apply(graph: dict) -> dict:
     found = {c["id"] for c in out["conductors"]} & REMOVED_CONDUCTORS
     if found != REMOVED_CONDUCTORS:
         raise ValueError(f"conductors missing: {sorted(REMOVED_CONDUCTORS - found)}")
-    if {c["id"] for c in out["conductors"]} & ADDED_CONDUCTORS:
+    if {c["id"] for c in out["conductors"]} & added:
         raise ValueError("a conductor of assembly 2 exists already")
     out["conductors"] = [c for c in out["conductors"] if c["id"] not in REMOVED_CONDUCTORS]
     # H_REST 0 is the low end of the board contact: the face conductor does not exist
-    out["conductors"] += [make() for make in CONDUCTORS
-                          if not (make is face_conductor and H_REST == 0)]
+    if H_REST != 0:
+        out["conductors"].append(face_conductor(controller))
+    if controller == "two":
+        out["conductors"].append(stack_conductor())
 
     fasteners = out.setdefault("fasteners", {})
     for fid, fastener in FASTENERS.items():
@@ -921,7 +1018,7 @@ def apply(graph: dict) -> dict:
         fasteners[fid] = copy.deepcopy(fastener)
     joints = out.setdefault("joints", [])
     taken = {j["id"] for j in joints}
-    new_joints = [make() for make in JOINTS]
+    new_joints = [make() for make in JOINTS] + [joint_clamp(controller)]
     for joint in new_joints:
         if joint["id"] in taken:
             raise ValueError(f"joint {joint['id']} exists already")
@@ -941,9 +1038,9 @@ def apply(graph: dict) -> dict:
         if key in ("nodes", "conductors", "joints", "fasteners", "totals"):
             continue
         assert out[key] == before[key], key
-    assert [n for n in out["nodes"] if n["id"] not in OWNED_NODES] == \
-        [n for n in before["nodes"] if n["id"] not in OWNED_NODES]
-    assert [c for c in out["conductors"] if c["id"] not in ADDED_CONDUCTORS] == \
+    assert [n for n in out["nodes"] if n["id"] not in owned] == \
+        [n for n in before["nodes"] if n["id"] not in owned]
+    assert [c for c in out["conductors"] if c["id"] not in added] == \
         [c for c in before["conductors"] if c["id"] not in REMOVED_CONDUCTORS]
     assert out["joints"][:len(before.get("joints", []))] == before.get("joints", [])
     assert all(out["fasteners"][k] == v for k, v in before.get("fasteners", {}).items())
@@ -962,9 +1059,9 @@ def main() -> None:
         "XD-C controller), applied to the assembly-1 graph by "
         "design/v3_drafts/a2_motor/build_a2.py. The housing is two nodes: motor_housing (the "
         "body) and mh_lid (the lid, which carries the stage and the controller). The "
-        "controller is two nodes: motor_controller (the upper board with the heat sinks, where "
-        "the 5 W is taken) and mc_lower (the lower board, in contact with the lid: owner "
-        "2026-12-03), joined by conductor mc_stack. Every screw is a "
+        "controller is one node, motor_controller (5 W, limits as v2), in contact with the lid "
+        "(owner 2026-12-03); the two-board model is an option of apply() for a sensitivity "
+        "run. Every screw is a "
         "node: joints mhp_base (2 x M5 at the CAD bores, housing to plate zones plate_y1x2 and "
         "plate_y1x3, bare), mh_stage (4 x M3, the maker's pattern, stator to lid), mh_lid_foot "
         "(4 x M3, lid to the housing block, the lengthened lid approved by the owner "
@@ -1010,16 +1107,19 @@ def report(graph: dict) -> None:
     print(f"stator to housing body (stage joint in series with the lid joint): {chain:.4f} W/K"
           "   v2 1.0000 W/K")
     plain = {c["id"]: series(c["parts"]) for c in graph["conductors"]
-             if c["id"] in ADDED_CONDUCTORS}
+             if c["id"] in ("mc_face", "mc_stack")}
     for cid, g in plain.items():
         print(f"conductor {cid}: {g:.4f} W/K")
     board = totals["mc_clamp"] + plain.get("mc_face", 0.0)
-    print(f"lower board to lid (mc_clamp + mc_face): {board:.4f} W/K   v2 0.5000 W/K "
+    print(f"board on the lid to lid (mc_clamp + mc_face): {board:.4f} W/K   v2 0.5000 W/K "
           "(controller_housing, to the housing)")
-    chain = 1.0 / (1.0 / plain["mc_stack"] + 1.0 / board)
-    print(f"upper board (5 W) to lid: {chain:.4f} W/K")
+    if "mc_stack" in plain:
+        chain = 1.0 / (1.0 / plain["mc_stack"] + 1.0 / board)
+        print(f"two-board model: upper board (5 W) to lid: {chain:.4f} W/K")
+    else:
+        chain = board
     chain = 1.0 / (1.0 / chain + 1.0 / lid)
-    print(f"upper board (5 W) to housing body: {chain:.4f} W/K   v2 0.5000 W/K")
+    print(f"node with the 5 W to housing body: {chain:.4f} W/K   v2 0.5000 W/K")
 
 
 if __name__ == "__main__":
