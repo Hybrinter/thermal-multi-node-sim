@@ -325,7 +325,9 @@ def test_full_page_with_inputs(tmp_path: Path) -> None:
     assert len(parts) == 3 and parts[0]["tag"] == "ASSUMED" and parts[0]["count"] == 2
     envs = meta["environments"]
     assert isinstance(envs, dict)
-    assert set(envs) == {"on_facility", "on_facility_v2", "on_spirit_n1", "transfer", "worksite"}
+    assert set(envs) == {
+        "on_facility", "on_facility_v2", "on_spirit_n1", "transfer", "transfer_pc",
+        "worksite", "worksite_pc"}  # fmt: skip
     sky = envs["on_facility"]["sky"]  # type: ignore[call-overload,index]
     assert [r["shape"] for r in sky] == ["patch", "cap", "patch"]
     scene = data["scenes"][0]  # type: ignore[index]
