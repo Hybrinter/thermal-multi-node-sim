@@ -1,7 +1,8 @@
 """Overlap of coplanar flat surfaces and extreme points of shapes (rules G2, G3, G4, K4).
 
 Overlap areas are measured on a fixed grid of 48 x 48 cell centres of the first shape (a
-disc: 48 equal-area rings x 48 azimuths), dropping centres in its holes and counting
+disc: 48 equal-area rings x 48 azimuths; a triangle: the centroids of its 48^2 congruent
+cells, `sampling.tri_cells`), dropping centres in its holes and counting
 those strictly inside the second shape and not in its holes; both orders are measured
 and the larger is used. ``counts`` makes an overlap count above 1e-3 of the smaller area
 and 1e-8 m^2, so shapes that only share an edge never count (cell centres are interior).
@@ -19,8 +20,9 @@ import numpy as np
 
 from ..types import FloatArray
 from .holes import in_any_hole, inside_flat
+from .sampling import tri_cells
 from .shapes import (
-    FlatShape,
+    PlaneShape,
     ShapeKind,
     Surface,
     shape_area,
@@ -33,10 +35,10 @@ from .shapes import Shape as KernelShape
 GRID: int = 48
 
 
-def grid_points(shape: FlatShape) -> tuple[FloatArray, float]:
+def grid_points(shape: PlaneShape) -> tuple[FloatArray, float]:
     """Cell centres of the overlap grid and the area of one cell.
 
-    Inputs: shape (Rect or Disc). Outputs: (FloatArray (GRID^2, 3), float m^2).
+    Inputs: shape (Rect, Tri or Disc). Outputs: (FloatArray (GRID^2, 3), float m^2).
     """
     c = (np.arange(GRID) + 0.5) / GRID  # np.ndarray[float64, (G,)]
     if shape.kind is ShapeKind.RECT:
@@ -45,6 +47,12 @@ def grid_points(shape: FlatShape) -> tuple[FloatArray, float]:
             shape.corner + uu.reshape(-1, 1) * shape.edge_u + vv.reshape(-1, 1) * shape.edge_v
         )
         return pts, shape_area(shape) / GRID**2
+    if shape.kind is ShapeKind.TRI:
+        a, b = tri_cells(GRID)
+        tri: FloatArray = shape.corner + a[:, None] * shape.edge_u + b[:, None] * shape.edge_v
+        return tri, shape_area(shape) / GRID**2
+    if shape.kind is not ShapeKind.DISC:
+        raise ValueError(f"unknown flat shape kind {shape.kind}")
     e1 = np.cross(shape.normal, [1.0, 0.0, 0.0])
     if float(np.linalg.norm(e1)) < 0.1:
         e1 = np.cross(shape.normal, [0.0, 1.0, 0.0])
@@ -103,8 +111,13 @@ def corner_points(shape: KernelShape) -> FloatArray:
     if shape.kind is ShapeKind.RECT:
         c, u, v = shape.corner, shape.edge_u, shape.edge_v
         return np.array([c, c + u, c + v, c + u + v])
+    if shape.kind is ShapeKind.TRI:
+        c, u, v = shape.corner, shape.edge_u, shape.edge_v
+        return np.array([c, c + u, c + v])
+    if shape.kind is not ShapeKind.DISC and shape.kind is not ShapeKind.CYLINDER:
+        raise ValueError(f"unknown shape kind {shape.kind}")
     ang = np.linspace(0.0, 2.0 * math.pi, 16, endpoint=False)  # np.ndarray[float64, (16,)]
-    axis = shape.normal if shape.kind is ShapeKind.DISC else shape.axis
+    axis = shape.normal if shape.kind is ShapeKind.DISC else shape.axis  # else: CYLINDER
     e1 = np.cross(axis, [1.0, 0.0, 0.0])
     if float(np.linalg.norm(e1)) < 0.1:
         e1 = np.cross(axis, [0.0, 1.0, 0.0])

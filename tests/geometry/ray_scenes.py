@@ -1,6 +1,8 @@
 """Synthetic scenes and rays for comparing the compiled ray kernels with ``cast``.
 
-Every shape kind, holes on emitters and on targets, parts set into holes, two faces in
+Every shape kind (triangles: two tiling a square across a shared diagonal, one with a
+hole, a skew obtuse one, a lone one, two back to back; rays on the diagonal, the
+vertices and the outer edges), holes on emitters and on targets, parts set into holes, two faces in
 one plane back to back, tiles that share an edge, cylinders of both sides (the bore
 sees itself), sizes from 1e-3 m to 30 m, turned and moved copies, and rays that lie in
 a target plane (zero denominator) or end on a shared edge or a hole rim. For the pruning
@@ -22,6 +24,7 @@ from tcs.geometry.shapes import (
     make_cylinder,
     make_disc,
     make_rect,
+    make_tri,
 )
 from tcs.geometry.transform import rotation_about_axis, transform_surface
 
@@ -31,6 +34,11 @@ Z = np.array([0.0, 0.0, 1.0])
 def rect(c: tuple[float, ...], u: tuple[float, ...], v: tuple[float, ...]) -> Rect:
     """Rectangle from three tuples."""
     return make_rect(np.array(c, dtype=float), np.array(u, dtype=float), np.array(v, dtype=float))
+
+
+def tri(c: tuple[float, ...], u: tuple[float, ...], v: tuple[float, ...]) -> Shape:
+    """Triangle from three tuples (vertices c, c + u, c + v; normal along u x v)."""
+    return make_tri(np.array(c, dtype=float), np.array(u, dtype=float), np.array(v, dtype=float))
 
 
 def box_with_parts() -> tuple[Surface, ...]:
@@ -115,6 +123,71 @@ def mixed_sizes() -> tuple[Surface, ...]:
     )
 
 
+def tri_tiles() -> tuple[Surface, ...]:
+    """Two triangles tiling the unit square (shared diagonal from (1, 0) to (0, 1)), the
+    second with a disc hole; a skew obtuse triangle; a facing plate above; a triangle
+    wall standing on the outer edge y = 0."""
+    hole = make_disc(np.array([0.7, 0.7, 0.0]), Z, 0.1)
+    return (
+        Surface("t_lo", tri((0, 0, 0), (1, 0, 0), (0, 1, 0))),
+        Surface("t_hi", tri((1, 1, 0), (-1, 0, 0), (0, -1, 0)), holes=(hole,)),
+        Surface("roof", rect((0, 0, 0.8), (0, 1.5, 0), (1.5, 0, 0))),
+        Surface("skew", tri((1.4, 0.1, 0.1), (0.25, -0.3, 0.5), (-0.3, 1.2, 0.2))),
+        Surface("wall", tri((0, 0, 0), (0, 0, 0.6), (1, 0, 0))),
+    )
+
+
+def tri_lone() -> tuple[Surface, ...]:
+    """One triangle (a kind block of size one) in an inward box with a disc and a
+    cylinder."""
+    return (
+        Surface("floor", rect((0, 0, 0), (1, 0, 0), (0, 1, 0))),
+        Surface("lid", rect((0, 0, 1), (0, 1, 0), (1, 0, 0))),
+        Surface("x0", rect((0, 0, 0), (0, 1, 0), (0, 0, 1))),
+        Surface("ramp", tri((0.9, 0.1, 0.1), (-0.7, 0.2, 0.6), (-0.1, 0.8, 0.05))),
+        Surface("disc", make_disc(np.array([0.5, 0.5, 0.95]), -Z, 0.2)),
+        Surface(
+            "rod",
+            make_cylinder(
+                np.array([0.5, 0.5, 0.5]), np.array([1.0, 0, 0]), 0.05, 0.4, CylinderSide.OUT
+            ),
+        ),
+    )
+
+
+def tri_back_to_back() -> tuple[Surface, ...]:
+    """Two triangle faces in one plane back to back (the same vertices, opposite
+    normals) between two plates, and a triangle that shares their long edge."""
+    return (
+        Surface("lo", rect((0, 0, 0), (1, 0, 0), (0, 1, 0))),
+        Surface("mid_down", tri((0, 0, 0.5), (0, 1, 0), (1, 0, 0))),
+        Surface("mid_up", tri((0, 0, 0.5), (1, 0, 0), (0, 1, 0))),
+        Surface("mid_other", tri((1, 1, 0.5), (-1, 0, 0), (0, -1, 0))),
+        Surface("hi", rect((0, 0, 1.0), (0, 1, 0), (1, 0, 0))),
+    )
+
+
+def tri_edge_rays() -> tuple[tuple[Surface, ...], np.ndarray, np.ndarray]:
+    """The ``tri_tiles`` scene with rays straight down and straight up onto the shared
+    diagonal, the vertices, the outer edges and the hole rim, and rays in the plane."""
+    pts: list[tuple[float, float, float]] = []
+    for x, y in (
+        (0.5, 0.5), (0.25, 0.75), (0.75, 0.25), (0.1, 0.9), (0.3, 0.7), (0.6, 0.4),
+        (0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0),
+        (0.5, 0.0), (0.0, 0.5), (1.0, 0.5), (0.5, 1.0),
+        (0.8, 0.7), (0.6, 0.7), (0.7, 0.8),
+    ):  # fmt: skip
+        pts.append((x, y, 0.4))
+        pts.append((x, y, -0.4))
+    dirs = [(0.0, 0.0, -1.0) if z > 0 else (0.0, 0.0, 1.0) for _x, _y, z in pts]
+    for y in (0.0, 0.5, 1.0):
+        pts.append((-0.5, y, 0.0))
+        dirs.append((1.0, 0.0, 0.0))
+    pts.append((-0.5, -0.5, 0.0))
+    dirs.append((1.0, 1.0, 0.0))
+    return tri_tiles(), np.array(pts, dtype=float), np.array(dirs, dtype=float)
+
+
 def moved(
     surfaces: tuple[Surface, ...], angle: float, shift: tuple[float, float, float]
 ) -> tuple[Surface, ...]:
@@ -130,18 +203,22 @@ def scaled(surfaces: tuple[Surface, ...], factor: float) -> tuple[Surface, ...]:
     def one(shape: Shape) -> Shape:
         if shape.kind is ShapeKind.RECT:
             return make_rect(factor * shape.corner, factor * shape.edge_u, factor * shape.edge_v)
+        if shape.kind is ShapeKind.TRI:
+            return make_tri(factor * shape.corner, factor * shape.edge_u, factor * shape.edge_v)
         if shape.kind is ShapeKind.DISC:
             return make_disc(factor * shape.center, shape.normal, factor * shape.radius_m)
-        return make_cylinder(
-            factor * shape.center,
-            shape.axis,
-            factor * shape.radius_m,
-            factor * shape.length_m,
-            shape.side,
-        )
+        if shape.kind is ShapeKind.CYLINDER:
+            return make_cylinder(
+                factor * shape.center,
+                shape.axis,
+                factor * shape.radius_m,
+                factor * shape.length_m,
+                shape.side,
+            )
+        raise ValueError(f"unknown shape kind {shape.kind}")
 
     def flat(shape: Shape) -> FlatShape:
-        assert shape.kind is not ShapeKind.CYLINDER
+        assert shape.kind is ShapeKind.RECT or shape.kind is ShapeKind.DISC
         return shape
 
     return tuple(
@@ -170,6 +247,15 @@ def all_scenes() -> list[tuple[str, tuple[Surface, ...]]]:
     out.append(("box_1mm", scaled(box_with_parts(), 1e-3)))
     out.append(("tiles_30m", scaled(tiles(), 30.0)))
     out.append(("cylinders_1mm_moved", moved(scaled(cylinders(), 1e-3), 2.2, (0.01, 0.0, -0.02))))
+    tri_base = [
+        ("tri_tiles", tri_tiles()),
+        ("tri_lone", tri_lone()),
+        ("tri_back_to_back", tri_back_to_back()),
+    ]
+    out += tri_base
+    out += [(f"{name}_moved", moved(surfs, 0.7, (0.3, -1.2, 2.1))) for name, surfs in tri_base]
+    out.append(("tri_tiles_1mm", scaled(tri_tiles(), 1e-3)))
+    out.append(("tri_tiles_30m_moved", moved(scaled(tri_tiles(), 30.0), 2.2, (5.0, 0.0, -3.0))))
     return out
 
 
@@ -267,7 +353,12 @@ def free_rays(surfaces: tuple[Surface, ...], n: int, seed: int) -> tuple[np.ndar
     anchors = []
     for s in surfaces:
         sh = s.shape
-        anchors.append(sh.corner if sh.kind is ShapeKind.RECT else sh.center)
+        if sh.kind is ShapeKind.RECT or sh.kind is ShapeKind.TRI:
+            anchors.append(sh.corner)
+        elif sh.kind is ShapeKind.DISC or sh.kind is ShapeKind.CYLINDER:
+            anchors.append(sh.center)
+        else:
+            raise ValueError(f"unknown shape kind {sh.kind}")
     a = np.array(anchors)
     lo, hi = a.min(axis=0) - 0.5, a.max(axis=0) + 0.5
     points = lo + (hi - lo) * rng.random((n, 3))

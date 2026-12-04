@@ -1,4 +1,4 @@
-"""Shapes of the geometry kernel: rectangle, disc, cylinder; surfaces with holes; rigid moves.
+"""Shapes of the geometry kernel: rectangle, triangle, disc, cylinder; surfaces with holes.
 
 Every surface is one-sided: it emits and receives on the side its normal points to and is
 opaque from both sides. All lengths are metres, every vector is a float64 3-vector.
@@ -10,6 +10,9 @@ ShapeKind, CylinderSide
     ShapeKind.RECT`` narrows the ``Shape`` union for mypy (no isinstance dispatch).
 Rect
     Corner plus two perpendicular edge vectors; the normal is ``edge_u x edge_v``.
+Tri
+    Corner plus two edge vectors (any angle between them): the triangle with vertices
+    ``corner``, ``corner + edge_u``, ``corner + edge_v``; the normal is ``edge_u x edge_v``.
 Disc
     Centre, unit normal, radius.
 Cylinder
@@ -17,18 +20,25 @@ Cylinder
     ``side`` OUT (a barrel, normal points away from the axis) or IN (a bore, normal points
     toward the axis).
 Surface
-    Id, shape, holes (coplanar rectangles or discs inside a rectangle or disc) and the
-    ``receive_only`` flag (near surfaces of an environment cast no rays, unless their
-    node sets ``near_exchange``).
+    Id, shape, holes (coplanar rectangles or discs inside a rectangle, triangle or disc)
+    and the ``receive_only`` flag (near surfaces of an environment cast no rays, unless
+    their node sets ``near_exchange``). A triangle is never a hole (rule G2).
+
+Type aliases
+------------
+Shape (every kind), PlaneShape (the flat kinds: Rect, Tri, Disc) and FlatShape (the kinds
+a hole can have: Rect, Disc).
 
 Functions
 ---------
 axis_vector, unit_vector, perpendicular_basis
     Direction helpers; ``perpendicular_basis`` is deterministic for a given normal.
-make_rect, make_disc, make_cylinder
+make_rect, make_tri, make_disc, make_cylinder
     Constructors that copy and normalise; they raise ValueError on degenerate input.
 shape_problem
     The G1 test as a message (None when the shape is well formed).
+tri_reciprocal
+    The reciprocal edge vectors of a triangle (its in-plane coordinates).
 shape_area, surface_area, holes_area, shape_normal, shape_center, shape_size
     Measures. ``surface_area`` is the shape area minus the hole areas.
 make_axis_rect
@@ -49,6 +59,9 @@ import numpy as np
 from ..types import FloatArray
 
 _PERP_TOL: float = 1e-9
+TRI_MIN_SINE: float = 1e-6
+"""Smallest sine of the angle between the edges of a triangle (rule G1); a smaller one
+means the edges are (nearly) parallel and the triangle has (nearly) no area."""
 _AXES: dict[str, tuple[float, float, float]] = {
     "+x": (1.0, 0.0, 0.0),
     "-x": (-1.0, 0.0, 0.0),
@@ -65,6 +78,7 @@ class ShapeKind(enum.Enum):
     RECT = "RECT"
     DISC = "DISC"
     CYLINDER = "CYLINDER"
+    TRI = "TRI"
 
 
 class CylinderSide(enum.Enum):
@@ -87,6 +101,22 @@ class Rect:
     edge_u: FloatArray  # np.ndarray[float64, (3,)]
     edge_v: FloatArray  # np.ndarray[float64, (3,)]
     kind: Literal[ShapeKind.RECT] = ShapeKind.RECT
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Tri:
+    """Flat triangle.
+
+    Fields: corner (FloatArray, (3,)), m; edge_u, edge_v (FloatArray, (3,)), the two
+    edges from the corner, at any angle (not parallel), m; kind (always TRI).
+    Notes: the vertices are ``corner``, ``corner + edge_u`` and ``corner + edge_v``; the
+    emitting side is the side of ``edge_u x edge_v``. The area is ``|edge_u x edge_v| / 2``.
+    """
+
+    corner: FloatArray  # np.ndarray[float64, (3,)]
+    edge_u: FloatArray  # np.ndarray[float64, (3,)]
+    edge_v: FloatArray  # np.ndarray[float64, (3,)]
+    kind: Literal[ShapeKind.TRI] = ShapeKind.TRI
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -119,7 +149,8 @@ class Cylinder:
     kind: Literal[ShapeKind.CYLINDER] = ShapeKind.CYLINDER
 
 
-Shape = Rect | Disc | Cylinder
+Shape = Rect | Tri | Disc | Cylinder
+PlaneShape = Rect | Tri | Disc
 FlatShape = Rect | Disc
 
 
@@ -128,7 +159,8 @@ class Surface:
     """One radiating surface of a placed geometry.
 
     Fields: id (str), unique; shape (Shape); holes (tuple[FlatShape, ...]), coplanar
-    rectangles or discs inside a flat shape, empty for a cylinder; receive_only (bool),
+    rectangles or discs inside a flat shape (rectangle, triangle or disc), empty for a
+    cylinder; receive_only (bool),
     True for near surfaces of an environment, which cast no rays (False for those of a
     node with ``near_exchange``: they are traced like payload surfaces).
     """
@@ -196,6 +228,46 @@ def make_rect(corner: FloatArray, edge_u: FloatArray, edge_v: FloatArray) -> Rec
     if problem is not None:
         raise ValueError(f"rectangle: {problem}")
     return rect
+
+
+def make_tri(corner: FloatArray, edge_u: FloatArray, edge_v: FloatArray) -> Tri:
+    """Build a triangle from a corner and two edges.
+
+    Inputs: corner, edge_u, edge_v (FloatArray, (3,)), m.
+    Outputs: Tri (arrays copied as float64).
+    Notes: raises ValueError for non-finite numbers, a zero edge or (nearly) parallel
+    edges (see ``shape_problem``).
+    """
+    tri = Tri(
+        corner=np.array(corner, dtype=np.float64).reshape(3),
+        edge_u=np.array(edge_u, dtype=np.float64).reshape(3),
+        edge_v=np.array(edge_v, dtype=np.float64).reshape(3),
+    )
+    problem = shape_problem(tri)
+    if problem is not None:
+        raise ValueError(f"triangle: {problem}")
+    return tri
+
+
+def tri_reciprocal(tri: Tri) -> tuple[FloatArray, FloatArray]:
+    """Return the reciprocal edge vectors of a triangle.
+
+    Inputs: tri (Tri).
+    Outputs: (us, vs), each FloatArray (3,), 1/m: in the plane of the triangle with
+    ``us . edge_u = vs . edge_v = 1`` and ``us . edge_v = vs . edge_u = 0``, so a point p
+    of the plane has the coordinates ``a = (p - corner) . us`` and ``b = (p - corner) .
+    vs`` and lies inside when ``a >= 0``, ``b >= 0`` and ``a + b <= 1``.
+    Notes: ``us = (edge_v x n) / |edge_u x edge_v|``, ``vs = (n x edge_u) / |edge_u x
+    edge_v|`` with the unit normal n. ``raycast.build_scene`` uses the same formulas on
+    its triangle block (row-wise, so the last bit may differ); the kernels take theirs
+    from the scene, not from here.
+    """
+    w = np.cross(tri.edge_u, tri.edge_v)  # np.ndarray[float64, (3,)]
+    area2 = float(np.linalg.norm(w))
+    n = w / area2  # np.ndarray[float64, (3,)]
+    us: FloatArray = np.cross(tri.edge_v, n) / area2
+    vs: FloatArray = np.cross(n, tri.edge_u) / area2
+    return us, vs
 
 
 def make_axis_rect(
@@ -273,8 +345,10 @@ def shape_problem(shape: Shape) -> str | None:
 
     Inputs: shape (Shape).
     Outputs: str or None.
-    Notes: rectangle: finite, non-zero, perpendicular edges (relative 1e-9). Disc and
-    cylinder: positive radius (and length), unit normal or axis to 1e-9.
+    Notes: rectangle: finite, non-zero, perpendicular edges (relative 1e-9). Triangle:
+    finite corner and edges, non-zero edges, and ``|u x v| > TRI_MIN_SINE |u| |v|`` (the
+    edges are not parallel, so the triangle has an area). Disc and cylinder: positive
+    radius (and length), unit normal or axis to 1e-9.
     """
     if shape.kind is ShapeKind.RECT:
         nu = float(np.linalg.norm(shape.edge_u))
@@ -284,11 +358,23 @@ def shape_problem(shape: Shape) -> str | None:
         if abs(float(np.dot(shape.edge_u, shape.edge_v))) > _PERP_TOL * nu * nv:
             return "edges must be perpendicular"
         return None
+    if shape.kind is ShapeKind.TRI:
+        nu = float(np.linalg.norm(shape.edge_u))
+        nv = float(np.linalg.norm(shape.edge_v))
+        finite = bool(np.all(np.isfinite(shape.corner))) and math.isfinite(nu * nv)
+        if not finite or nu <= 0.0 or nv <= 0.0:
+            return "the corner and the edges must be finite and the edges non-zero"
+        cross = float(np.linalg.norm(np.cross(shape.edge_u, shape.edge_v)))
+        if not cross > TRI_MIN_SINE * nu * nv:
+            return "the edges are parallel or nearly so; the triangle has no area"
+        return None
     sizes: tuple[float, ...]
     if shape.kind is ShapeKind.DISC:
         direction, sizes = shape.normal, (shape.radius_m,)
-    else:
+    elif shape.kind is ShapeKind.CYLINDER:
         direction, sizes = shape.axis, (shape.radius_m, shape.length_m)
+    else:
+        raise ValueError(f"unknown shape kind {shape.kind}")
     if not all(math.isfinite(s) and s > 0.0 for s in sizes):
         return "radius and length must be positive"
     if abs(float(np.linalg.norm(direction)) - 1.0) > 1e-9:
@@ -296,21 +382,24 @@ def shape_problem(shape: Shape) -> str | None:
     return None
 
 
-def shape_normal(shape: FlatShape) -> FloatArray:
+def shape_normal(shape: PlaneShape) -> FloatArray:
     """Return the unit normal of a flat shape.
 
-    Inputs: shape (Rect or Disc).
+    Inputs: shape (Rect, Tri or Disc).
     Outputs: FloatArray, shape (3,).
     """
-    if shape.kind is ShapeKind.RECT:
+    if shape.kind is ShapeKind.RECT or shape.kind is ShapeKind.TRI:
         n = np.cross(shape.edge_u, shape.edge_v)  # np.ndarray[float64, (3,)]
         out: FloatArray = n / float(np.linalg.norm(n))
         return out
-    return shape.normal
+    if shape.kind is ShapeKind.DISC:
+        return shape.normal
+    raise ValueError(f"shape kind {shape.kind} has no normal")
 
 
 def shape_center(shape: Shape) -> FloatArray:
-    """Return the centre of a shape (rectangle centre, disc centre, middle of the axis).
+    """Return the centre of a shape (rectangle centre, triangle centroid, disc centre,
+    middle of the axis).
 
     Inputs: shape (Shape).
     Outputs: FloatArray, shape (3,), m.
@@ -318,11 +407,16 @@ def shape_center(shape: Shape) -> FloatArray:
     if shape.kind is ShapeKind.RECT:
         out: FloatArray = shape.corner + 0.5 * (shape.edge_u + shape.edge_v)
         return out
-    return shape.center
+    if shape.kind is ShapeKind.TRI:
+        out = shape.corner + (shape.edge_u + shape.edge_v) / 3.0
+        return out
+    if shape.kind is ShapeKind.DISC or shape.kind is ShapeKind.CYLINDER:
+        return shape.center
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def shape_size(shape: Shape) -> float:
-    """Return the largest extent of a shape (diagonal or diameter), m.
+    """Return the largest extent of a shape (diagonal, longest side or diameter), m.
 
     Inputs: shape (Shape).
     Outputs: float.
@@ -330,9 +424,14 @@ def shape_size(shape: Shape) -> float:
     """
     if shape.kind is ShapeKind.RECT:
         return float(np.linalg.norm(shape.edge_u + shape.edge_v))
+    if shape.kind is ShapeKind.TRI:
+        u, v = shape.edge_u, shape.edge_v
+        return max(float(np.linalg.norm(u)), float(np.linalg.norm(v)), float(np.linalg.norm(v - u)))
     if shape.kind is ShapeKind.DISC:
         return 2.0 * shape.radius_m
-    return math.hypot(2.0 * shape.radius_m, shape.length_m)
+    if shape.kind is ShapeKind.CYLINDER:
+        return math.hypot(2.0 * shape.radius_m, shape.length_m)
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def shape_area(shape: Shape) -> float:
@@ -343,9 +442,13 @@ def shape_area(shape: Shape) -> float:
     """
     if shape.kind is ShapeKind.RECT:
         return float(np.linalg.norm(np.cross(shape.edge_u, shape.edge_v)))
+    if shape.kind is ShapeKind.TRI:
+        return 0.5 * float(np.linalg.norm(np.cross(shape.edge_u, shape.edge_v)))
     if shape.kind is ShapeKind.DISC:
         return math.pi * shape.radius_m**2
-    return 2.0 * math.pi * shape.radius_m * shape.length_m
+    if shape.kind is ShapeKind.CYLINDER:
+        return 2.0 * math.pi * shape.radius_m * shape.length_m
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def holes_area(surface: Surface) -> float:

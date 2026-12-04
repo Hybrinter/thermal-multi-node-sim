@@ -177,8 +177,14 @@ def _surfaces(
         axis: tuple[float, float, float] | None = None
         if shape.kind is ShapeKind.CYLINDER:
             axis = _t(shape.axis)
-        else:
+        elif (
+            shape.kind is ShapeKind.RECT
+            or shape.kind is ShapeKind.TRI
+            or shape.kind is ShapeKind.DISC
+        ):
             normal = _t(shape_normal(shape))
+        else:
+            raise ValueError(f"unknown shape kind {shape.kind}")
         sky = tuple((r.id, float(escaped[i] * split[i, 1 + k])) for k, r in enumerate(env.sky))
         out.append(
             ResolvedSurface(

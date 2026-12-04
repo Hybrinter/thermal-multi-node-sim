@@ -33,7 +33,8 @@ Non-obvious behaviour:
 - Candidate lists. For a flat surface the list holds the surfaces with a point at a
   signed distance of at least ``-1e-9`` times the largest surface size from its plane
   (the side of its normal), the surface itself excluded. Rays of a flat surface leave on
-  that side only, so the other surfaces cannot be struck. The extent of a disc or a
+  that side only, so the other surfaces cannot be struck. The extent of a rectangle or a
+  triangle is exact (its corners or vertices); that of a disc or a
   cylinder is bounded by its radius plus its half length (conservative). A cylinder
   takes every surface, and itself when its side is IN. A surface wrongly left out would
   change a result; a surface wrongly kept only costs time.
@@ -55,6 +56,7 @@ IntArray = npt.NDArray[np.int64]
 KIND_RECT: int = 0
 KIND_DISC: int = 1
 KIND_CYL: int = 2
+KIND_TRI: int = 3
 
 SLOT_ANCHOR: int = 0
 SLOT_NORMAL: int = 1
@@ -90,17 +92,22 @@ class PackedScene:
     """Scene arrays for the compiled kernels, one row per surface in surface order.
 
     Fields:
-        kind (IntArray, (S,)): KIND_RECT, KIND_DISC or KIND_CYL.
+        kind (IntArray, (S,)): KIND_RECT, KIND_DISC, KIND_CYL or KIND_TRI.
         first (IntArray, (S,)): index (0 or 1) of the plain product of a dot product.
-        vec, hi, lo (FloatArray, (S, 4, 3)): slots SLOT_ANCHOR (rectangle corner or
-            centre), SLOT_NORMAL (unit normal, or the cylinder axis), SLOT_U, SLOT_V
-            (rectangle edges, zero otherwise); ``hi`` and ``lo`` are the Dekker halves.
+        vec, hi, lo (FloatArray, (S, 4, 3)): slots SLOT_ANCHOR (rectangle or triangle
+            corner, or centre), SLOT_NORMAL (unit normal, or the cylinder axis), SLOT_U,
+            SLOT_V (rectangle edges; triangle reciprocal edges ``us``, ``vs`` of
+            ``Scene``; zero otherwise); ``hi`` and ``lo`` are the Dekker halves.
         sc (FloatArray, (S, 13)): scalars SC_AN (anchor . normal), SC_CU, SC_CV (corner .
             edge), SC_UU, SC_VV (edge . edge), SC_CC (centre . centre), SC_CA (centre .
             axis), SC_R2 (disc: ``r^2 (1 + 2e-12)``; cylinder: ``r^2``), SC_LIM
             (cylinder: ``half length (1 + 1e-12)``), SC_UA, SC_VA (sum of the absolute
             components of each edge) and SC_IUU, SC_IVV (``1 / (edge . edge)``), for the
             plain-arithmetic decisions and their error bounds; unused entries are zero.
+            A triangle fills the rectangle's entries with its reciprocal edges in place
+            of the edges and SC_UU = SC_VV = SC_IUU = SC_IVV = 1, so ``((p.us - c.us) +
+            t d.us)`` is its coordinate ``a`` (and the same with ``vs`` for ``b``), the
+            expression of ``raycast._tri_hits``.
         self_hit (BoolArray, (S,)): the surface can strike itself (cylinder IN).
         inner (BoolArray, (S,)): cylinder of side IN.
         hole_start (IntArray, (S + 1,)): holes of surface i are
@@ -196,6 +203,28 @@ def pack_scene(scene: Scene) -> PackedScene:
         sc[c_idx, SC_R2] = scene.cyl_r2
         sc[c_idx, SC_LIM] = scene.cyl_half * (1.0 + _EDGE_SLACK)
         inner[c_idx] = scene.cyl_inner
+    t_idx = scene.tri_idx
+    if t_idx.size:
+        c, us, vs, n = scene.tri_corner, scene.tri_us, scene.tri_vs, scene.tri_n
+        kind[t_idx] = KIND_TRI
+        first[t_idx] = 1 if t_idx.size == 1 else 0
+        vec[t_idx, SLOT_ANCHOR] = c
+        vec[t_idx, SLOT_NORMAL] = n
+        vec[t_idx, SLOT_U] = us
+        vec[t_idx, SLOT_V] = vs
+        sc[t_idx, SC_AN] = np.sum(c * n, axis=1)
+        sc[t_idx, SC_CU] = np.sum(c * us, axis=1)
+        sc[t_idx, SC_CV] = np.sum(c * vs, axis=1)
+        sc[t_idx, SC_UU] = 1.0
+        sc[t_idx, SC_VV] = 1.0
+        sc[t_idx, SC_UA] = np.sum(np.abs(us), axis=1)
+        sc[t_idx, SC_VA] = np.sum(np.abs(vs), axis=1)
+        sc[t_idx, SC_IUU] = 1.0
+        sc[t_idx, SC_IVV] = 1.0
+    known = (KIND_RECT, KIND_DISC, KIND_CYL, KIND_TRI)
+    n_known = r_idx.size + d_idx.size + c_idx.size + t_idx.size
+    if n_known != n_s or not bool(np.all(np.isin(kind, known))):
+        raise ValueError("pack_scene: a surface of an unknown shape kind")
     hi, lo = _split(vec)
     n_h = len(scene.holes)
     hole_kind = np.zeros(n_h, dtype=np.int64)  # np.ndarray[int64, (H,)]
@@ -209,11 +238,13 @@ def pack_scene(scene: Scene) -> PackedScene:
             hole_vec[k, SLOT_V] = hole.edge_v
             hole_sc[k, HSC_UU] = float(np.dot(hole.edge_u, hole.edge_u))
             hole_sc[k, HSC_VV] = float(np.dot(hole.edge_v, hole.edge_v))
-        else:
+        elif hole.kind is ShapeKind.DISC:
             hole_kind[k] = KIND_DISC
             hole_vec[k, SLOT_ANCHOR] = hole.center
             hole_vec[k, SLOT_NORMAL] = hole.normal
             hole_sc[k, HSC_R2] = hole.radius_m**2
+        else:
+            raise ValueError(f"pack_scene: a hole of shape kind {hole.kind}")
     hole_hi, hole_lo = _split(hole_vec)
     owners = scene.hole_owner
     if owners.size and bool(np.any(np.diff(owners) < 0)):
@@ -257,9 +288,16 @@ def _extent_along(surface: Surface, origin: FloatArray, normal: FloatArray) -> f
             ]
         )  # np.ndarray[float64, (4, 3)]
         return float(np.max((corners - origin) @ normal))
+    if sh.kind is ShapeKind.TRI:
+        verts = np.array(
+            [sh.corner, sh.corner + sh.edge_u, sh.corner + sh.edge_v]
+        )  # np.ndarray[float64, (3, 3)]
+        return float(np.max((verts - origin) @ normal))
     if sh.kind is ShapeKind.DISC:
         return float(np.dot(sh.center - origin, normal)) + sh.radius_m
-    return float(np.dot(sh.center - origin, normal)) + sh.radius_m + 0.5 * sh.length_m
+    if sh.kind is ShapeKind.CYLINDER:
+        return float(np.dot(sh.center - origin, normal)) + sh.radius_m + 0.5 * sh.length_m
+    raise ValueError(f"surface {surface.id}: unknown shape kind {sh.kind}")
 
 
 def candidate_lists(surfaces: tuple[Surface, ...]) -> tuple[IntArray, ...]:
@@ -280,12 +318,14 @@ def candidate_lists(surfaces: tuple[Surface, ...]) -> tuple[IntArray, ...]:
             keep_self = sh.side is CylinderSide.IN
             out.append(every.copy() if keep_self else every[every != i])
             continue
-        if sh.kind is ShapeKind.RECT:
+        if sh.kind is ShapeKind.RECT or sh.kind is ShapeKind.TRI:
             origin = sh.corner
             nvec = np.cross(sh.edge_u, sh.edge_v)  # np.ndarray[float64, (3,)]
             nvec = nvec / float(np.linalg.norm(nvec))
-        else:
+        elif sh.kind is ShapeKind.DISC:
             origin, nvec = sh.center, sh.normal
+        else:
+            raise ValueError(f"surface {surf.id}: unknown shape kind {sh.kind}")
         keep = [
             j
             for j, other in enumerate(surfaces)
