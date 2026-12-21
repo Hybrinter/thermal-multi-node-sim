@@ -10,7 +10,8 @@ environment: `run` refuses such a file, as its run folder `runs/<graph>/<name>/`
 the folder of that environment's resolved graphs. The file holds `schema`, `name`, an
 optional `description` and the list `cases`. Each case is one point: an environment, a
 pose, an attitude (station environments) or an orientation (free environments), and the
-values its kind needs. The installed set is `baseline.json`. Run `fmt` on a case file
+values its kind needs. The installed set is `baseline.json`. `v3.json` holds the cases of
+`v2.json` with the on-facility ones on `on_spirit_n1`, plus the orbits `of_imaging_b60n_hot` and `of_imaging_b30n_hot`. Run `fmt` on a case file
 after you edit it.
 
 ## The four kinds

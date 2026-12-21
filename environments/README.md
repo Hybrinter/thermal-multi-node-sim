@@ -5,7 +5,9 @@ blocked regions of the sky, the boundary temperatures, how the payload sits ther
 the mount and the poses that can occur there. The cases to solve are in the case
 files (`cases/README.md`). A run solves each environment on its own. The file name
 without `.json` must be equal to `name`. The examples are `on_facility.json`,
-`transfer.json` and `worksite.json`.
+`transfer.json` and `worksite.json`. `on_spirit_n1.json` is slot N1 of the TAMU-SPIRIT
+facility with its surroundings drawn from the Aegis briefing and the ELC-3 Site 3 polar
+plot (`cases/v3.json` uses it).
 
 The rules for ids, units, tags and layout are the same as for graph files (see
 `graphs/README.md`). Every assumed value is tagged ASSUMED, and the validation report
