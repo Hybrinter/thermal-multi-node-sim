@@ -1,0 +1,10 @@
+{
+  "schema": "tcs-config-orbit/1",
+  "description": "The repeating orbit, and the time step of an until_settled transient. v3 integration copy of configs/orbit.json: max_orbits lowered from 2000 to 96, the only change in this folder. A controlled orbit tests windows of W = 3, 6, 12, 24, 48 orbits once 2 W orbits have run; 96 is the smallest cap that still lets the 48-orbit window be tested (assembly 4 found a controlled hot case that took 3602 s under the 2000-orbit cap and gave the same temperatures to 0.02 K with an 80-orbit cap). A case that reaches the cap gives rule E9 with its remaining gap; those cases are reported, not hidden",
+  "dt_s": 5.0,
+  "tol_k": 0.001,
+  "max_orbits": 96,
+  "settle_orbits": 3,
+  "settle_tol_k": 0.05,
+  "settle_duty_tol": 0.005
+}

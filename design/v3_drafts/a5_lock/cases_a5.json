@@ -1,0 +1,11 @@
+{
+  "schema": "tcs-cases/1",
+  "name": "cases_a5",
+  "description": "Short acceptance set of v3 assembly 5 (launch lock and lens blocking plate): the four cases of_imaging_hot_neg, of_imaging_cold, of_off_cold and tr_off_cold copied unchanged from cases/v3.json.",
+  "cases": [
+    {"id": "of_imaging_hot_neg", "title": "The payload images under the latch scheme at beta -75 with the high combined flux.", "kind": "orbit", "environment": "on_spirit_n1", "pose": "operating", "attitude": "XVV_POS", "beta_deg": -75.0, "flux": "high_combined", "control": "latch", "life": "eol"},
+    {"id": "of_imaging_cold", "title": "The payload images under the latch scheme at beta 0 with the low OLR flux.", "kind": "orbit", "environment": "on_spirit_n1", "pose": "operating", "attitude": "XVV_POS", "beta_deg": 0.0, "flux": "low_olr", "control": "latch", "life": "bol"},
+    {"id": "of_off_cold", "title": "The payload is stowed without power at beta 0 with the low OLR flux.", "kind": "orbit", "environment": "on_spirit_n1", "pose": "stowed", "attitude": "XVV_POS", "beta_deg": 0.0, "flux": "low_olr", "schedule": "off", "life": "bol"},
+    {"id": "tr_off_cold", "title": "The payload has no power on the transfer tray at beta 0 with the low OLR flux.", "kind": "orbit", "environment": "transfer", "pose": "stowed", "orientation": {"x": "ram", "z": "nadir"}, "beta_deg": 0.0, "flux": "low_olr", "schedule": "off", "life": "bol", "note": "the governing orientation is not yet chosen; index 0 (the identity) is a placeholder until the orientation study is done"}
+  ]
+}
