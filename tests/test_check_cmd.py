@@ -51,6 +51,8 @@ ALL_PAIRS = CASE_PAIRS | {
     ("on_facility_v2", "stowed"),
     ("on_spirit_n1", "operating"),
     ("on_spirit_n1", "stowed"),
+    ("transfer_pc", "stowed"),
+    ("worksite_pc", "stowed"),
 }
 
 
@@ -116,14 +118,14 @@ def test_check_end_to_end(
     calls: list[GeometrySettings],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """check writes the pages and eight resolved files from seven traces; then the cache."""
+    """check writes the pages and ten resolved files from eight traces; then the cache."""
     out = tmp_path / "runs"
     assert main(_check([], out, reduced_dir)) == 0
     printed = capsys.readouterr().out
     assert re.search(r"check baseline: 0 ERROR, \d+ WARN, \d+ INFO", printed), printed
-    assert _counts(printed) == (7, 0)
+    assert _counts(printed) == (8, 0)
     expected = GeometrySettings(2000, 20261125, 200, 36, 4096)
-    assert calls == [expected] * 7
+    assert calls == [expected] * 8
     run = out / "baseline"
     assert _pairs(run) == ALL_PAIRS
     for env, pose in ALL_PAIRS:
@@ -136,17 +138,18 @@ def test_check_end_to_end(
         csv = (run / env / "resolved" / f"{pose}.view_factors.csv").read_text("utf-8")
         assert csv.startswith("surface,node,")
     md = (run / "validation.md").read_text("utf-8")
-    assert "Environments: on_facility, on_facility_v2, on_spirit_n1, transfer, worksite." in md
+    envs = "on_facility, on_facility_v2, on_spirit_n1, transfer, transfer_pc, worksite, worksite_pc"
+    assert f"Environments: {envs}." in md
     assert "Coatings (O4)" not in md and "swept" not in md
     assert "## Payload surfaces and their finishes (O1)" in md
     html = (run / "view.html").read_text("utf-8")
     assert "sel-coating" not in html
     calls.clear()
     assert main(_check([], out, reduced_dir)) == 0
-    assert _counts(capsys.readouterr().out) == (0, 7) and calls == []
+    assert _counts(capsys.readouterr().out) == (0, 8) and calls == []
     assert main(_check(["--no-cache"], out, reduced_dir)) == 0
-    assert "geometry: 7 traced, cache not used" in capsys.readouterr().out
-    assert len(calls) == 7
+    assert "geometry: 8 traced, cache not used" in capsys.readouterr().out
+    assert len(calls) == 8
 
 
 def test_check_with_the_baseline_cases(
@@ -208,7 +211,9 @@ def test_pairs_without_cases(reduced_dir: Path) -> None:
         "on_facility_v2": ("operating", "stowed"),
         "on_spirit_n1": ("operating", "stowed"),
         "transfer": ("stowed",),
+        "transfer_pc": ("stowed",),
         "worksite": ("stowed",),
+        "worksite_pc": ("stowed",),
     }
     ci = load_check_inputs(GRAPH, ROOT / "study.json", reduced_dir, "transfer", None)
     assert ci.pairs == {"transfer": ("stowed",)}
@@ -318,7 +323,7 @@ def test_env_paths() -> None:
     every = env_paths(None, TOOL_ROOT)
     assert [p.name for p in every] == [
         "on_facility.json", "on_facility_v2.json", "on_spirit_n1.json", "transfer.json",
-        "worksite.json"]  # fmt: skip
+        "transfer_pc.json", "worksite.json", "worksite_pc.json"]  # fmt: skip
     assert env_paths("transfer, x/y.json", TOOL_ROOT) == [
         TOOL_ROOT / "environments" / "transfer.json",
         Path("x/y.json"),
