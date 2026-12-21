@@ -125,9 +125,24 @@ def test_statistics() -> None:
     v = np.array([[0.0], [2.0], [2.0]])
     assert np.isclose(time_mean(t, v)[0], (1.0 + 4.0) / 3.0)
     assert np.isclose(max_rate(t, v)[0], 120.0)
-    stats = mount_stats(t, np.array([[1.0], [3.0], [3.0]]), 0)
+    stats = mount_stats(t, np.array([[1.0], [3.0], [3.0]]), (0,))
     assert stats is not None and np.isclose(stats[1], 3.0)
-    assert mount_stats(t, np.zeros((3, 1)), None) is None
+    assert mount_stats(t, np.zeros((3, 1)), ()) is None
+
+
+def test_mount_stats_of_legs_sum_first() -> None:
+    """Two legs: the flows are summed at each time, then the mean and the largest value
+    are taken of the sum (the largest is not the sum of the per-leg maxima)."""
+    t = np.array([0.0, 1.0, 3.0])
+    q_c = np.array([[9.0, 1.0, 0.0], [0.5, 7.0, 4.0], [3.0, 3.0, 4.0]])
+    stats = mount_stats(t, q_c, (0, 1))
+    assert stats is not None
+    total = q_c[:, 0] + q_c[:, 1]  # 10.0, 7.5, 6.0
+    assert stats[1] == 10.0 and stats[1] < float(np.max(q_c[:, 0]) + np.max(q_c[:, 1]))
+    assert np.isclose(stats[0], (0.5 * (10.0 + 7.5) * 1.0 + 0.5 * (7.5 + 6.0) * 2.0) / 3.0)
+    assert np.isclose(stats[0], time_mean(t, total[:, None])[0])
+    one = mount_stats(t, q_c, (2,))
+    assert one == (float(time_mean(t, q_c[:, 2:3])[0]), 4.0)
 
 
 def test_mode_energy_holds_the_power_over_each_step() -> None:

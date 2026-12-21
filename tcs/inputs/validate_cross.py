@@ -7,16 +7,20 @@ Non-obvious behaviour:
       ``poses`` names a pose of the graph, ``mount_footprint`` holes need a graph
       footprint, an environment ``mount`` needs a graph ``mount``. The keys of
       ``temp_c`` (the two sides) do not depend on the study; ``validate_env`` checks
-      them.
+      them. An environment ``mount`` needs a graph ``mount.node`` or a mount leg.
     - T3 is static: a node reaches a sink if it is a boundary node, has a surface (it
       radiates, at least to space), or is joined through conductors with positive
       conductance (a switch counts if ``g_on`` or ``g_off`` is positive) or through the
       mount to such a node. Each unreached diffusion node (payload or environment) is
-      one ERROR.
+      one ERROR. A mount leg (graph conductor with ``b`` = ``mount``) links its ``a`` to
+      the environment's ``mount.to``; without an environment mount the leg is dropped
+      and links nothing.
+    - T5 (INFO): the graph has mount legs and the environment a mount; the legs carry
+      their own conductance, so the environment's ``mount.g_w_per_k`` is not used.
 
 Functions: validate_combination.
 
-Satisfies: spec 5.1, 5.14 rules S3, S4, T3 on the combination.
+Satisfies: spec 5.1, 5.14 rules S3, S4, T3 on the combination; T5.
 """
 
 from collections import deque
@@ -63,13 +67,18 @@ def _check_t3(out_graph: Out, out_env: Out, graph: Graph, env: Environment) -> N
         neighbours.setdefault(b, set()).add(a)
 
     for cond in graph.conductors:
-        if _carries(cond, graph.materials):
+        if not _carries(cond, graph.materials):
+            continue
+        if not cond.is_leg:
             link(cond.a, cond.b)
+        elif env.mount is not None:
+            link(cond.a, env.mount.to)
     for cond in env.conductors:
         if _carries(cond, {}):
             link(cond.a, cond.b)
-    if env.mount is not None and graph.mount is not None and env.mount.g_w_per_k > 0.0:
-        link(graph.mount.node, env.mount.to)
+    mount_node = None if graph.mount is None else graph.mount.node
+    if env.mount is not None and mount_node is not None and env.mount.g_w_per_k > 0.0:
+        link(mount_node, env.mount.to)
     reached = {node.id for node in graph.nodes if node.surfaces}
     reached |= {n.id for n in env.nodes if n.surfaces or n.kind is EnvNodeKind.BOUNDARY}
     queue = deque(reached)
@@ -84,7 +93,7 @@ def _check_t3(out_graph: Out, out_env: Out, graph: Graph, env: Environment) -> N
     )
     for node in graph.nodes:
         if node.id not in reached:
-            out_graph.add("T3", f"nodes[{node.id}]", message)
+            out_graph.add("T3", node.origin or f"nodes[{node.id}]", message)
     for env_node in env.nodes:
         if env_node.kind is EnvNodeKind.DIFFUSION and env_node.id not in reached:
             out_env.add("T3", f"nodes[{env_node.id}]", message)
@@ -133,8 +142,16 @@ def validate_combination(graph: Graph, env: Environment, study: Study) -> list[F
                     f"'{graph.source}' has no mount footprint; add 'mount.footprint' "
                     "to the graph or remove the hole.",
                 )
-    if env.mount is not None and graph.mount is None:
+    has_legs = any(cond.is_leg for cond in graph.conductors)
+    if env.mount is not None and not has_legs and (graph.mount is None or graph.mount.node is None):
         out.add("S4", "mount", f"'{graph.source}' has no 'mount' node to bolt down; add one.")
+    if env.mount is not None and has_legs:
+        out.add(
+            "T5",
+            "mount.g_w_per_k",
+            f"'{graph.source}' has mount legs: they join their nodes to '{env.mount.to}' "
+            "with their own conductance, so mount.g_w_per_k is not used.",
+        )
     _check_refs(out, graph, env, study)
     _check_t3(out_graph, out, graph, env)
     return out_graph.findings + out.findings

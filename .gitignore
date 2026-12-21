@@ -7,3 +7,5 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+# Owner CAD and source data (not committed; only derived values go into model files).
+CAD/

@@ -15,17 +15,41 @@ Non-obvious behaviour:
       reported once (S4), not again as a crash.
     - ``poses`` of a conductor names graph poses (S4), is not empty and names no pose
       twice (S5). The topology rules (T1, T3, T4) and S7 count a conductor of any pose.
+    - Mount legs: a graph conductor may name ``mount`` as end ``b`` (never ``a``: S4).
+      ``mount.node`` together with a leg is S4 (the two are exclusive).
+    - Joints (``validate_joints``): the nodes and conductors ``expand_joints`` made
+      (``origin`` set) are left out of the node rules, the id rules and the part rules,
+      which run once on the joint as written; S7 and M1 still count them. A generated id
+      equal to a written id is J3, at the origin of the generated record.
 
-Satisfies: spec 5.14 rules S3-S7, T1, T2, T4, M1-M3, O3 for graph files.
+Satisfies: spec 5.14 rules S3-S7, T1, T2, T4, M1-M3, O3 for graph files; J1-J3.
 """
 
 from collections.abc import Sequence
 
 from ..types import Finding
 from .derive import aligned_spans_m, conductor_g_w_per_k, mode_power_w, node_mass_kg
-from .graph_schema import TAGS, ConductorDef, ControlRule, Finish, Graph, Limits, Material
+from .graph_schema import (
+    MOUNT,
+    TAGS,
+    ConductorDef,
+    ControlRule,
+    Finish,
+    Graph,
+    Limits,
+    Material,
+)
 from .shape_schema import AlignedRect, TiltedRect
-from .validate_common import FOOTPRINT_ID, OFF_MODE, Out, check_id, check_unique, graph_prov
+from .validate_common import (
+    FOOTPRINT_ID,
+    OFF_MODE,
+    Out,
+    check_id,
+    check_parts,
+    check_unique,
+    graph_prov,
+)
+from .validate_joints import check_joints, check_poses
 
 G_LIMIT_W_PER_K = 100.0
 SHARE_TOLERANCE = 0.01
@@ -79,52 +103,55 @@ def conductor_usable(cond: ConductorDef, materials: dict[str, Material]) -> bool
     return True
 
 
+def _check_ends(out: Out, path: str, cond: ConductorDef, nodes: set[str], legs: bool) -> None:
+    """S4 of the two ends of a written conductor.
+
+    Inputs: out; path (str); cond; nodes (set[str]): valid end nodes; legs (bool): end
+        ``b`` may be ``mount`` (graph conductors). Outputs: None.
+    """
+    if legs and cond.a == MOUNT:
+        out.add(
+            "S4",
+            f"{path}.a",
+            "'mount' can only be end 'b' (a mount leg); swap 'a' and 'b'.",
+        )
+    elif cond.a not in nodes:
+        out.add("S4", f"{path}.a", f"node '{cond.a}' does not exist; correct the name.")
+    if cond.b not in nodes and not (legs and cond.b == MOUNT):
+        out.add("S4", f"{path}.b", f"node '{cond.b}' does not exist; correct the name.")
+    if cond.a == cond.b:
+        out.add("S4", path, "'a' and 'b' are the same node; connect two different nodes.")
+
+
 def check_conductors(
-    out: Out, conds: Sequence[ConductorDef], nodes: set[str], materials: dict[str, Material]
+    out: Out,
+    conds: Sequence[ConductorDef],
+    nodes: set[str],
+    materials: dict[str, Material],
+    legs: bool = False,
 ) -> None:
     """S4, S5 and S7 of a conductor list (graph or environment).
 
-    Inputs: out; conds; nodes (set[str]): valid end nodes; materials (may be empty).
+    Inputs: out; conds; nodes (set[str]): valid end nodes; materials (may be empty);
+        legs (bool): True for a graph, where end ``b`` may be the reserved ``mount``.
     Outputs: None.
+    Notes: a conductor made from a joint (``origin`` set) is reported at its origin, and
+        only for S7; its ends and parts are checked on the joint (J1, S4, S5). The two
+        contacts of one joint between the same two nodes (bolts in both directions) are
+        not an S7 pair.
     """
-    pairs: set[frozenset[str]] = set()
+    pairs: dict[frozenset[str], str | None] = {}
     for cond in conds:
-        path = f"conductors[{cond.id}]"
-        for end, node in (("a", cond.a), ("b", cond.b)):
-            if node not in nodes:
-                out.add("S4", f"{path}.{end}", f"node '{node}' does not exist; correct the name.")
-        if cond.a == cond.b:
-            out.add("S4", path, "'a' and 'b' are the same node; connect two different nodes.")
+        path = cond.origin or f"conductors[{cond.id}]"
+        if cond.origin is None:
+            _check_ends(out, path, cond, nodes, legs)
         pair = frozenset((cond.a, cond.b))
-        if pair in pairs:
+        same_joint = cond.origin is not None and pairs.get(pair) == cond.origin
+        if pair in pairs and not same_joint:
             out.add("S7", path, f"a second conductor joins {cond.a} and {cond.b}; merge them.")
-        pairs.add(pair)
-        for i, part in enumerate(cond.parts):
-            ppath = f"{path}.parts[{i}]"
-            if part.count < 1:
-                out.add("S5", f"{ppath}.count", "count must be 1 or more.")
-            values = [("g_w_per_k", part.g_w_per_k), ("length_m", part.length_m)]
-            if part.section_m is not None:
-                values += [("section_m", min(part.section_m))]
-            for name, value in values:
-                if value is not None and value <= 0.0:
-                    out.add("S5", f"{ppath}.{name}", f"{name} must be above 0.")
-            if part.g_w_per_k is None:
-                material = materials.get(part.material or "")
-                if material is None:
-                    out.add(
-                        "S4",
-                        f"{ppath}.material",
-                        f"material '{part.material}' is not "
-                        "defined; add it to 'materials' or correct the name.",
-                    )
-                elif material.k_w_per_m_k is None:
-                    out.add(
-                        "S4",
-                        f"{ppath}.material",
-                        f"material '{part.material}' has no "
-                        "k_w_per_m_k; add it or give the part a g_w_per_k.",
-                    )
+        pairs.setdefault(pair, cond.origin)
+        if cond.origin is None:
+            check_parts(out, f"{path}.parts", cond.parts, materials)
         if cond.switch is not None:
             sw = cond.switch
             spath = f"{path}.switch"
@@ -240,18 +267,34 @@ def _check_totals(out: Out, graph: Graph) -> None:
 
 def _check_conductor_poses(out: Out, cond: ConductorDef, graph: Graph) -> None:
     """S4 and S5 of ``poses`` of a conductor. Inputs: out; cond; graph. Outputs: None."""
-    if cond.poses is None:
-        return
-    path = f"conductors[{cond.id}].poses"
-    if not cond.poses:
-        out.add("S5", path, "poses is empty; name at least one pose or leave the key out.")
-    seen: set[str] = set()
-    for pose in cond.poses:
-        if pose in seen:
-            out.add("S5", path, f"pose '{pose}' is named twice; name each pose once.")
-        seen.add(pose)
-        if pose not in graph.poses:
-            out.add("S4", path, f"pose '{pose}' is not in 'poses'; correct the name.")
+    if cond.poses is not None:
+        check_poses(out, f"conductors[{cond.id}].poses", cond.poses, graph)
+
+
+def _check_generated(out: Out, written: list[tuple[str, str]], graph: Graph) -> None:
+    """J3 and S3 of the ids ``expand_joints`` made.
+
+    Inputs: out; written (list[tuple[str, str]]): (id, path) of the written namespace;
+        graph. Outputs: None.
+    Notes: a generated id equal to a written id is J3 at the generated record's origin;
+        two equal generated ids are S3 (the second is reported).
+    """
+    taken = {value for value, _path in written}
+    made = [(n.id, n.origin) for n in graph.nodes if n.origin is not None]
+    made += [(c.id, c.origin) for c in graph.conductors if c.origin is not None]
+    entries: list[tuple[str, str]] = []
+    for value, origin in made:
+        assert origin is not None
+        if value in taken:
+            out.add(
+                "J3",
+                origin,
+                f"the joint makes id '{value}', which is also a written id; rename the joint "
+                "or the other record.",
+            )
+        else:
+            entries.append((value, origin))
+    check_unique(out, entries, "id")
 
 
 def _check_rule(out: Out, path: str, rule: ControlRule, graph: Graph, modes: set[str]) -> None:
@@ -357,8 +400,15 @@ def validate_graph(graph: Graph) -> list[Finding]:
     mount_node = None
     if graph.mount is not None:
         mount_node = graph.mount.node
-        if mount_node not in node_ids:
+        if mount_node is not None and mount_node not in node_ids:
             out.add("S4", "mount.node", f"node '{mount_node}' does not exist; correct it.")
+        if mount_node is not None and any(c.is_leg for c in graph.conductors):
+            out.add(
+                "S4",
+                "mount.node",
+                "the graph has mount legs (conductors with b 'mount'); leave out "
+                "'mount.node' or the legs.",
+            )
         footprint = graph.mount.footprint
         if footprint is not None:
             if footprint.id != FOOTPRINT_ID:
@@ -366,6 +416,8 @@ def validate_graph(graph: Graph) -> list[Finding]:
             space.append((footprint.id, "mount.footprint"))
     connected = {cond.a for cond in graph.conductors} | {cond.b for cond in graph.conductors}
     for node in graph.nodes:
+        if node.origin is not None:
+            continue
         base = f"nodes[{node.id}]"
         check_id(out, base, node.id, "node id")
         space.append((node.id, base))
@@ -419,11 +471,15 @@ def validate_graph(graph: Graph) -> list[Finding]:
         elif not is_linked:
             out.add("T4", base, "the node is tied to the rest by radiation only.")
     for cond in graph.conductors:
+        if cond.origin is not None:
+            continue
         check_id(out, f"conductors[{cond.id}]", cond.id, "conductor id")
         space.append((cond.id, f"conductors[{cond.id}]"))
         _check_conductor_poses(out, cond, graph)
     check_unique(out, space, "id")
-    check_conductors(out, graph.conductors, node_ids, graph.materials)
+    _check_generated(out, space, graph)
+    check_conductors(out, graph.conductors, node_ids, graph.materials, legs=True)
+    check_joints(out, graph)
     _check_controls(out, graph)
     _check_totals(out, graph)
     _check_m3(out, graph)

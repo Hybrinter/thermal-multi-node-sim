@@ -365,7 +365,9 @@ A cell that does not apply to a kind is empty. A bound row gives its temperature
 `t_max_c` and `t_min_c` and leaves the margins empty; a hot bound row gives the envelope
 load of the node and the beta and orbit angle where it occurs. The regime is `survival`
 when the schedule (or the mode of a bound) is `off`, else `operating`; a case with a
-control scheme is `operating`.
+control scheme is `operating`. `q_mount_mean_w` and `q_mount_max_w` are the mean and the
+largest value of the mount flow (payload to environment); with mount legs the flow is
+the sum of the legs at each time, so the largest value is that of the sum.
 
 The last six columns are empty for a case without a control scheme, and the same on
 every row of a case. The `duty` column before them was removed on 2026-12-02. `control`
@@ -503,7 +505,7 @@ Inputs (every command that loads files):
 | S1 | The file reads and is valid JSON; no key twice in one object | ERROR |
 | S2 | No unknown key; required keys present (every surface has a `finish`); types right | ERROR |
 | S3 | Ids well formed and unique; reserved names not used | ERROR |
-| S4 | Every reference resolves: nodes, materials, finishes, `masked_by`, poses, modes, schedules, control schemes, flux sets, `temp_c` keys `high` and `low`, the cases named by `like`, `end_of` and `until_settled` (same point, same environment, no cycle); in a control scheme the default and rule modes, the sensed nodes, and the rule's limit on each sensed node | ERROR |
+| S4 | Every reference resolves: nodes, materials, finishes, `masked_by`, poses, modes, schedules, control schemes, flux sets, `temp_c` keys `high` and `low`, the cases named by `like`, `end_of` and `until_settled` (same point, same environment, no cycle); in a control scheme the default and rule modes, the sensed nodes, and the rule's limit on each sensed node; a fastener's material; `mount` only as end `b` of a conductor (a mount leg); not both `mount.node` and mount legs; an environment mount with neither | ERROR |
 | S5 | Ranges: positive masses, conductances and lengths; absorptance and emittance in [0, 1]; both lives of an absorptance map; limit order; beta, durations; `max_orbits` not below `settle_confirm_orbits`; a rule's `sense` not empty and without a node twice, and its reset beyond its trip (below for a hot limit, above for a cold limit); the configuration values | ERROR |
 | S6 | Tags present and valid where required | ERROR |
 | S7 | Conductance above 100 W/K; two conductors between the same pair | WARN |
@@ -512,8 +514,12 @@ Inputs (every command that loads files):
 | T1 | Node with no conductor and no surface | ERROR |
 | T2 | Diffusion node with no mass | ERROR |
 | T3 | A diffusion node does not reach space or a boundary node through links that carry heat | ERROR |
-| T4 | Node with no surface; node tied to the rest by radiation only | INFO |
-| M1 | Sum of masses more than 1 percent off `totals.mass_kg` | WARN |
+| T4 | Node with no surface (the bolt nodes of a joint: once per joint); node tied to the rest by radiation only | INFO |
+| T5 | The graph has mount legs: the environment's `mount.g_w_per_k` is not used | INFO |
+| J1 | Joint: unknown fastener or node, `a` equal to `b`, `mount` as `a`, empty `head`, `thread`, `contact` or `bolts` | ERROR |
+| J2 | A bolt's `at_m` more than 5 mm outside the bounding box of the surfaces of its node `a` | WARN |
+| J3 | A node or conductor id made from a joint equals a written id | ERROR |
+| M1 | Sum of masses (bolts of joints included) more than 1 percent off `totals.mass_kg` | WARN |
 | M2 | Sum of power per mode more than 1 percent off `totals.power_w` | WARN |
 | M3 | A `size_m` mass item whose two largest dimensions match no surface of its node | WARN |
 | K1 | Sky region not well formed | ERROR |

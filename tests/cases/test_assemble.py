@@ -37,7 +37,7 @@ def test_chain_network_and_loads(chain_setup: EnvSetup, chain_points: dict[str, 
     assert net.node_names() == ("a", "b", "sink", "space")
     assert [c.name for c in net.conductors] == ["ab", "mount"]
     assert net.rad_links == ()
-    assert prob.mount_index == 1
+    assert prob.mount_indices == (1,)
     assert prob.mode == "on" and prob.control is None
     assert abs(prob.mean_loads_w[0] - 10.0) < 1e-9
     assert prob.schedule is not None and prob.schedule.period_s == prob.period_s

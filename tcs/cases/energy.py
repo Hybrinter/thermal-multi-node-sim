@@ -179,15 +179,34 @@ def max_rate(t_s: FloatArray, temps_k: FloatArray) -> FloatArray:
     return out
 
 
+def mount_flow(q_c: FloatArray, mount_indices: tuple[int, ...]) -> FloatArray:
+    """Mount flow at every time: the sum of the flows of the mount conductors.
+
+    Inputs: q_c (FloatArray, (T, L)): conductor flows, positive a to b; mount_indices
+        (tuple[int, ...]): conductor indices of the mount (not empty).
+    Outputs: FloatArray, (T, 1), W, positive payload to environment.
+    Notes: one index gives that column unchanged.
+    """
+    if len(mount_indices) == 1:
+        i = mount_indices[0]
+        one: FloatArray = q_c[:, i : i + 1]
+        return one
+    out: FloatArray = np.sum(q_c[:, list(mount_indices)], axis=1, keepdims=True)
+    return out
+
+
 def mount_stats(
-    t_s: FloatArray, q_c: FloatArray, mount_index: int | None
+    t_s: FloatArray, q_c: FloatArray, mount_indices: tuple[int, ...]
 ) -> tuple[float, float] | None:
     """Time mean and largest value of the mount flow (positive payload to environment).
 
-    Inputs: t_s (FloatArray, (T,)); q_c (FloatArray, (T, L)); mount_index (int | None).
+    Inputs: t_s (FloatArray, (T,)); q_c (FloatArray, (T, L)); mount_indices (tuple[int,
+        ...]): the legs or the one mount conductor.
     Outputs: (mean, max) in W, or None without a mount.
+    Notes: the flows of the legs are summed at each time first; the mean and the largest
+        value are of that sum (not a sum of per-leg maxima).
     """
-    if mount_index is None:
+    if not mount_indices:
         return None
-    q = q_c[:, mount_index : mount_index + 1]  # np.ndarray[float64, (T, 1)]
+    q = mount_flow(q_c, mount_indices)  # np.ndarray[float64, (T, 1)]
     return float(time_mean(t_s, q)[0]), float(np.max(q))

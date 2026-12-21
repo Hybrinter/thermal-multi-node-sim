@@ -30,6 +30,8 @@ kernel_shape, footprint_rect
     Written shapes to kernel shapes; raise ValueError for a shape that rule G1 rejects.
 pose_moves, placement_move
     The rigid moves ``x -> R x + t`` of every payload node and of the placement.
+site_point
+    A body-frame point of a node (``at_m``) in the site frame.
 place
     The whole placement; raises ValueError for anything rules G1 and G2 report (run them
     first).
@@ -48,7 +50,7 @@ import numpy as np
 from ..inputs.env_schema import Environment, Placement, SkyCap
 from ..inputs.graph_schema import Footprint, Graph, Rotation
 from ..inputs.graph_schema import Surface as WrittenSurface
-from ..inputs.shape_schema import AlignedRect, Coord, CylinderSide, Disc, Shape, TiltedRect
+from ..inputs.shape_schema import AlignedRect, Coord, CylinderSide, Disc, Shape, TiltedRect, Vec3
 from ..types import FloatArray
 from .shapes import CylinderSide as KernelSide
 from .shapes import (
@@ -210,6 +212,20 @@ def pose_moves(graph: Graph, pose_id: str) -> dict[str, Move]:
             if node.group is not None and node.group == rot.group:
                 moves[node.id] = _then(moves[node.id], step)
     return moves
+
+
+def site_point(graph: Graph, env: Environment, pose_id: str, node_id: str, point: Vec3) -> Vec3:
+    """A body-frame point of a payload node in the site frame.
+
+    Inputs: graph (Graph); env (Environment); pose_id (str); node_id (str): a node of the
+        graph; point (Vec3): body frame, m (``at_m`` of a node).
+    Outputs: Vec3: the point moved like the node's surfaces (the pose moves of its group,
+        then the placement), m.
+    Notes: raises ValueError for an unknown pose, KeyError for an unknown node.
+    """
+    r, t = _then(pose_moves(graph, pose_id)[node_id], placement_move(env.placement))
+    moved = r @ _vec(point) + t  # np.ndarray[float64, (3,)]
+    return float(moved[0]), float(moved[1]), float(moved[2])
 
 
 def _move(shape: KernelShape, move: Move) -> KernelShape:

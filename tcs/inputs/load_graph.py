@@ -16,21 +16,30 @@ Non-obvious behaviour:
       a number (equal at both lives) or ``{"bol": x, "eol": y}``. In the map a key that
       is not ``bol`` or ``eol`` is S2; a missing life is rule S5, reported here because
       the record keeps no trace of it (the missing value reads as 0).
+    - ``at_m`` (a node, a bolt) is 3 finite numbers; anything else is S2.
+    - ``fasteners`` and ``joints`` are read as written; ``expand_joints``
+      (``tcs.inputs.expand``) turns the bolts into nodes and conductors after this.
+    - ``mount.node`` is optional (a graph with mount legs leaves it out).
 
 Satisfies: spec 5.3, 5.5, rules S1 and S2 (thermal tool redesign).
 """
 
+import math
+
 from ..types import Severity, SwitchSense
 from .graph_schema import (
+    Bolt,
     ConductorDef,
     ConductorPart,
     ControlDef,
     ControlRule,
+    Fastener,
     Finish,
     Footprint,
     Graph,
     GraphMount,
     GraphNode,
+    Joint,
     LimitName,
     Limits,
     MassItem,
@@ -45,7 +54,16 @@ from .graph_schema import (
 )
 from .load_json import AXES, Json
 from .load_reader import Fields, Sink
-from .shape_schema import AlignedRect, Cylinder, CylinderSide, Direction, Disc, Shape, TiltedRect
+from .shape_schema import (
+    AlignedRect,
+    Cylinder,
+    CylinderSide,
+    Direction,
+    Disc,
+    Shape,
+    TiltedRect,
+    Vec3,
+)
 
 GRAPH_SCHEMA = "tcs-graph/1"
 SIDES: dict[str, CylinderSide] = {"out": CylinderSide.OUT, "in": CylinderSide.IN}
@@ -273,9 +291,25 @@ def _read_node(sink: Sink, raw: Json, path: str) -> GraphNode:
     mass = tuple(_read_mass_item(sink, item, p) for item, p in f.items("mass"))
     limit_fields = f.sub("limits", False)
     limits = None if limit_fields is None else _read_limits(limit_fields)
-    node = GraphNode(nid, label, group, view, mass, limits, read_surfaces(f), f.prov())
+    surfaces = read_surfaces(f)
+    at = read_point(f, "at_m") if f.has("at_m") else None
+    node = GraphNode(nid, label, group, view, mass, limits, surfaces, f.prov(), at)
     f.done()
     return node
+
+
+def read_point(f: Fields, key: str) -> Vec3:
+    """Read a required ``[x, y, z]`` point of finite numbers.
+
+    Inputs: f (Fields); key (str). Outputs: Vec3; zeros on error.
+    Notes: a value that is not 3 numbers, or a number too large to be finite (``1e999``
+    parses as infinity), is S2.
+    """
+    point = f.vec3(key)
+    if not all(math.isfinite(v) for v in point):
+        f.bad(key, "a list of 3 finite numbers")
+        return (0.0, 0.0, 0.0)
+    return point
 
 
 def _read_power(sink: Sink, raw: Json, path: str) -> PowerRow:
@@ -295,8 +329,11 @@ def _read_power(sink: Sink, raw: Json, path: str) -> PowerRow:
 
 
 def _read_mount(f: Fields) -> GraphMount:
-    """Read the graph ``mount``. Inputs: f (Fields). Outputs: GraphMount."""
-    node = f.text("node")
+    """Read the graph ``mount``. Inputs: f (Fields). Outputs: GraphMount.
+
+    Notes: ``node`` is optional (a graph with mount legs has none).
+    """
+    node = f.opt_text("node")
     footprint = None
     g = f.sub("footprint", False)
     if g is not None:
@@ -356,6 +393,48 @@ def _read_control(sink: Sink, cid: str, raw: Json, path: str) -> ControlDef:
     return control
 
 
+def _read_fastener(sink: Sink, fid: str, raw: Json, path: str) -> Fastener:
+    """Read one entry of ``fasteners``. Inputs: sink; fid (str); raw; path. Outputs: Fastener."""
+    f = Fields(sink, raw, path)
+    fastener = Fastener(fid, f.text("material"), f.number("mass_kg"), f.prov())
+    f.done()
+    return fastener
+
+
+def _read_bolt(sink: Sink, raw: Json, path: str) -> Bolt:
+    """Read one bolt of a joint. Inputs: sink; raw; path. Outputs: Bolt."""
+    f = Fields(sink, raw, path)
+    bolt = Bolt(read_point(f, "at_m"), f.text("a"), f.text("b"))
+    f.done()
+    return bolt
+
+
+def _read_parts(f: Fields, key: str, required: bool) -> tuple[ConductorPart, ...]:
+    """Read a list of conductor parts. Inputs: f; key (str); required (bool).
+
+    Outputs: tuple[ConductorPart, ...] (empty when absent or empty).
+    """
+    return tuple(read_part(f.sink, item, p) for item, p in f.items(key, required))
+
+
+def _read_joint(sink: Sink, raw: Json, path: str) -> Joint:
+    """Read one joint. Inputs: sink; raw; path. Outputs: Joint.
+
+    Notes: ``head``, ``thread`` and ``bolts`` are required keys (S2 when missing; an
+    empty list is rule J1); ``contact`` is optional (None when left out).
+    """
+    f = Fields(sink, raw, path)
+    jid, fastener = f.text("id"), f.text("fastener")
+    head = _read_parts(f, "head", True)
+    thread = _read_parts(f, "thread", True)
+    contact = _read_parts(f, "contact", False) if f.has("contact") else None
+    bolts = tuple(_read_bolt(sink, item, p) for item, p in f.items("bolts", True))
+    poses = f.texts("poses") if f.has("poses") else None
+    joint = Joint(jid, fastener, head, thread, contact, bolts, poses, f.prov())
+    f.done()
+    return joint
+
+
 def read_graph(sink: Sink, raw: Json) -> Graph:
     """Read a whole parsed graph file.
 
@@ -388,6 +467,10 @@ def read_graph(sink: Sink, raw: Json) -> Graph:
     controls = {
         cid: _read_control(sink, cid, item, path) for cid, item, path in f.entries("controls")
     }
+    fasteners = {
+        fid: _read_fastener(sink, fid, item, path) for fid, item, path in f.entries("fasteners")
+    }
+    joints = tuple(_read_joint(sink, item, path) for item, path in f.items("joints"))
     f.done()
     return Graph(
         sink.source,
@@ -403,4 +486,6 @@ def read_graph(sink: Sink, raw: Json) -> Graph:
         nodes,
         conductors,
         controls,
+        fasteners,
+        joints,
     )

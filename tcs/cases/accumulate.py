@@ -32,7 +32,7 @@ from ..network import loads_at_times
 from ..solve import OrbitSegment
 from ..types import FloatArray
 from .assemble import Problem
-from .energy import SECONDS_PER_MINUTE, boundary_inflow, link_flows, mode_energy
+from .energy import SECONDS_PER_MINUTE, boundary_inflow, link_flows, mode_energy, mount_flow
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -84,7 +84,8 @@ class Accumulator:
           state when the span is zero.
         - Largest rate: ``60 max_s max_j |T_(j+1) - T_j| / (t_(j+1) - t_j)``.
         - Mount flow: mean ``sum_s trapz(q_mount, t) / span``, largest ``max_s max_j
-          q_mount``.
+          q_mount``, with ``q_mount`` the sum of the mount legs at each time
+          (``energy.mount_flow``).
         - Run maximum and minimum over every row of every segment.
     """
 
@@ -162,9 +163,9 @@ class Accumulator:
         rate = np.abs(np.diff(temps, axis=0)) / np.diff(t)[:, None]  # (T - 1, N)
         self._rate = np.maximum(self._rate, np.max(rate, axis=0) * SECONDS_PER_MINUTE)
         self._span += float(t[-1] - t[0])
-        index = self._problem.mount_index
-        if index is not None:
-            q = q_c[:, index : index + 1]  # np.ndarray[float64, (T, 1)]
+        indices = self._problem.mount_indices
+        if indices:
+            q = mount_flow(q_c, indices)  # np.ndarray[float64, (T, 1)]
             self._mount_int += float(_trapz(q, t)[0])
             self._mount_max = max(self._mount_max, float(np.max(q)))
 
@@ -181,7 +182,7 @@ class Accumulator:
         span = self._span
         t_mean = self._int_t / span if span > 0.0 else self._start.copy()
         q_mount: tuple[float, float] | None = None
-        if self._problem.mount_index is not None:
+        if self._problem.mount_indices:
             mean = self._mount_int / span if span > 0.0 else self._mount_max
             q_mount = (mean, self._mount_max)
         return RunTotals(
