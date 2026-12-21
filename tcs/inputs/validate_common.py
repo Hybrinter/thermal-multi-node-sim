@@ -43,7 +43,8 @@ SEVERITY: dict[str, Severity] = {
     "T4": Severity.INFO, "M1": Severity.WARN, "M2": Severity.WARN, "M3": Severity.WARN,
     "K1": Severity.ERROR, "K2": Severity.ERROR, "K3": Severity.INFO, "O1": Severity.INFO,
     "O3": Severity.INFO, "P1": Severity.INFO, "P2": Severity.WARN, "J1": Severity.ERROR,
-    "J2": Severity.WARN, "J3": Severity.ERROR, "T5": Severity.INFO,
+    "J2": Severity.WARN, "J3": Severity.ERROR, "T5": Severity.INFO, "T6": Severity.ERROR,
+    "T7": Severity.INFO,
 }  # fmt: skip
 
 
@@ -204,6 +205,8 @@ def env_prov(env: Environment) -> list[ProvRecord]:
         records.append(ProvRecord(base, node.prov, node.kind is EnvNodeKind.DIFFUSION))
         if node.temp is not None:
             records.append(ProvRecord(f"{base}.temp_c", node.temp.prov, True))
+        if node.power is not None:
+            records.append(ProvRecord(f"{base}.power_w", node.power.prov, True))
         records += [ProvRecord(f"{base}.surfaces[{s.id}]", s.prov, True) for s in node.surfaces]
     for cond in env.conductors:
         records += _conductor_prov(cond, "conductors")

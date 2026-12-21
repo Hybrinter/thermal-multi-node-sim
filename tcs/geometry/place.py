@@ -7,6 +7,13 @@ frame, so a later move turns about a fixed body-frame pivot), then the environme
 placement (its rotations in order, each about its pivot, then the shift to ``origin_m``).
 Near surfaces of the environment are already in the site frame and are not moved.
 
+Receive-only. A near surface is receive-only (no rays start on it; ``Surface.receive_only``)
+unless its node sets ``near_exchange``: then it is placed with ``receive_only`` False and
+its row is traced and closed like a payload row, so it exchanges with every surface,
+near surfaces of other nodes included. Its kind stays ``NEAR`` (an environment surface,
+``origin`` near in the resolved graph); ``receive_only`` alone says whether it emits.
+A file without ``near_exchange`` places exactly as before, so its cache keys are unchanged.
+
 Holes. ``masked_by`` names surfaces (or ``mount_footprint``) whose placed shapes become the
 holes of the surface: a payload masking surface moves with its own node; the mount
 footprint moves with the placement only (it belongs to no group); a near masking surface
@@ -16,7 +23,8 @@ axis of its plane (the hole test accepts either facing).
 Classes
 -------
 SurfaceKind
-    PAYLOAD (emits, cast rays) or NEAR (an environment surface, receive only).
+    PAYLOAD (a surface of the graph) or NEAR (a surface of the environment; receive only
+    unless its node sets ``near_exchange``).
 PlacedSurface
     The kernel ``Surface`` with its node, kind, finish id and the object id used in
     findings.
@@ -73,7 +81,11 @@ Move = tuple[FloatArray, FloatArray]
 
 
 class SurfaceKind(enum.Enum):
-    """Payload surface (emits) or near surface of the environment (receives only)."""
+    """Payload surface (of the graph) or near surface (of the environment).
+
+    Notes: the kind says where a surface comes from, not whether it emits: a near
+    surface of a node with ``near_exchange`` emits (``Surface.receive_only`` False).
+    """
 
     PAYLOAD = "PAYLOAD"
     NEAR = "NEAR"
@@ -267,21 +279,27 @@ def placed_shapes(graph: Graph, env: Environment, pose_id: str) -> dict[str, Ker
     return shapes
 
 
-def _surface(written: WrittenSurface, shapes: dict[str, KernelShape], near: bool) -> Surface:
-    """Kernel surface with holes. Inputs: written; shapes; near (bool). Outputs: Surface."""
+def _surface(
+    written: WrittenSurface, shapes: dict[str, KernelShape], receive_only: bool
+) -> Surface:
+    """Kernel surface with holes.
+
+    Inputs: written; shapes; receive_only (bool): no rays start on it. Outputs: Surface.
+    """
     holes: list[FlatShape] = []
     for hole in written.masked_by:
         if hole not in shapes:
             raise ValueError(f"surface '{written.id}': hole '{hole}' does not exist")
         holes.append(_flat(shapes[hole], written.id, hole))
-    return Surface(written.id, shapes[written.id], tuple(holes), near)
+    return Surface(written.id, shapes[written.id], tuple(holes), receive_only)
 
 
 def place(graph: Graph, env: Environment, pose_id: str) -> PlacedGeometry:
     """Place a graph in an environment in one pose (site frame).
 
     Inputs: graph (Graph); env (Environment); pose_id (str).
-    Outputs: PlacedGeometry: payload surfaces (emitting) then near surfaces (receive only).
+    Outputs: PlacedGeometry: payload surfaces (emitting) then near surfaces (receive only,
+        or emitting when their node sets ``near_exchange``).
     Notes: raises ValueError for anything G1 or G2 reports; it does not check that holes
     fit (rule G2 does).
     """
@@ -296,11 +314,12 @@ def place(graph: Graph, env: Environment, pose_id: str) -> PlacedGeometry:
                 )
             )
     for env_node in env.nodes:
+        receive_only = not env_node.near_exchange
         for s in env_node.surfaces:
             obj = f"{env.source}:nodes[{env_node.id}].surfaces[{s.id}]"
             out.append(
                 PlacedSurface(
-                    _surface(s, shapes, True), env_node.id, SurfaceKind.NEAR, s.finish, obj
+                    _surface(s, shapes, receive_only), env_node.id, SurfaceKind.NEAR, s.finish, obj
                 )
             )
     return PlacedGeometry(pose_id, tuple(out))

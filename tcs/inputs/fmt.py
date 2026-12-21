@@ -94,7 +94,7 @@ HEAD: tuple[str, ...] = (
     "masked_by", "finish", "footprint", "material", "mass_kg", "size_m", "section_m",
     "length_m", "g_w_per_k", "count", "g_on_w_per_k", "g_off_w_per_k", "on_above_c",
     "off_below_c", "sense", "q_max_w", "starts_on", "limit", "trip_offset_k",
-    "reset_offset_k", "when", "w", "power_w", "cp_j_per_kg_k",
+    "reset_offset_k", "when", "w", "power_w", "near_exchange", "cp_j_per_kg_k",
     "k_w_per_m_k", "rho_kg_per_m3", "absorptance", "bol", "eol", "emittance", "min_temp_c",
     "solar_w_per_m2", "albedo", "olr_w_per_m2", "altitude_m", "albedo_sza_correction", "min",
     "max", "cold_survival_c", "cold_operating_c", "hot_operating_c", "hot_survival_c",

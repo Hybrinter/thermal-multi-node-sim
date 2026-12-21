@@ -1,10 +1,15 @@
-"""Static rules on one environment file: S3 to S7, T1, T4, K1 to K3, O3.
+"""Static rules on one environment file: S3 to S7, T1, T4, T6, T7, K1 to K3, O3.
 
 Non-obvious behaviour:
     - Node, surface, conductor and sky-region ids share one namespace (S3).
     - ``masked_by`` of a near surface names another near surface or ``mount_footprint``
       (whether the graph has a footprint is checked on the combination).
     - ``temp_c`` of a boundary node has exactly the keys ``high`` and ``low`` (S4).
+    - ``power_w`` of a node: on a boundary node T6 (ERROR); like ``temp_c`` exactly the
+      keys ``high`` and ``low`` (S4); every value finite and at least 0 (S5, the path
+      names the side). ``1e999`` parses to infinity, so S5 also tests finiteness.
+    - ``near_exchange`` on a node without surfaces is T7 (INFO): the key has no effect,
+      like a finish no surface uses (O3), and nothing about the result is wrong.
     - ``poses``, when written, is not empty and names no pose twice (S5); whether each
       is a pose of the graph is checked on the combination.
     - A near surface without ``finish`` is an S2 ERROR of the loader; here S4 checks
@@ -16,7 +21,7 @@ Non-obvious behaviour:
 
 Functions: directions, inside, validate_env.
 
-Satisfies: spec 5.1, 5.14 rules S3-S7, T1, T4, K1-K3, O3 for environment files.
+Satisfies: spec 5.1, 5.14 rules S3-S7, T1, T4, T6, T7, K1-K3, O3 for environment files.
 """
 
 import math
@@ -141,6 +146,37 @@ def _check_temps(out: Out, base: str, node: EnvNode) -> None:
         )
 
 
+def _check_power(out: Out, base: str, node: EnvNode) -> None:
+    """T6, S4 and S5 of ``power_w``. Inputs: out; base; node. Outputs: None.
+
+    Notes: T6 on a boundary node (its temperature is fixed, the power would go
+    nowhere); both sides present and no other key (S4); every value finite and at
+    least 0 (S5).
+    """
+    if node.power is None:
+        return
+    path = f"{base}.power_w"
+    if node.kind is EnvNodeKind.BOUNDARY:
+        out.add(
+            "T6",
+            path,
+            "a boundary node has a fixed temperature, so power on it goes nowhere; remove "
+            "power_w or make the node a diffusion node.",
+        )
+    for side in Side:
+        word = side.value.lower()
+        if side not in node.power.w:
+            out.add("S4", path, f"no power for side '{word}'; add it.")
+        elif not math.isfinite(node.power.w[side]) or node.power.w[side] < 0.0:
+            out.add("S5", f"{path}.{word}", "power_w must be a finite number of 0 W or more.")
+    for key in node.power.other_keys:
+        out.add(
+            "S4",
+            f"{path}.{key}",
+            f"'{key}' is not a side; power_w has exactly the keys 'high' and 'low'.",
+        )
+
+
 def _check_sky(out: Out, env: Environment, kinds: dict[str, EnvNodeKind]) -> None:
     """K1, K2, K3 and the S4 of region nodes. Inputs: out; env; kinds. Outputs: None."""
     dirs = directions(K3_DIRECTIONS)
@@ -174,7 +210,7 @@ def validate_env(env: Environment) -> list[Finding]:
     """Static rules on one environment (no graph, no study).
 
     Inputs: env (Environment).
-    Outputs: list[Finding] of rules S3-S7, T1, T4, K1-K3, O3.
+    Outputs: list[Finding] of rules S3-S7, T1, T4, T6, T7, K1-K3, O3.
     """
     out = Out(env.source)
     kinds = {node.id: node.kind for node in env.nodes}
@@ -201,6 +237,14 @@ def validate_env(env: Environment) -> list[Finding]:
         check_id(out, base, node.id, "node id")
         space.append((node.id, base))
         _check_temps(out, base, node)
+        _check_power(out, base, node)
+        if node.near_exchange and not node.surfaces:
+            out.add(
+                "T7",
+                f"{base}.near_exchange",
+                "the node has no surface, so near_exchange has no effect; add its surfaces "
+                "or remove the key.",
+            )
         if node.heat_capacity_j_per_k is not None and node.heat_capacity_j_per_k <= 0.0:
             out.add("S5", f"{base}.heat_capacity_j_per_k", "heat capacity must be above 0.")
         for surface in node.surfaces:

@@ -18,7 +18,8 @@ Cylinder
     toward the axis).
 Surface
     Id, shape, holes (coplanar rectangles or discs inside a rectangle or disc) and the
-    ``receive_only`` flag (near surfaces of an environment cast no rays).
+    ``receive_only`` flag (near surfaces of an environment cast no rays, unless their
+    node sets ``near_exchange``).
 
 Functions
 ---------
@@ -128,7 +129,8 @@ class Surface:
 
     Fields: id (str), unique; shape (Shape); holes (tuple[FlatShape, ...]), coplanar
     rectangles or discs inside a flat shape, empty for a cylinder; receive_only (bool),
-    True for near surfaces of an environment, which cast no rays.
+    True for near surfaces of an environment, which cast no rays (False for those of a
+    node with ``near_exchange``: they are traced like payload surfaces).
     """
 
     id: str
