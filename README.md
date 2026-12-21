@@ -536,8 +536,8 @@ Geometry (`check`, and `run` before the solve):
 
 | Id | Rule | Severity |
 |---|---|---|
-| G1 | A shape does not build (plane, spans, edges, radius, unit normal) | ERROR |
-| G2 | A hole is not in the plane of its surface and inside it, in every pose used; holes of one surface overlap | ERROR |
+| G1 | A shape does not build (plane, spans, edges, radius, unit normal; a triangle with a zero, parallel or non-finite edge) | ERROR |
+| G2 | A hole is not a rectangle or a disc, or not in the plane of its surface and inside it, in every pose used; holes of one surface overlap | ERROR |
 | G3 | Two surfaces in one plane, facing the same way, overlap after holes | ERROR |
 | G4 | Payload coordinate beyond +/- 5 m; area below 1e-6 m^2 (ERROR at 0 or less) | WARN |
 | K4 | A near surface farther than 5 m from the payload | WARN |
@@ -816,8 +816,10 @@ Physics:
   inside of the cylinder, so the visibility of a cylinder near its horizon depends on
   what is inside it (at most about 0.6 percent of its Sun load). Close an open barrel with
   disc surfaces, or the trace reports back hits (rule G5).
-- Shapes are rectangles, discs and cylinders. Holes are written in the file (`masked_by`);
-  there is no automatic contact detection. Rules G3 and G5 find most mistakes.
+- Shapes are rectangles, triangles, discs and cylinders. A curved or sloped outline is
+  approximated by these (a stepped outline as rectangles plus triangles). Holes are
+  written in the file (`masked_by`), as rectangles or discs; there is no automatic
+  contact detection. Rules G3 and G5 find most mistakes.
 
 Sky regions:
 

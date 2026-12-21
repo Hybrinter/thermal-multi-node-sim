@@ -44,11 +44,13 @@ from ..inputs.graph_schema import ConductorDef, Finish, Graph, Material, Provena
 from ..inputs.shape_schema import (
     AlignedRect,
     Coord,
+    Cylinder,
     CylinderSide,
     Direction,
     Disc,
     Shape,
     TiltedRect,
+    Triangle,
 )
 from ..inputs.validate import ValidationReport
 from ..inputs.validate_tables import ProvenanceRow
@@ -119,9 +121,9 @@ def written_shape(shape: Shape) -> JsonObj:
     """A surface shape as written in its file (metres; no pose and no placement applied).
 
     Inputs: shape (Shape): the written form.
-    Outputs: dict with ``form`` (``aligned``, ``tilted``, ``disc`` or ``cylinder``) and the
-    keys of that form as in the file; a normal or axis is its axis name when one was
-    written, else the vector.
+    Outputs: dict with ``form`` (``aligned``, ``tilted``, ``tri``, ``disc`` or
+    ``cylinder``) and the keys of that form as in the file; a normal or axis is its axis
+    name when one was written, else the vector.
     """
     if isinstance(shape, AlignedRect):
         return {
@@ -138,6 +140,13 @@ def written_shape(shape: Shape) -> JsonObj:
             "edge_u_m": [sig(v) for v in shape.edge_u_m],
             "edge_v_m": [sig(v) for v in shape.edge_v_m],
         }
+    if isinstance(shape, Triangle):
+        return {
+            "form": "tri",
+            "corner_m": [sig(v) for v in shape.corner_m],
+            "edge_u_m": [sig(v) for v in shape.edge_u_m],
+            "edge_v_m": [sig(v) for v in shape.edge_v_m],
+        }
     if isinstance(shape, Disc):
         return {
             "form": "disc",
@@ -145,14 +154,16 @@ def written_shape(shape: Shape) -> JsonObj:
             "normal": _direction(shape.normal),
             "radius_m": sig(shape.radius_m),
         }
-    return {
-        "form": "cylinder",
-        "center_m": [sig(v) for v in shape.center_m],
-        "axis": _direction(shape.axis),
-        "radius_m": sig(shape.radius_m),
-        "length_m": sig(shape.length_m),
-        "side": "out" if shape.side is CylinderSide.OUT else "in",
-    }
+    if isinstance(shape, Cylinder):
+        return {
+            "form": "cylinder",
+            "center_m": [sig(v) for v in shape.center_m],
+            "axis": _direction(shape.axis),
+            "radius_m": sig(shape.radius_m),
+            "length_m": sig(shape.length_m),
+            "side": "out" if shape.side is CylinderSide.OUT else "in",
+        }
+    raise ValueError(f"unknown shape {shape!r}")
 
 
 def _surfaces(surfaces: Sequence[Surface]) -> JsonObj:

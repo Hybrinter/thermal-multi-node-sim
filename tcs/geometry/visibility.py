@@ -214,20 +214,28 @@ def emitter_corners(surface: Surface) -> FloatArray:
     """Corners of a flat region of the plane of a surface that holds its sample points.
 
     Inputs: surface (Surface).
-    Outputs: FloatArray, (4, 3): the four corners of a rectangle, or of the square
-    ``centre +- r e1 +- r e2`` around a disc (``e1``, ``e2`` of ``perpendicular_basis``,
-    as in ``visibility_points``); (0, 3) for a cylinder (no pruning).
-    Notes: holes of the surface are ignored: they only remove points.
+    Outputs: FloatArray, (K, 3): the four corners of a rectangle, the three vertices of a
+    triangle, or the four corners of the square ``centre +- r e1 +- r e2`` around a disc
+    (``e1``, ``e2`` of ``perpendicular_basis``, as in ``visibility_points``); (0, 3) for
+    a cylinder (no pruning).
+    Notes: holes of the surface are ignored: they only remove points. The kernel's
+    pruning needs a convex region whose corners bound every affine function of the
+    sample points, so any number of corners works.
     """
     sh = surface.shape
     if sh.kind is ShapeKind.RECT:
         c, u, v = sh.corner, sh.edge_u, sh.edge_v
         return np.array([c, c + u, c + v, (c + u) + v])
+    if sh.kind is ShapeKind.TRI:
+        c, u, v = sh.corner, sh.edge_u, sh.edge_v
+        return np.array([c, c + u, c + v])
     if sh.kind is ShapeKind.DISC:
         e1, e2 = perpendicular_basis(sh.normal)
         r = sh.radius_m
         return np.array([sh.center + (a * r) * e1 + (b * r) * e2 for a in (-1, 1) for b in (-1, 1)])
-    return np.zeros((0, 3), dtype=np.float64)
+    if sh.kind is ShapeKind.CYLINDER:
+        return np.zeros((0, 3), dtype=np.float64)
+    raise ValueError(f"surface {surface.id}: unknown shape kind {sh.kind}")
 
 
 def visibility_row_numpy(plan: VisibilityPlan, i: int) -> VisibilityRow:

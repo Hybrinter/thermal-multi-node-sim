@@ -3,11 +3,13 @@
 Static rules (``static_checks``, per environment and every pose used):
     - G1 (ERROR): every written shape builds (``place.kernel_shape``): an aligned rectangle
       with a signed axis-name normal, one plane value and two ordered spans; a tilted
-      rectangle with non-zero perpendicular edges; a disc or cylinder with a positive
+      rectangle with non-zero perpendicular edges; a triangle with finite, non-zero,
+      non-parallel edges (``shapes.TRI_MIN_SINE``); a disc or cylinder with a positive
       radius (and length) and a written normal or axis of unit length (to 1e-6); a mount
       footprint with one plane value; a pose or placement axis that is not zero. With any
       G1 finding the other rules are skipped (nothing can be placed).
-    - G2 (ERROR): a hole is flat, its parent is flat, and it lies in the parent's plane
+    - G2 (ERROR): a hole is a rectangle or a disc (a cylinder or a triangle is not), its
+      parent is flat (a triangle may have holes), and it lies in the parent's plane
       and inside it (``holes.hole_problem``) in every pose used; holes of one surface do
       not overlap. One finding per problem, listing the poses where it occurs.
     - G3 (ERROR): two flat surfaces in one plane facing the same way overlap after holes.
@@ -178,6 +180,10 @@ def _pose_problems(
             hole = shapes[hid]
             if hole.kind is ShapeKind.CYLINDER:
                 out.append(("G2", objs[s.id], f"hole '{hid}' is a cylinder; a hole must be flat"))
+                continue
+            if hole.kind is ShapeKind.TRI:
+                message = f"hole '{hid}' is a triangle; a hole must be a rectangle or a disc"
+                out.append(("G2", objs[s.id], message))
                 continue
             problem = hole_problem(shapes[s.id], hole)
             if problem is not None:

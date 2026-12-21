@@ -227,8 +227,10 @@ function sizeText(g) {
   const f = g.form || g.shape;
   if (f === 'aligned') return [g.x_m, g.y_m, g.z_m].filter(Array.isArray).map((c) => mm(c[1] - c[0])).join(' ' + MUL + ' ') + ' mm';
   if (f === 'rect' || f === 'tilted') return mm(vlen(g.edge_u_m)) + ' ' + MUL + ' ' + mm(vlen(g.edge_v_m)) + ' mm';
+  if (f === 'tri') return 'triangle, sides ' + [g.edge_u_m, g.edge_v_m, vsub(g.edge_v_m, g.edge_u_m)].map((e) => mm(vlen(e))).join(' / ') + ' mm';
   if (f === 'disc') return 'dia ' + mm(2 * g.radius_m) + ' mm';
-  return 'dia ' + mm(2 * g.radius_m) + ' ' + MUL + ' ' + mm(g.length_m) + ' mm long';
+  if (f === 'cylinder') return 'dia ' + mm(2 * g.radius_m) + ' ' + MUL + ' ' + mm(g.length_m) + ' mm long';
+  throw new Error('unknown shape ' + f);
 }
 /* Box [[lo, hi] x 3] in metres of a placed shape (resolved geometry) or of a shape as written. */
 function shapeBox(g) {
@@ -238,6 +240,11 @@ function shapeBox(g) {
     const c = g.corner_m, ps = [c, vadd(c, g.edge_u_m), vadd(c, g.edge_v_m), vadd(vadd(c, g.edge_u_m), g.edge_v_m)];
     return [0, 1, 2].map((k) => [Math.min.apply(null, ps.map((p) => p[k])), Math.max.apply(null, ps.map((p) => p[k]))]);
   }
+  if (f === 'tri') {
+    const c = g.corner_m, ps = [c, vadd(c, g.edge_u_m), vadd(c, g.edge_v_m)];
+    return [0, 1, 2].map((k) => [Math.min.apply(null, ps.map((p) => p[k])), Math.max.apply(null, ps.map((p) => p[k]))]);
+  }
+  if (f !== 'disc' && f !== 'cylinder') throw new Error('unknown shape ' + f);
   const a = dirVec(f === 'disc' ? g.normal : g.axis), hl = f === 'cylinder' ? g.length_m / 2 : 0;
   return [0, 1, 2].map((k) => { const e = Math.abs(a[k]) * hl + g.radius_m * Math.sqrt(Math.max(0, 1 - a[k] * a[k])); return [g.center_m[k] - e, g.center_m[k] + e]; });
 }
@@ -566,6 +573,13 @@ function addSurface(si, ni, sf) {
     rec.loops = [[c, vadd(c, u), vadd(vadd(c, u), v), vadd(c, v)]];
     const holes = (g.holes || []).map((hg) => holeRec(c, u, v, hg)).filter(Boolean);
     push(c, u, v, rec.n, 0, holes.length ? holes : null);
+  } else if (g.shape === 'tri') {
+    /* kind 2: the half a >= 0, b >= 0, a + b <= 1 of the parallelogram (c, u, v); normal u x v. */
+    const c = g.corner_m, u = g.edge_u_m, v = g.edge_v_m;
+    rec.n = sf.normal ? sf.normal : unit(cross(u, v));
+    rec.loops = [[c, vadd(c, u), vadd(c, v)]];
+    const holes = (g.holes || []).map((hg) => holeRec(c, u, v, hg)).filter(Boolean);
+    push(c, u, v, rec.n, 2, holes.length ? holes : null);
   } else if (g.shape === 'disc') {
     rec.n = unit(sf.normal ? sf.normal : g.normal); const e = basis(rec.n);
     const u = vmul(e[0], g.radius_m), v = vmul(e[1], g.radius_m);
@@ -582,7 +596,7 @@ function addSurface(si, ni, sf) {
       const tm = 2 * Math.PI * (k + 0.5) / N;
       push(r0[k], vsub(r0[(k + 1) % N], r0[k]), vmul(a, g.length_m), vmul(vadd(vmul(e[0], Math.cos(tm)), vmul(e[1], Math.sin(tm))), sg), 0, null);
     }
-  } else return;
+  } else throw new Error('unknown shape ' + g.shape);
   for (const lp of rec.loops) for (const p of lp) rec.pts.push(p);
   G.surfs[si] = rec; G.nodes[ni].surfs.push(si);
 }
@@ -682,23 +696,23 @@ function raster(list, c, sc, W, H, zb, ib, cut) {
     const det = sux * svy - suy * svx;
     if (Math.abs(det) < 1e-4) continue;
     let x0, x1, y0, y1;
-    if (p.kind === 0) {
+    if (p.kind === 0 || p.kind === 2) {
       x0 = s0x + Math.min(0, sux) + Math.min(0, svx); x1 = s0x + Math.max(0, sux) + Math.max(0, svx);
       y0 = s0y + Math.min(0, suy) + Math.min(0, svy); y1 = s0y + Math.max(0, suy) + Math.max(0, svy);
-    } else {
+    } else if (p.kind === 1) {
       const ex = Math.hypot(sux, svx), ey = Math.hypot(suy, svy); x0 = s0x - ex; x1 = s0x + ex; y0 = s0y - ey; y1 = s0y + ey;
-    }
+    } else throw new Error('unknown primitive kind ' + p.kind);
     x0 = Math.max(0, Math.floor(x0)); x1 = Math.min(W - 1, Math.ceil(x1)); y0 = Math.max(0, Math.floor(y0)); y1 = Math.min(H - 1, Math.ceil(y1));
     if (x0 > x1 || y0 > y1) continue;
     /* A sheet written as two faces in one plane: the face seen from its emitting side wins by 0.02 mm. */
-    const d0 = dot(o, V) + (dot(p.n, V) > 0 ? 2e-5 : 0), du = dot(p.eu, V), dv = dot(p.ev, V), dax = svy / det, dbx = -suy / det, disc = p.kind === 1, holes = p.holes, k = p.k;
+    const d0 = dot(o, V) + (dot(p.n, V) > 0 ? 2e-5 : 0), du = dot(p.eu, V), dv = dot(p.ev, V), dax = svy / det, dbx = -suy / det, disc = p.kind === 1, tri = p.kind === 2, holes = p.holes, k = p.k;
     let w0 = 0, wu = 0, wv = 0, thr = 0;
     if (cut) { w0 = cut.sg * p.o[cut.k]; wu = cut.sg * p.eu[cut.k]; wv = cut.sg * p.ev[cut.k]; thr = cut.thr; }
     for (let y = y0; y <= y1; y += 1) {
       const py = y + 0.5 - s0y, px = x0 + 0.5 - s0x;
       let a = (px * svy - py * svx) / det, b = (py * sux - px * suy) / det, i = y * W + x0;
       for (let x = x0; x <= x1; x += 1, i += 1, a += dax, b += dbx) {
-        if (disc ? a * a + b * b > 1 : (a < 0 || a > 1 || b < 0 || b > 1)) continue;
+        if (disc ? a * a + b * b > 1 : (tri ? (a < 0 || b < 0 || a + b > 1) : (a < 0 || a > 1 || b < 0 || b > 1))) continue;
         const d = d0 + a * du + b * dv;
         if (d <= zb[i]) continue;
         if (cut && w0 + a * wu + b * wv > thr) continue;
@@ -1270,8 +1284,9 @@ function bands(b) { return num(b.solar, 4) + ' / ' + num(b.albedo, 4) + ' / ' + 
 function writtenRows(w) {
   if (w.form === 'aligned') return [['normal', dirText(w.normal)]].concat([['x', w.x_m], ['y', w.y_m], ['z', w.z_m]].map(([k, c]) => [k, Array.isArray(c) ? span(c) : '= ' + mm(c) + ' (the plane)']));
   const v3 = (a) => '[' + a.map(mm).join(', ') + ']';
-  if (w.form === 'tilted') return [['corner', v3(w.corner_m)], ['edge u', v3(w.edge_u_m)], ['edge v', v3(w.edge_v_m)]];
+  if (w.form === 'tilted' || w.form === 'tri') return [['corner', v3(w.corner_m)], ['edge u', v3(w.edge_u_m)], ['edge v', v3(w.edge_v_m)]];
   if (w.form === 'disc') return [['centre', v3(w.center_m)], ['normal', dirText(w.normal)], ['radius', mm(w.radius_m)]];
+  if (w.form !== 'cylinder') throw new Error('unknown shape ' + w.form);
   return [['centre', v3(w.center_m)], ['axis', dirText(w.axis)], ['radius', mm(w.radius_m)], ['length', mm(w.length_m)], ['side', w.side]];
 }
 function panelSurf(body, r, id) {

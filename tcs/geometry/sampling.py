@@ -4,6 +4,10 @@ Functions
 ---------
 sample_uniform
     Maps uniform numbers in [0, 1)^2 to area-uniform points and their emitting normals.
+    A triangle folds the unit square onto its lower half: ``(r0, r1)`` with ``r0 + r1 >
+    1`` becomes ``(1 - r0, 1 - r1)``, and the point is ``corner + r0 u + r1 v``. The fold
+    is a reflection, so it keeps the area measure: no number is rejected and each start
+    still uses exactly the two numbers of its pair.
 sample_starts
     Area-uniform ray starts of a surface with start points inside holes rejected and
     redrawn in batches from the given generator; the sequence of draws depends only on
@@ -11,16 +15,21 @@ sample_starts
 cosine_directions
     Diffuse (cosine-weighted) directions about per-point normals.
 flux_facets
-    Flux facets (unit normal, area share) of a surface: one for a rectangle or disc, 12
-    azimuth sectors for a cylinder. Sector k is centred on azimuth ``(k + 0.5) 30 deg``
+    Flux facets (unit normal, area share) of a surface: one for a rectangle, triangle or
+    disc, 12 azimuth sectors for a cylinder. Sector k is centred on azimuth ``(k + 0.5) 30 deg``
     from ``e1`` of ``perpendicular_basis(axis)`` toward ``e2``.
+tri_cells
+    Edge coordinates of the centroids of the ``n^2`` congruent cells of a triangle (also
+    the overlap grid of ``overlap.py``).
 refine_factor
     The refinement factor ``k`` of a point count ``36 k^2``; ValueError for any other count.
 visibility_points
     The ``36 k^2`` sample points of a surface for the visibility map with the facet each
-    belongs to: rectangle ``6k x 6k`` cell centres; disc ``3k`` equal-area rings x ``12k``
-    azimuths at the area centroid of each annular sector cell; cylinder ``12k`` equal
-    sectors x ``3k`` axial cells at the cell centres, sector ``s`` in flux facet ``s // k``
+    belongs to: rectangle ``6k x 6k`` cell centres; triangle the centroids of the
+    ``(6k)^2`` congruent cells cut by lines parallel to its sides; disc ``3k`` equal-area
+    rings x ``12k`` azimuths at the area centroid of each annular sector cell; cylinder
+    ``12k`` equal sectors x ``3k`` axial cells at the cell centres, sector ``s`` in flux
+    facet ``s // k``
     (so each of the 12 facets holds ``k`` angular x ``3k`` axial points). ``k = 1`` gives
     the original 36-point layout bit for bit, in the same order. Points strictly inside a
     hole are dropped.
@@ -87,6 +96,14 @@ def sample_uniform(shape: Shape, r: FloatArray) -> tuple[FloatArray, FloatArray]
         nvec = np.cross(shape.edge_u, shape.edge_v)  # np.ndarray[float64, (3,)]
         nvec = nvec / float(np.linalg.norm(nvec))
         return points, np.broadcast_to(nvec, (n, 3)).copy()
+    if shape.kind is ShapeKind.TRI:
+        fold = (r[:, 0:1] + r[:, 1:2]) > 1.0  # np.ndarray[bool, (N, 1)]
+        a = np.where(fold, 1.0 - r[:, 0:1], r[:, 0:1])  # np.ndarray[float64, (N, 1)]
+        b = np.where(fold, 1.0 - r[:, 1:2], r[:, 1:2])  # np.ndarray[float64, (N, 1)]
+        points = shape.corner + a * shape.edge_u + b * shape.edge_v
+        nvec = np.cross(shape.edge_u, shape.edge_v)
+        nvec = nvec / float(np.linalg.norm(nvec))
+        return points, np.broadcast_to(nvec, (n, 3)).copy()
     if shape.kind is ShapeKind.DISC:
         e1, e2 = perpendicular_basis(shape.normal)
         rad = shape.radius_m * np.sqrt(r[:, 0])  # np.ndarray[float64, (N,)]
@@ -95,12 +112,14 @@ def sample_uniform(shape: Shape, r: FloatArray) -> tuple[FloatArray, FloatArray]
             shape.center + (rad * np.cos(phi))[:, None] * e1 + (rad * np.sin(phi))[:, None] * e2
         )
         return points, np.broadcast_to(shape.normal, (n, 3)).copy()
-    phi = 2.0 * math.pi * r[:, 0]
-    radial = _radial(shape.axis, phi)  # np.ndarray[float64, (N, 3)]
-    along = (r[:, 1] - 0.5) * shape.length_m  # np.ndarray[float64, (N,)]
-    points = shape.center + shape.radius_m * radial + along[:, None] * shape.axis
-    sign = 1.0 if shape.side is CylinderSide.OUT else -1.0
-    return points, sign * radial
+    if shape.kind is ShapeKind.CYLINDER:
+        phi = 2.0 * math.pi * r[:, 0]
+        radial = _radial(shape.axis, phi)  # np.ndarray[float64, (N, 3)]
+        along = (r[:, 1] - 0.5) * shape.length_m  # np.ndarray[float64, (N,)]
+        points = shape.center + shape.radius_m * radial + along[:, None] * shape.axis
+        sign = 1.0 if shape.side is CylinderSide.OUT else -1.0
+        return points, sign * radial
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def sample_starts(
@@ -179,8 +198,10 @@ def flux_facets(surface: Surface) -> tuple[FloatArray, FloatArray]:
         phi = 2.0 * math.pi * (np.arange(N_SECTORS) + 0.5) / N_SECTORS  # (F,)
         sign = 1.0 if shape.side is CylinderSide.OUT else -1.0
         return sign * _radial(shape.axis, phi), np.full(N_SECTORS, 1.0 / N_SECTORS)
-    _, normals = sample_uniform(shape, np.full((1, 2), 0.5))
-    return normals, np.ones(1)
+    if shape.kind is ShapeKind.RECT or shape.kind is ShapeKind.TRI or shape.kind is ShapeKind.DISC:
+        _, normals = sample_uniform(shape, np.full((1, 2), 0.5))
+        return normals, np.ones(1)
+    raise ValueError(f"surface {surface.id}: unknown shape kind {shape.kind}")
 
 
 def refine_factor(points_per_surface: int) -> int:
@@ -222,6 +243,31 @@ def _disc_cells(radius_m: float, refine: int) -> tuple[FloatArray, FloatArray]:
     return rho, phi
 
 
+def tri_cells(n: int) -> tuple[FloatArray, FloatArray]:
+    """Return the edge coordinates of the centroids of the ``n^2`` cells of a triangle.
+
+    Inputs: n (int), cells per edge, >= 1.
+    Outputs: (a, b), each FloatArray (n^2,): the point is ``corner + a u + b v``.
+    Notes: lines parallel to the three sides at steps of ``1 / n`` cut the triangle into
+    ``n^2`` congruent triangles of equal area: ``n (n + 1) / 2`` upright cells ``(i, j)``,
+    ``i + j <= n - 1``, with centroid ``((i + 1/3) / n, (j + 1/3) / n)``, then ``n (n - 1)
+    / 2`` inverted cells, ``i + j <= n - 2``, with centroid ``((i + 2/3) / n, (j + 2/3) /
+    n)``; each group in ascending ``i``, then ``j``. Every centroid is strictly inside.
+    """
+    up_a: list[float] = []
+    up_b: list[float] = []
+    dn_a: list[float] = []
+    dn_b: list[float] = []
+    for i in range(n):
+        for j in range(n - i):
+            up_a.append((i + 1.0 / 3.0) / n)
+            up_b.append((j + 1.0 / 3.0) / n)
+            if i + j <= n - 2:
+                dn_a.append((i + 2.0 / 3.0) / n)
+                dn_b.append((j + 2.0 / 3.0) / n)
+    return np.array(up_a + dn_a), np.array(up_b + dn_b)
+
+
 def visibility_points(surface: Surface, refine: int) -> MapPoints:
     """Return the visibility sample points of a surface and its facets.
 
@@ -244,6 +290,10 @@ def visibility_points(surface: Surface, refine: int) -> MapPoints:
             shape.corner + uu.reshape(-1, 1) * shape.edge_u + vv.reshape(-1, 1) * shape.edge_v
         )  # np.ndarray[float64, (36 k^2, 3)]
         facet = np.zeros(points.shape[0], dtype=np.int64)  # np.ndarray[int64, (36 k^2,)]
+    elif shape.kind is ShapeKind.TRI:
+        a, b = tri_cells(GRID_RECT * refine)
+        points = shape.corner + a[:, None] * shape.edge_u + b[:, None] * shape.edge_v
+        facet = np.zeros(points.shape[0], dtype=np.int64)
     elif shape.kind is ShapeKind.DISC:
         e1, e2 = perpendicular_basis(shape.normal)
         rho, phi = _disc_cells(shape.radius_m, refine)
@@ -251,7 +301,7 @@ def visibility_points(surface: Surface, refine: int) -> MapPoints:
             shape.center + (rho * np.cos(phi))[:, None] * e1 + (rho * np.sin(phi))[:, None] * e2
         )
         facet = np.zeros(points.shape[0], dtype=np.int64)
-    else:
+    elif shape.kind is ShapeKind.CYLINDER:
         sectors = N_SECTORS * refine
         axial = CYL_AXIAL * refine
         phi = 2.0 * math.pi * (np.arange(sectors) + 0.5) / sectors  # (12k,)
@@ -263,6 +313,8 @@ def visibility_points(surface: Surface, refine: int) -> MapPoints:
             + np.tile(along, sectors)[:, None] * shape.axis
         )
         facet = np.repeat(np.arange(N_SECTORS, dtype=np.int64), refine * axial)
+    else:
+        raise ValueError(f"surface {surface.id}: unknown shape kind {shape.kind}")
     if surface.holes:
         keep = ~in_any_hole(surface, points)  # np.ndarray[bool, (P,)]
         points, facet = points[keep], facet[keep]

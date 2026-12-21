@@ -194,12 +194,16 @@ def totals_record(graph: Graph, placed: PlacedGeometry) -> dict[str, JsonValue]:
 
 
 def shape_word(shape: KernelShape) -> str:
-    """``rect``, ``disc`` or ``cylinder``. Inputs: shape. Outputs: str."""
+    """``rect``, ``tri``, ``disc`` or ``cylinder``. Inputs: shape. Outputs: str."""
     if shape.kind is ShapeKind.RECT:
         return "rect"
+    if shape.kind is ShapeKind.TRI:
+        return "tri"
     if shape.kind is ShapeKind.DISC:
         return "disc"
-    return "cylinder"
+    if shape.kind is ShapeKind.CYLINDER:
+        return "cylinder"
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def _v(values: FloatArray) -> JsonValue:
@@ -216,6 +220,13 @@ def shape_record(shape: KernelShape) -> dict[str, JsonValue]:
             "edge_u_m": _v(shape.edge_u),
             "edge_v_m": _v(shape.edge_v),
         }
+    if shape.kind is ShapeKind.TRI:
+        return {
+            "shape": "tri",
+            "corner_m": _v(shape.corner),
+            "edge_u_m": _v(shape.edge_u),
+            "edge_v_m": _v(shape.edge_v),
+        }
     if shape.kind is ShapeKind.DISC:
         return {
             "shape": "disc",
@@ -223,14 +234,16 @@ def shape_record(shape: KernelShape) -> dict[str, JsonValue]:
             "normal": _v(shape.normal),
             "radius_m": coord(shape.radius_m),
         }
-    return {
-        "shape": "cylinder",
-        "center_m": _v(shape.center),
-        "axis": _v(shape.axis),
-        "radius_m": coord(shape.radius_m),
-        "length_m": coord(shape.length_m),
-        "side": "out" if shape.side is CylinderSide.OUT else "in",
-    }
+    if shape.kind is ShapeKind.CYLINDER:
+        return {
+            "shape": "cylinder",
+            "center_m": _v(shape.center),
+            "axis": _v(shape.axis),
+            "radius_m": coord(shape.radius_m),
+            "length_m": coord(shape.length_m),
+            "side": "out" if shape.side is CylinderSide.OUT else "in",
+        }
+    raise ValueError(f"unknown shape kind {shape.kind}")
 
 
 def surface_geometry(surface: Surface) -> dict[str, JsonValue]:

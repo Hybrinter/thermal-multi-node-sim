@@ -82,6 +82,24 @@ Non-obvious behaviour:
   every point's computed decision is the corner decision, so the pruned rows equal the
   rows without pruning. A non-finite corner value prunes nothing (the comparisons are
   False).
+- Triangles (kind 3). The packed slots of a triangle hold its reciprocal edges ``us``,
+  ``vs`` in place of the edges and 1 in place of ``u . u``, ``v . v`` and their
+  inverses, so the edge coordinates are formed as a rectangle's, without the division:
+  ``a = (p.us - c.us) + t d.us``, ``b`` the same with ``vs``, as in
+  ``raycast._tri_hits``. The inside test is exactly numpy's ``a >= -1e-12``, ``b >=
+  -1e-12``, ``a + b <= 1 + 1e-12`` (no upper test on ``a`` or ``b`` alone). Screened
+  path (``trace_rays`` pass 0): each of the three is proven with the bound of the
+  rectangle coordinate (the bound of ``a + b`` is the sum of the two bounds plus
+  ``_SCREEN |a + b|``), else the ray is redone exactly. Exact path and the scalar test
+  of ``visibility_facet``: the plain expressions of numpy (a triangle never takes the
+  vectorised rectangle test of the map). Pruning of a triangle target: only the
+  distance test and the all-miss tests ``a < 0`` or ``b < 0`` at every corner, or ``a +
+  b > 1`` at every corner (margin the sum of the two coordinate margins); never all
+  hit. A triangle emitter passes its three vertices as ``corners``. A triangle is never
+  a hole.
+- Unknown kinds: every branch on a surface or hole kind names its kinds (0 rectangle, 1
+  disc, 2 cylinder, 3 triangle) and raises ValueError for any other value; ``trace_rays``
+  also checks the kinds of its candidates once before the ray loop.
 - Holes: a hit strictly inside a hole of the struck surface is removed, with the test
   of ``holes.inside_flat(strict=True)`` on the hit point ``p + t d``.
 - Division guards as in numpy (``denom != 0``, ``q != 0``); the jit uses the numpy error
@@ -236,7 +254,10 @@ def trace_rays(
     n_pl = 0
     for ci in range(n_c):
         j = cand[ci]
-        if kind[j] != 2 and j != emitter:
+        kc = kind[j]
+        if kc != 0 and kc != 1 and kc != 2 and kc != 3:
+            raise ValueError("trace_rays: a candidate surface of an unknown shape kind")
+        if kc != 2 and j != emitter:
             n_pl += 1
     hits = np.zeros(n_pl, dtype=np.int64)  # first hits so far of each plain candidate
     pl_j = np.zeros(n_pl, dtype=np.int64)  # plain candidates (flat, not the emitter)
@@ -373,7 +394,8 @@ def trace_rays(
                         unsure = True
                         break
                     e_pd = e_p + t_hi * e_d
-                    if pl[ai, 25] == 0.0:
+                    kp = pl[ai, 25]
+                    if kp == 0.0:
                         u0 = pl[ai, 3]
                         u1 = pl[ai, 4]
                         u2 = pl[ai, 5]
@@ -406,7 +428,45 @@ def trace_rays(
                         if not (s_a - e_s >= _EDGE_LO and s_a + e_s <= _EDGE_HI):
                             unsure = True
                             break
-                    else:
+                    elif kp == 3.0:
+                        u0 = pl[ai, 3]
+                        u1 = pl[ai, 4]
+                        u2 = pl[ai, 5]
+                        pu_a = (p0 * u0 + p1 * u1) + p2 * u2
+                        du_a = (d0 * u0 + d1 * u1) + d2 * u2
+                        s_u = (pu_a - pl[ai, 11]) + t_a * du_a
+                        e_su = (
+                            e_pd * pl[ai, 17]
+                            + e_t * abs(du_a)
+                            + _SCREEN * ((abs(pu_a) + pl[ai, 12]) + abs(t_a * du_a))
+                        ) + _SCREEN * abs(s_u)
+                        if s_u + e_su < _EDGE_LO:
+                            continue
+                        v0 = pl[ai, 6]
+                        v1 = pl[ai, 7]
+                        v2 = pl[ai, 8]
+                        pv_a = (p0 * v0 + p1 * v1) + p2 * v2
+                        dv_a = (d0 * v0 + d1 * v1) + d2 * v2
+                        s_v = (pv_a - pl[ai, 13]) + t_a * dv_a
+                        e_sv = (
+                            e_pd * pl[ai, 18]
+                            + e_t * abs(dv_a)
+                            + _SCREEN * ((abs(pv_a) + pl[ai, 14]) + abs(t_a * dv_a))
+                        ) + _SCREEN * abs(s_v)
+                        if s_v + e_sv < _EDGE_LO:
+                            continue
+                        s_w = s_u + s_v
+                        e_sw = (e_su + e_sv) + _SCREEN * abs(s_w)
+                        if s_w - e_sw > _EDGE_HI:
+                            continue
+                        if not (
+                            s_u - e_su >= _EDGE_LO
+                            and s_v - e_sv >= _EDGE_LO
+                            and s_w + e_sw <= _EDGE_HI
+                        ):
+                            unsure = True
+                            break
+                    elif kp == 1.0:
                         c0 = pl[ai, 19]
                         c1 = pl[ai, 20]
                         c2 = pl[ai, 21]
@@ -430,6 +490,8 @@ def trace_rays(
                         if not (rr_a + e_rr <= pl[ai, 24]):
                             unsure = True
                             break
+                    else:
+                        raise ValueError("trace_rays: a flat candidate of an unknown kind")
                     if pl[ai, 26] != 0.0:
                         e_q = e_t * e_dd + _SCREEN * (e_pp + t_hi * e_dd)
                         in_hole = False
@@ -474,7 +536,7 @@ def trace_rays(
                                     and s_v + e_v < 1.0
                                 ):
                                     state = 1
-                            else:
+                            elif hole_kind[hh] == 1:
                                 g0 = r0h * hole_vec[hh, 1, 0]
                                 g1 = r1h * hole_vec[hh, 1, 1]
                                 g2 = r2h * hole_vec[hh, 1, 2]
@@ -496,6 +558,8 @@ def trace_rays(
                                     state = 1
                                 elif rad2 - e_h >= hole_sc[hh, 2]:
                                     state = -1
+                            else:
+                                raise ValueError("trace_rays: a hole of an unknown shape kind")
                             if state == 0:
                                 unsure = True
                                 break
@@ -556,7 +620,7 @@ def trace_rays(
                 stats[1] += 1
                 back = False
                 t = np.inf
-                if kj != 2:
+                if kj == 0 or kj == 1 or kj == 3:
                     dn_a = (d0 * n0 + d1 * n1) + d2 * n2
                     if abs(dn_a) > 2.0 * e_d:
                         pn_a = (p0 * n0 + p1 * n1) + p2 * n2
@@ -584,7 +648,18 @@ def trace_rays(
                         sv = ((pv - sc[j, 2]) + t * dv) / sc[j, 4]
                         if not (sv >= _EDGE_LO and sv <= _EDGE_HI):
                             continue
-                    else:
+                    elif kj == 3:
+                        pu = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 2, f)
+                        du = _dot(d0, d1, d2, dh0, dh1, dh2, dl0, dl1, dl2, vec, hi, lo, j, 2, f)
+                        su = (pu - sc[j, 1]) + t * du
+                        if not (su >= _EDGE_LO):
+                            continue
+                        pv = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 3, f)
+                        dv = _dot(d0, d1, d2, dh0, dh1, dh2, dl0, dl1, dl2, vec, hi, lo, j, 3, f)
+                        sv = (pv - sc[j, 2]) + t * dv
+                        if not (sv >= _EDGE_LO and su + sv <= _EDGE_HI):
+                            continue
+                    elif kj == 1:
                         pc = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 0, f)
                         dc = _dot(d0, d1, d2, dh0, dh1, dh2, dl0, dl1, dl2, vec, hi, lo, j, 0, f)
                         ww = (pp - 2.0 * pc) + sc[j, 5]
@@ -592,8 +667,10 @@ def trace_rays(
                         rr = ww + t * (2.0 * wd + t)
                         if not (rr <= sc[j, 7]):
                             continue
+                    else:
+                        raise ValueError("trace_rays: a flat candidate of an unknown kind")
                     back = dn > 0.0
-                else:
+                elif kj == 2:
                     pc = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 0, f)
                     ww = (pp - 2.0 * pc) + sc[j, 5]
                     pa = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 1, f)
@@ -628,6 +705,8 @@ def trace_rays(
                     if t > best_hi:
                         continue
                     back = ok_near if inner[j] else not ok_near
+                else:
+                    raise ValueError("trace_rays: a candidate surface of an unknown shape kind")
                 in_hole = False
                 for hh in range(hole_start[j], hole_start[j + 1]):
                     r0h = (p0 + t * d0) - hole_vec[hh, 0, 0]
@@ -663,7 +742,7 @@ def trace_rays(
                             and s_v + e_v < 1.0
                         ):
                             state = 1
-                    else:
+                    elif hole_kind[hh] == 1:
                         g0 = r0h * hole_vec[hh, 1, 0]
                         g1 = r1h * hole_vec[hh, 1, 1]
                         g2 = r2h * hole_vec[hh, 1, 2]
@@ -676,6 +755,8 @@ def trace_rays(
                             state = 1
                         elif rad2 - e_r >= hole_sc[hh, 2]:
                             state = -1
+                    else:
+                        raise ValueError("ray kernel: a hole of an unknown shape kind")
                     if state == 0:
                         stats[1] += 1
                         c = _SPLIT * r0h
@@ -700,7 +781,7 @@ def trace_rays(
                             sv = hv / hole_sc[hh, 1]
                             if su > 0.0 and su < 1.0 and sv > 0.0 and sv < 1.0:
                                 state = 1
-                        else:
+                        elif hole_kind[hh] == 1:
                             along = _dot(
                                 r0h, r1h, r2h, rh0, rh1, rh2, rl0, rl1, rl2,
                                 hole_vec, hole_hi, hole_lo, hh, 1, 1,
@@ -708,6 +789,8 @@ def trace_rays(
                             rad2 = ((r0h * r0h + r1h * r1h) + r2h * r2h) - along * along
                             if rad2 < hole_sc[hh, 2]:
                                 state = 1
+                        else:
+                            raise ValueError("ray kernel: a hole of an unknown shape kind")
                     if state == 1:
                         in_hole = True
                         break
@@ -783,8 +866,9 @@ def visibility_facet(
             (D, 3)): map directions; up (BoolArray, (D,)): horizon mask of the facet
             (``n . d > 0`` from numpy); cand (IntArray, (C,)): candidate surfaces;
             emitter (int): the surface of the facet (excluded unless ``self_hit``);
-            corners (FloatArray, (4, 3) or (0, 3)): corners of a flat region of the
-            emitter plane that holds every sample point, or empty for no pruning.
+            corners (FloatArray, (K, 3)): corners of a flat convex region of the
+            emitter plane that holds every sample point (4 for a rectangle or disc, the
+            3 vertices of a triangle), or (0, 3) for no pruning.
         kind ... hole_sc, t_min: the fields of a PackedScene (``inner`` is not needed:
             any side counts as a hit).
         tally (IntArray, (D,)): escapes per direction, added to; escape (BoolArray,
@@ -840,7 +924,7 @@ def visibility_facet(
             j = cand[ci]
             f = first[j]
             kj = kind[j]
-            if kj == 0:
+            if kj == 0 or kj == 3:
                 pn = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 1, f)
                 pu = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 2, f)
                 pv = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 3, f)
@@ -852,7 +936,7 @@ def visibility_facet(
                 pc = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 0, f)
                 pt[pi, ci, 0] = sc[j, 0] - pn
                 pt[pi, ci, 1] = (pp - 2.0 * pc) + sc[j, 5]
-            else:
+            elif kj == 2:
                 pc = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 0, f)
                 pa = _dot(p0, p1, p2, ph0, ph1, ph2, pl0, pl1, pl2, vec, hi, lo, j, 1, f)
                 ww = (pp - 2.0 * pc) + sc[j, 5]
@@ -860,6 +944,8 @@ def visibility_facet(
                 pt[pi, ci, 0] = wa
                 pt[pi, ci, 1] = ww
                 pt[pi, ci, 2] = (ww - wa * wa) - sc[j, 7]
+            else:
+                raise ValueError("visibility_facet: a candidate surface of an unknown shape kind")
     qt = np.zeros((n_c, 3, n_p), dtype=np.float64)  # the point parts, candidate-major
     for pi in range(n_p):
         for ci in range(n_c):
@@ -896,7 +982,7 @@ def visibility_facet(
                 continue
             f = first[j]
             kj = kind[j]
-            if kj == 0:
+            if kj == 0 or kj == 3:
                 dq[ci, 0] = _dot(d0, d1, d2, dh0, dh1, dh2, dl0, dl1, dl2, vec, hi, lo, j, 1, f)
                 if dq[ci, 0] == 0.0:
                     continue
@@ -908,7 +994,7 @@ def visibility_facet(
                 if dq[ci, 0] == 0.0:
                     continue
                 dq[ci, 1] = _dot(d0, d1, d2, dh0, dh1, dh2, dl0, dl1, dl2, vec, hi, lo, j, 0, f)
-            else:
+            elif kj == 2:
                 da = _dot(d0, d1, d2, dh0, dh1, dh2, dl0, dl1, dl2, vec, hi, lo, j, 1, f)
                 aa = 1.0 - da * da
                 if not (aa > 1e-12):
@@ -916,6 +1002,8 @@ def visibility_facet(
                 dq[ci, 0] = da
                 dq[ci, 1] = _dot(d0, d1, d2, dh0, dh1, dh2, dl0, dl1, dl2, vec, hi, lo, j, 0, f)
                 dq[ci, 2] = aa
+            else:
+                raise ValueError("visibility_facet: a candidate surface of an unknown shape kind")
             if n_k > 0 and kj != 2:
                 dn = dq[ci, 0]
                 t_lo = np.inf
@@ -927,6 +1015,29 @@ def visibility_facet(
                 if t_hi + _PRUNE * t_sc <= t_min:
                     continue
                 gone = False
+                if kj == 3:
+                    a_hi = -np.inf
+                    b_hi = -np.inf
+                    w_lo = np.inf
+                    for k in range(n_k):
+                        t_k = cn[k, ci, 0] / dn
+                        a_k = (cn[k, ci, 1] + t_k * dq[ci, 1]) * sc[j, 11]
+                        b_k = (cn[k, ci, 2] + t_k * dq[ci, 2]) * sc[j, 12]
+                        a_hi = max(a_hi, a_k)
+                        b_hi = max(b_hi, b_k)
+                        w_lo = min(w_lo, a_k + b_k)
+                    m_a = _PRUNE * (
+                        ((abs(sc[j, 1]) + p_max * sc[j, 9]) + abs(dq[ci, 1]) * t_sc) * sc[j, 11]
+                        + 1.0
+                    )
+                    m_b = _PRUNE * (
+                        ((abs(sc[j, 2]) + p_max * sc[j, 10]) + abs(dq[ci, 2]) * t_sc) * sc[j, 12]
+                        + 1.0
+                    )
+                    gone = a_hi + m_a < _EDGE_LO or b_hi + m_b < _EDGE_LO
+                    gone = gone or w_lo - (m_a + m_b) > _EDGE_HI
+                if gone:
+                    continue
                 every = kj == 0 and t_lo - _PRUNE * t_sc > t_min and t_sc < np.inf
                 every = every and hole_start[j] == hole_start[j + 1]
                 for m in range(1, 3 if kj == 0 else 1):
@@ -1056,6 +1167,16 @@ def visibility_facet(
                         sv = (pt[pi, ci, 2] + t * dq[ci, 2]) / sc[j, 4]
                         if not (sv >= _EDGE_LO and sv <= _EDGE_HI):
                             continue
+                elif kj == 3:
+                    t = pt[pi, ci, 0] / dq[ci, 0]
+                    if not (t > t_min) or t == np.inf:
+                        continue
+                    su = pt[pi, ci, 1] + t * dq[ci, 1]
+                    if not (su >= _EDGE_LO):
+                        continue
+                    sv = pt[pi, ci, 2] + t * dq[ci, 2]
+                    if not (sv >= _EDGE_LO and su + sv <= _EDGE_HI):
+                        continue
                 elif kj == 1:
                     t = pt[pi, ci, 0] / dq[ci, 0]
                     if not (t > t_min) or t == np.inf:
@@ -1064,7 +1185,7 @@ def visibility_facet(
                     rr = pt[pi, ci, 1] + t * (2.0 * wd + t)
                     if not (rr <= sc[j, 7]):
                         continue
-                else:
+                elif kj == 2:
                     wa = pt[pi, ci, 0]
                     da = dq[ci, 0]
                     aa = dq[ci, 2]
@@ -1090,6 +1211,8 @@ def visibility_facet(
                         t = t_far
                     else:
                         continue
+                else:
+                    raise ValueError("visibility_facet: a candidate of an unknown shape kind")
                 in_hole = False
                 for hh in range(hole_start[j], hole_start[j + 1]):
                     r0h = (p0 + t * d0) - hole_vec[hh, 0, 0]
@@ -1125,7 +1248,7 @@ def visibility_facet(
                             and s_v + e_v < 1.0
                         ):
                             state = 1
-                    else:
+                    elif hole_kind[hh] == 1:
                         g0 = r0h * hole_vec[hh, 1, 0]
                         g1 = r1h * hole_vec[hh, 1, 1]
                         g2 = r2h * hole_vec[hh, 1, 2]
@@ -1138,6 +1261,8 @@ def visibility_facet(
                             state = 1
                         elif rad2 - e_r >= hole_sc[hh, 2]:
                             state = -1
+                    else:
+                        raise ValueError("ray kernel: a hole of an unknown shape kind")
                     if state == 0:
                         stats[1] += 1
                         c = _SPLIT * r0h
@@ -1162,7 +1287,7 @@ def visibility_facet(
                             sv = hv / hole_sc[hh, 1]
                             if su > 0.0 and su < 1.0 and sv > 0.0 and sv < 1.0:
                                 state = 1
-                        else:
+                        elif hole_kind[hh] == 1:
                             along = _dot(
                                 r0h, r1h, r2h, rh0, rh1, rh2, rl0, rl1, rl2,
                                 hole_vec, hole_hi, hole_lo, hh, 1, 1,
@@ -1170,6 +1295,8 @@ def visibility_facet(
                             rad2 = ((r0h * r0h + r1h * r1h) + r2h * r2h) - along * along
                             if rad2 < hole_sc[hh, 2]:
                                 state = 1
+                        else:
+                            raise ValueError("ray kernel: a hole of an unknown shape kind")
                     if state == 1:
                         in_hole = True
                         break
@@ -1265,8 +1392,8 @@ def run_visibility_facet(
 
     Inputs: packed (PackedScene); points (FloatArray, (P, 3)); dirs (FloatArray,
     (D, 3)); up (BoolArray, (D,)); cand (IntArray, (C,)); emitter (int); corners
-    (FloatArray, (4, 3) or (0, 3)), empty for no pruning; tally (IntArray, (D,)),
-    added to.
+    (FloatArray, (K, 3)), ``visibility.emitter_corners``, (0, 3) for no pruning; tally
+    (IntArray, (D,)), added to.
     Outputs: IntArray, (4,): rectangle tests and hole tests decided exactly, directions
     pruned as all blocked, directions left with no target.
     """
